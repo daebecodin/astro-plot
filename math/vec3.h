@@ -1,13 +1,13 @@
 /*
- * Structure of Array Implementation
+ * Algebraic Vector Class Template
  */
+#pragma once
 
-#include <array>
+#include "concepts.h"
 
 template<typename real>
-struct Vec3 
+requires math::Arithmetic<real>
+struct Vec3
 {
-    std::array<real, 3> x;
-    std::array<real, 3> y;
-    std::array<real, 3> z;
+    real x, y, z;
 };
