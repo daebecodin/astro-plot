@@ -14,13 +14,13 @@ The project is currently in its mathematical foundation stage. The core calculat
 |---|---|
 | `vec.h` | 2D and 3D vector algebra, normalization, distances, projections and rotations |
 | `grav.h` | Newtonian gravitational acceleration, gravitational softening, potential energy and escape velocity |
-| `orbit.h` | Orbital properties, eccentricity, orbital energy, period and Keplerian-to-Cartesian conversion |
+| `orbit.h` | Orbital properties, eccentricity, orbital energy, period and conversions between Keplerian elements and Cartesian states |
 | `mechanics.h` | Energy, momentum, angular momentum and center-of-mass calculations |
-| `numerical.h` | Numerical validation and arithmetic utilities |
+| `numerical.h` | Numerical validation, angle conversion, interpolation, root finding and compensated summation |
 | `error.h` | Absolute, relative and scaled numerical errors |
 | `distribution.h` | Probability sampling and descriptive statistics |
 
-Remaining mathematical development includes root finding, interpolation, angle conversions, compensated summation, and Cartesian-to-orbital-element conversion.
+The core mathematical foundation is ready for development of ODE solvers and numerical integration methods.
 
 ## Numerical Integration
 
@@ -114,9 +114,9 @@ Planned rendering and platform technologies include:
 
 ## Development Roadmap
 
-- [ ] Complete the mathematical and numerical foundations
-- [ ] Implement particle batch and system management
-- [ ] Develop numerical integrators and gravitational stepping
+- [x] Complete the core mathematical and numerical foundations
+- [ ] Develop ODE solvers and numerical integrators
+- [ ] Implement particle batch, system management and gravitational stepping
 - [ ] Implement simulation recording and benchmarking
 - [ ] Develop the 2D and 3D plotting system
 - [ ] Integrate astronomical data and reference frames

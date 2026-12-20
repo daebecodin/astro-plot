@@ -13,14 +13,61 @@
 #include "vec.h"
 
 #include <cmath>
+#include <limits>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
 namespace math::orbit
 {
+    /**
+     * @brief Classical orbital elements derived from a relative Cartesian state.
+     * @details The angles are in radians. Ascending node and argument of
+     * periapsis use zero when the corresponding direction is undefined.
+     * The true anomaly then represents the angle from the remaining reference
+     * direction. Bound orbits have a period and unbound orbits have no period.
+     */
+    template<typename real>
+        requires math::Real<real>
+    struct OrbitalElements
+    {
+        real semi_major_axis;
+        real eccentricity;
+        real inclination;
+        real longitude_of_ascending_node;
+        real argument_of_periapsis;
+        real true_anomaly;
+        std::optional<real> orbital_period;
+    };
+
     namespace detail
     {
+        /** @brief Check that a relative Cartesian state and gravitational parameter are finite. */
+        template<typename real>
+            requires math::Real<real>
+            constexpr bool valid_cartesian_state(const Vec3<real>& position, const Vec3<real>& velocity, real mu)
+            {
+                return math::numeric::finite(position) && math::numeric::finite(velocity) &&
+                       math::numeric::positive_finite(mu);
+            }
+
+        /**
+         * @brief Compute the signed angle between vectors in an oriented plane.
+         * @param normal Unit vector normal to the plane.
+         * \f[ \theta=\operatorname{atan2}(\hat{\mathbf{h}}\cdot(\hat{\mathbf{a}}\times\hat{\mathbf{b}}),\hat{\mathbf{a}}\cdot\hat{\mathbf{b}}) \f]
+         */
+        template<typename real>
+            requires math::Real<real>
+            constexpr real oriented_angle(const Vec3<real>& from, const Vec3<real>& to, const Vec3<real>& normal)
+            {
+                Vec3<real> a { math::vec::normalize(from) };
+                Vec3<real> b { math::vec::normalize(to) };
+                real sine { math::vec::dot(normal, math::vec::cross(a, b)) };
+                real cosine { math::vec::dot(a, b) };
+                return std::atan2(sine, cosine);
+            }
+
         /** @brief Validate gravity and specific energy for the semi-major axis. */
         template<typename real>
             requires math::Real<real>
@@ -496,5 +543,120 @@ namespace math::orbit
         {
             auto [position, velocity] = keplerian_to_cartesian(a, e, real{0}, real{0}, periapsis, true_anomaly, mu);
             return {Vec2<real>{position.x, position.y}, Vec2<real>{velocity.x, velocity.y}};
+        }
+
+    /**
+     * @brief Convert a 3D relative Cartesian state into classical orbital elements.
+     * @param position Relative position vector.
+     * @param velocity Relative velocity vector.
+     * @param mu Gravitational parameter.
+     * @return Orbital elements, with the period present for bound orbits.
+     * @throws std::domain_error If the state does not define finite orbital geometry.
+     * @details Circular and equatorial orbits use zero for undefined orientation
+     * angles. A parabolic orbit has an infinite semi-major axis. True anomaly
+     * for bound orbits is wrapped to [0, 2*pi), and for unbound orbits is signed.
+     * \f[
+     * \mathbf{h}=\mathbf{r}\times\mathbf{v}, \qquad
+     * \mathbf{n}=\hat{\mathbf{z}}\times\mathbf{h}, \qquad
+     * i=\operatorname{atan2}(\sqrt{h_x^2+h_y^2},h_z), \qquad
+     * \Omega=\operatorname{atan2}(n_y,n_x)
+     * \f]
+     * \f[
+     * \omega=\angle_{\mathbf{h}}(\mathbf{n},\mathbf{e}), \qquad
+     * \nu=\angle_{\mathbf{h}}(\mathbf{e},\mathbf{r}), \qquad
+     * a=-\frac{\mu}{2\varepsilon}
+     * \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr OrbitalElements<real> cartesian_to_keplerian(const Vec3<real>& position,
+                                                              const Vec3<real>& velocity, real mu)
+        {
+            if (!detail::valid_cartesian_state(position, velocity, mu))
+                throw std::domain_error("Invalid relative Cartesian state");
+
+            Vec3<real> h { math::vec::cross(position, velocity) };
+            real h_magnitude { math::vec::magnitude(h) };
+            if (!math::numeric::positive_finite(h_magnitude))
+                throw std::domain_error("Orbital elements require nonzero, finite angular momentum");
+
+            Vec3<real> normal { math::vec::normalize(h) };
+            Vec3<real> e_vector { eccentricity_vector(position, velocity, mu) };
+            real e { eccentricity(e_vector) };
+            real energy { specific_orbital_energy(position, velocity, mu) };
+            if (!math::numeric::finite(e))
+                throw std::domain_error("Orbital eccentricity must be finite");
+            if (!math::numeric::finite(energy))
+                throw std::domain_error("Specific orbital energy must be finite");
+
+            constexpr real tolerance { real{32} * std::numeric_limits<real>::epsilon() };
+            Vec3<real> node {-normal.y, normal.x, real{0}};
+            real node_magnitude { math::vec::magnitude(node) };
+            real inclination { std::atan2(node_magnitude, normal.z) };
+
+            Vec3<real> reference_axis {real{1}, real{0}, real{0}};
+            real ascending_node {};
+            if (math::numeric::greater_than(node_magnitude, tolerance))
+            {
+                reference_axis = node;
+                ascending_node = math::numeric::wrap_angle(std::atan2(node.y, node.x));
+            }
+
+            real periapsis {};
+            real anomaly {};
+            if (math::numeric::greater_than(e, tolerance))
+            {
+                periapsis = math::numeric::wrap_angle(detail::oriented_angle(reference_axis, e_vector, normal));
+                anomaly = detail::oriented_angle(e_vector, position, normal);
+            }
+            else
+            {
+                e = real{0};
+                anomaly = detail::oriented_angle(reference_axis, position, normal);
+            }
+
+            real a { std::numeric_limits<real>::infinity() };
+            std::optional<real> period;
+            if (math::numeric::nonzero(energy))
+                a = semi_major_axis(mu, energy);
+            else
+                e = real{1};
+
+            if (math::numeric::less_than(energy, real{0}))
+            {
+                period = orbital_period(a, mu);
+                anomaly = math::numeric::wrap_angle(anomaly);
+            }
+
+            return {a, e, inclination, ascending_node, periapsis, anomaly, period};
+        }
+
+    /** @brief Convert a planar relative Cartesian state into orbital elements.
+     * The orbital plane is the xy-plane.
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr OrbitalElements<real> cartesian_to_keplerian(const Vec2<real>& position,
+                                                              const Vec2<real>& velocity, real mu)
+        {
+            return cartesian_to_keplerian(Vec3<real>{position.x, position.y, real{0}},
+                                          Vec3<real>{velocity.x, velocity.y, real{0}}, mu);
+        }
+
+    /** @brief Convert 3D Cartesian components into orbital elements. */
+    template<typename real>
+        requires math::Real<real>
+        constexpr OrbitalElements<real> cartesian_to_keplerian(real rx, real ry, real rz,
+                                                              real vx, real vy, real vz, real mu)
+        {
+            return cartesian_to_keplerian(Vec3<real>{rx, ry, rz}, Vec3<real>{vx, vy, vz}, mu);
+        }
+
+    /** @brief Convert planar Cartesian components into orbital elements. */
+    template<typename real>
+        requires math::Real<real>
+        constexpr OrbitalElements<real> cartesian_to_keplerian(real rx, real ry, real vx, real vy, real mu)
+        {
+            return cartesian_to_keplerian(Vec2<real>{rx, ry}, Vec2<real>{vx, vy}, mu);
         }
 }

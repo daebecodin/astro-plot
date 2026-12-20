@@ -8,11 +8,17 @@
 #include "vec2.h"
 #include "vec3.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <numbers>
+#include <numeric>
+#include <span>
+#include <stdexcept>
 #include <type_traits>
+#include <vector>
 
 namespace math::numeric
 {
@@ -274,6 +280,332 @@ namespace math::numeric
         constexpr bool finite(const Vec3<real>& value)
         {
             return finite(value.x) && finite(value.y) && finite(value.z);
+        }
+
+    /** @brief Convert an angle in degrees to radians.
+     * \f[ \theta_{rad}=\theta_{deg}\pi/180 \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr real degrees_to_radians(real degrees)
+        {
+            return degrees * (std::numbers::pi_v<real> / real{180});
+        }
+
+    /** @brief Convert an angle in radians to degrees.
+     * \f[ \theta_{deg}=\theta_{rad}180/\pi \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr real radians_to_degrees(real radians)
+        {
+            return radians * (real{180} / std::numbers::pi_v<real>);
+        }
+
+    /** @brief Wrap an angle in radians to [0, 2*pi).
+     * \f[ \theta_{wrapped}=\theta\bmod 2\pi \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr real wrap_angle(real radians)
+        {
+            real full_turn { real{2} * std::numbers::pi_v<real> };
+            real wrapped { std::fmod(radians, full_turn) };
+            if (less_than(wrapped, real{0}))
+                wrapped += full_turn;
+
+            if (equal_to(wrapped, full_turn))
+                return real{0};
+
+            return wrapped;
+        }
+
+    /** @brief Linearly interpolate between two scalar values.
+     * \f[ x(t)=(1-t)a+tb \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr real linear_interpolation(real a, real b, real t)
+        {
+            return std::lerp(a, b, t);
+        }
+
+    /** @brief Linearly interpolate between two 2D vectors.
+     * \f[ \mathbf{x}(t)=(1-t)\mathbf{a}+t\mathbf{b} \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr Vec2<real> linear_interpolation(const Vec2<real>& a, const Vec2<real>& b, real t)
+        {
+            return {std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t)};
+        }
+
+    /** @brief Linearly interpolate between two 3D vectors.
+     * \f[ \mathbf{x}(t)=(1-t)\mathbf{a}+t\mathbf{b} \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr Vec3<real> linear_interpolation(const Vec3<real>& a, const Vec3<real>& b, real t)
+        {
+            return {std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t), std::lerp(a.z, b.z, t)};
+        }
+
+    namespace detail
+    {
+        /** @brief Validate coefficients of a real polynomial. */
+        template<typename real>
+            requires math::Real<real>
+            constexpr bool valid_quadratic_coefficients(real a, real b, real c)
+            {
+                return finite(a) && finite(b) && finite(c);
+            }
+
+        /** @brief Check whether two nonzero function values have opposite signs. */
+        template<typename real>
+            requires math::Real<real>
+            constexpr bool opposite_signs(real a, real b)
+            {
+                return (positive(a) && less_than(b, real{0})) ||
+                       (less_than(a, real{0}) && positive(b));
+            }
+
+        /** @brief Validate the initial bracket, tolerance and iteration limit. */
+        template<typename real>
+            requires math::Real<real>
+            constexpr bool valid_bisection_inputs(real lower, real upper, real tolerance, std::size_t max_iterations)
+            {
+                return finite(lower) && finite(upper) && less_than_or_equal(lower, upper) &&
+                       positive_finite(tolerance) && positive(max_iterations);
+            }
+
+        /** @brief Check whether a bracket has reached its tolerance or floating-point resolution. */
+        template<typename real>
+            requires math::Real<real>
+            constexpr bool bisection_converged(real lower, real midpoint, real upper, real tolerance)
+            {
+                return less_than_or_equal(std::max(midpoint - lower, upper - midpoint), tolerance) ||
+                       equal_to(midpoint, lower) || equal_to(midpoint, upper);
+            }
+
+        /**
+         * @brief Accumulate one finite value using Neumaier compensated summation.
+         */
+        template<typename real>
+            requires math::Real<real>
+            constexpr void compensated_add(real value, real& sum, real& correction)
+            {
+                if (!finite(value))
+                    throw std::invalid_argument("Compensated summation requires finite values");
+
+                real next { sum + value };
+                if (!finite(next))
+                    throw std::overflow_error("Compensated sum exceeds the floating-point range");
+
+                if (greater_than_or_equal(absolute_value(sum), absolute_value(value)))
+                    correction += (sum - next) + value;
+                else
+                    correction += (value - next) + sum;
+
+                sum = next;
+            }
+    }
+
+    /**
+     * @brief Solve a quadratic or linear equation for its real roots.
+     * @return Zero, one, or two real roots in ascending order.
+     * @throws std::invalid_argument If any coefficient is nonfinite.
+     * @throws std::domain_error If every coefficient is zero.
+     * \f[ ax^2+bx+c=0, \qquad x=\frac{-b\pm\sqrt{b^2-4ac}}{2a} \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr std::vector<real> solve_quadratic(real a, real b, real c)
+        {
+            if (!detail::valid_quadratic_coefficients(a, b, c))
+                throw std::invalid_argument("Polynomial coefficients must be finite");
+
+            if (zero(a))
+            {
+                if (nonzero(b))
+                    return {-c / b};
+
+                if (zero(c))
+                    throw std::domain_error("The zero polynomial has infinitely many roots");
+
+                return {};
+            }
+
+            real scale { std::max({absolute_value(a), absolute_value(b), absolute_value(c)}) };
+            a /= scale;
+            b /= scale;
+            c /= scale;
+
+            real discriminant { b * b - real{4} * a * c };
+            if (less_than(discriminant, real{0}))
+                return {};
+
+            if (zero(discriminant))
+                return {(-b / real{2}) / a};
+
+            real root { std::sqrt(discriminant) };
+            real q { -(b + std::copysign(root, b)) / real{2} };
+            real first { q / a };
+            real second { c / q };
+            return {std::min(first, second), std::max(first, second)};
+        }
+
+    /**
+     * @brief Find a root of a continuous function in a sign-changing bracket.
+     * @param function Scalar function of one real argument.
+     * @param lower,upper Finite ordered bracket endpoints.
+     * @param tolerance Maximum bracket half-width in the root variable.
+     * @param max_iterations Maximum number of bisection iterations.
+     * @return Approximate root.
+     * @throws std::invalid_argument If the bracket or settings are invalid.
+     * @throws std::domain_error If the function returns a nonfinite value.
+     * @throws std::runtime_error If the iteration limit is reached.
+     * \f[ x_m=\frac{x_l+x_u}{2} \f]
+     */
+    template<typename real, typename function_type>
+        requires math::Real<real> && std::invocable<function_type&, real> &&
+                 std::convertible_to<std::invoke_result_t<function_type&, real>, real>
+        constexpr real bisection(function_type&& function, real lower, real upper, real tolerance,
+                                 std::size_t max_iterations = 200)
+        {
+            if (!detail::valid_bisection_inputs(lower, upper, tolerance, max_iterations))
+                throw std::invalid_argument("Invalid bisection bracket or settings");
+
+            real lower_value { static_cast<real>(std::invoke(function, lower)) };
+            real upper_value { static_cast<real>(std::invoke(function, upper)) };
+            if (!finite(lower_value))
+                throw std::domain_error("Root function must return finite values");
+            if (!finite(upper_value))
+                throw std::domain_error("Root function must return finite values");
+
+            if (zero(lower_value))
+                return lower;
+            if (zero(upper_value))
+                return upper;
+            if (!detail::opposite_signs(lower_value, upper_value))
+                throw std::invalid_argument("Bisection endpoints must bracket a root");
+
+            for (std::size_t i = 0; i < max_iterations; ++i)
+            {
+                real midpoint { std::midpoint(lower, upper) };
+                if (detail::bisection_converged(lower, midpoint, upper, tolerance))
+                    return midpoint;
+
+                real middle_value { static_cast<real>(std::invoke(function, midpoint)) };
+                if (!finite(middle_value))
+                    throw std::domain_error("Root function must return finite values");
+                if (zero(middle_value))
+                    return midpoint;
+
+                if (detail::opposite_signs(lower_value, middle_value))
+                    upper = midpoint;
+                else
+                {
+                    lower = midpoint;
+                    lower_value = middle_value;
+                }
+            }
+
+            real midpoint { std::midpoint(lower, upper) };
+            if (detail::bisection_converged(lower, midpoint, upper, tolerance))
+                return midpoint;
+
+            throw std::runtime_error("Bisection iteration limit reached");
+        }
+
+    /**
+     * @brief Find a positive root by bisecting the logarithm of the root variable.
+     * @param function Scalar function of one real argument.
+     * @param lower,upper Positive bracket endpoints.
+     * @param tolerance Tolerance in logarithmic space.
+     * @param max_iterations Maximum number of bisection iterations.
+     * \f[ x_m=\exp\left(\frac{\ln x_l+\ln x_u}{2}\right) \f]
+     */
+    template<typename real, typename function_type>
+        requires math::Real<real> && std::invocable<function_type&, real> &&
+                 std::convertible_to<std::invoke_result_t<function_type&, real>, real>
+        constexpr real logarithmic_bisection(function_type&& function, real lower, real upper, real tolerance,
+                                             std::size_t max_iterations = 200)
+        {
+            if (!all_positive_finite(lower, upper))
+                throw std::invalid_argument("Logarithmic bisection requires finite, positive endpoints");
+            if (!detail::valid_bisection_inputs(lower, upper, tolerance, max_iterations))
+                throw std::invalid_argument("Invalid logarithmic bisection bracket or settings");
+
+            real log_lower { std::log(lower) };
+            real log_upper { std::log(upper) };
+
+            auto log_function = [&](real logarithm)
+            {
+                if (equal_to(logarithm, log_lower))
+                    return std::invoke(function, lower);
+                if (equal_to(logarithm, log_upper))
+                    return std::invoke(function, upper);
+
+                return std::invoke(function, std::clamp(std::exp(logarithm), lower, upper));
+            };
+
+            real root { bisection(log_function, log_lower, log_upper, tolerance, max_iterations) };
+            if (equal_to(root, log_lower))
+                return lower;
+            if (equal_to(root, log_upper))
+                return upper;
+
+            return std::clamp(std::exp(root), lower, upper);
+        }
+
+    /** @brief Sum scalar values using Neumaier compensated summation.
+     * \f[ S=\sum_i x_i \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr real compensated_sum(std::span<const real> values)
+        {
+            real sum {};
+            real correction {};
+            for (real value : values)
+                detail::compensated_add(value, sum, correction);
+
+            return sum + correction;
+        }
+
+    /** @brief Sum 2D vectors using componentwise compensated summation.
+     * \f[ \mathbf{S}=\sum_i\mathbf{x}_i \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr Vec2<real> compensated_sum(std::span<const Vec2<real>> values)
+        {
+            Vec2<real> sum {}, correction {};
+            for (const auto& value : values)
+            {
+                detail::compensated_add(value.x, sum.x, correction.x);
+                detail::compensated_add(value.y, sum.y, correction.y);
+            }
+
+            return {sum.x + correction.x, sum.y + correction.y};
+        }
+
+    /** @brief Sum 3D vectors using componentwise compensated summation.
+     * \f[ \mathbf{S}=\sum_i\mathbf{x}_i \f]
+     */
+    template<typename real>
+        requires math::Real<real>
+        constexpr Vec3<real> compensated_sum(std::span<const Vec3<real>> values)
+        {
+            Vec3<real> sum {}, correction {};
+            for (const auto& value : values)
+            {
+                detail::compensated_add(value.x, sum.x, correction.x);
+                detail::compensated_add(value.y, sum.y, correction.y);
+                detail::compensated_add(value.z, sum.z, correction.z);
+            }
+
+            return {sum.x + correction.x, sum.y + correction.y, sum.z + correction.z};
         }
 }
 
