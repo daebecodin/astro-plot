@@ -1,8 +1,8 @@
 #pragma once
 
-#include "ode_embedded.h"
-#include "ode_rk.h"
-#include "ode_erk.h"
+#include "ode/core/ode_embedded.h"
+#include "ode/workspace/ode_rk.h"
+#include "ode/workspace/ode_erk.h"
 
 namespace ode
 {
@@ -11,3 +11,5 @@ namespace ode
     {
     };
 }
+
+#include "ode_rkf_45.tpp"

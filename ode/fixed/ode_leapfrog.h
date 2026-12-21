@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ode_fixed.h"
+#include "ode/core/ode_fixed.h"
 
 namespace ode
 {
@@ -9,3 +9,5 @@ namespace ode
     {
     };
 }
+
+#include "ode_leapfrog.tpp"

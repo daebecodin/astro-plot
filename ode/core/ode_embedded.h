@@ -10,3 +10,5 @@ namespace ode
     {
     };
 }
+
+#include "ode_embedded.tpp"

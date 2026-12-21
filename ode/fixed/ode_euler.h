@@ -1,7 +1,7 @@
 #pragma once
 
-#include "ode_fixed.h"
-#include "ode_rk.h"
+#include "ode/core/ode_fixed.h"
+#include "ode/workspace/ode_rk.h"
 
 namespace ode
 {
@@ -10,3 +10,5 @@ namespace ode
     {
     };
 }
+
+#include "ode_euler.tpp"
