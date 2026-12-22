@@ -112,6 +112,15 @@ Planned rendering and platform technologies include:
 - WebGL for browser-based rendering
 - WebAssembly through Emscripten for web deployment
 
+## Generate API Documentation
+
+With Doxygen and Graphviz installed, run these commands from the project root on macOS.
+
+```sh
+doxygen Doxyfile
+open build/docs/html/index.html
+```
+
 ## Development Roadmap
 
 - [x] Complete the core mathematical and numerical foundations

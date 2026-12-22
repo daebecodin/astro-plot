@@ -5,8 +5,8 @@
 namespace ode
 {
     /** @brief Base for adaptive Runge–Kutta pairs that estimate local error by comparing two approximations of different orders. */
-    template<typename Derived>
-    class OdeEmbedded : public OdeAdaptive<Derived>
+    template<typename Integrator>
+    class OdeEmbedded : public OdeAdaptive<Integrator>
     {
     };
 }

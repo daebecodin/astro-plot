@@ -1,8 +1,8 @@
 #pragma once
 
 #include "ode/core/ode_embedded.h"
-#include "ode/workspace/ode_rk.h"
-#include "ode/workspace/ode_erk.h"
+#include "ode/util/ode_rk.h"
+#include "ode/util/ode_erk.h"
 
 namespace ode
 {

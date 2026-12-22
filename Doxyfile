@@ -1,0 +1,11 @@
+PROJECT_NAME       = "Astro Plot"
+OUTPUT_DIRECTORY   = build/docs
+INPUT              = math ode particle
+RECURSIVE          = YES
+FILE_PATTERNS      = *.h *.tpp
+EXTENSION_MAPPING  = tpp=C++
+GENERATE_LATEX     = NO
+USE_MATHJAX        = YES
+HAVE_DOT           = YES
+DOT_IMAGE_FORMAT   = svg
+QUIET              = YES

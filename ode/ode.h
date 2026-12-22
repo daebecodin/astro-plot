@@ -10,8 +10,8 @@
 #include "core/ode_adaptive.h"
 #include "core/ode_embedded.h"
 
-#include "workspace/ode_rk.h"
-#include "workspace/ode_erk.h"
+#include "util/ode_rk.h"
+#include "util/ode_erk.h"
 
 #include "fixed/ode_euler.h"
 #include "fixed/ode_euler_cromer.h"

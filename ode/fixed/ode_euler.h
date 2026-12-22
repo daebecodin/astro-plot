@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ode/core/ode_fixed.h"
-#include "ode/workspace/ode_rk.h"
+#include "ode/util/ode_rk.h"
 
 namespace ode
 {

@@ -5,8 +5,8 @@
 namespace ode
 {
     /** @brief Base for solvers that advance the solution using a prescribed timestep. */
-    template<typename Derived, math::Real real = double>
-    class OdeFixed : public OdeBase<Derived, real>
+    template<typename Integrator, math::Real real = double>
+    class OdeFixed : public OdeBase<Integrator, real>
     {
     };
 }
