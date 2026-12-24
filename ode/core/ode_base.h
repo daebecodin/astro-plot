@@ -15,6 +15,7 @@
 #include "ode_state.h"
 #include "math/numerical.h"
 
+#include <concepts>
 #include <string>
 #include <cstddef>
 #include <utility>
@@ -22,6 +23,22 @@
 
 namespace ode
 {
+    /**
+     * @brief Checks whether a callable can evaluate the equations of motion.
+     * @tparam Function Callable accepting time, state and derivative storage.
+     * @tparam real Floating-point type for time and particle data.
+     *
+     * The solver supplies a read-only state and reuses the output storage.
+     * Each evaluation must overwrite every drdt and dvdt component, including zeros.
+     */
+    template<typename Function, typename real>
+    concept OdeFunction = math::Real<real> &&
+        requires(Function& function, real t,
+                 const State<real>& state, Derivative<real>& out)
+        {
+            { function(t, state, out) } -> std::same_as<void>;
+        };
+
     /**
      * @brief Manages the current solution and bookkeeping for one integrator.
      * @tparam Integrator Concrete solver that inherits from this specialization.
@@ -144,6 +161,18 @@ namespace ode
                 OdeBase(std::string name, std::string method, real dt);
 
                 /**
+                 * @brief Evaluate the equations of motion and count successful evaluations.
+                 * @param function Callable providing the equations of motion.
+                 * @param t Time at which to evaluate the derivatives.
+                 * @param state Input state, which may be an intermediate stage.
+                 * @param out Preallocated derivative storage.
+                 */
+                template<typename Function>
+                    requires OdeFunction<Function, real>
+                void evaluate(Function& function, real t, const State<real>& state,
+                              Derivative<real>& out);
+
+                /**
                  * @brief Determine whether a periodic integrity check is due.
                  * @return True when checks are enabled and the step count is an
                  * exact multiple of the interval, including step zero.
@@ -159,6 +188,13 @@ namespace ode
                  * @throws std::runtime_error If any component is non-finite.
                  */
                 void check_sol_integrity() const;
+
+                /**
+                 * @brief Check initialization, configured timestep and starting state.
+                 * @throws std::logic_error If uninitialized or the timestep or array sizes are invalid.
+                 * @throws std::runtime_error If any solution component is non-finite.
+                 */
+                void check_pre_solve() const;
 
                 /**
                  * @brief Validate the solver and solution before integration.

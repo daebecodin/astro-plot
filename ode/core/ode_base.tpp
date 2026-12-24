@@ -60,6 +60,16 @@ namespace ode
         }
 
     template<typename Integrator, math::Real real>
+    template<typename Function>
+        requires OdeFunction<Function, real>
+    void OdeBase<Integrator, real>::evaluate(Function& function, real t,
+                                             const State<real>& state, Derivative<real>& out)
+    {
+        function(t, state, out);
+        ++neval_;
+    }
+
+    template<typename Integrator, math::Real real>
         bool OdeBase<Integrator, real>::should_check_integrity() const noexcept
         {
             const bool enabled = icheck_ != 0;
@@ -95,26 +105,33 @@ namespace ode
         }
 
     template<typename Integrator, math::Real real>
-        void OdeBase<Integrator, real>::check_pre_solve(real duration) const
+        void OdeBase<Integrator, real>::check_pre_solve() const
         {
             if (!initialized_)
             {
                 throw std::logic_error("Uninitialized state");
             }
 
-            if (!(math::numeric::positive_finite(duration)))
-            {
-                throw std::invalid_argument("Invalid value for duration");
-            }
-
-            if (!(math::numeric::positive_finite(dt_)))
+            const bool dt_valid = math::numeric::positive_finite(dt_);
+            if (!dt_valid)
             {
                 throw std::logic_error("Invalid value for dt");
             }
 
             // Always validate the starting state, even when periodic checks are disabled.
             check_sol_integrity();
+        }
 
+    template<typename Integrator, math::Real real>
+        void OdeBase<Integrator, real>::check_pre_solve(real duration) const
+        {
+            check_pre_solve();
+
+            const bool duration_valid = math::numeric::positive_finite(duration);
+            if (!duration_valid)
+            {
+                throw std::invalid_argument("Invalid value for duration");
+            }
         }
 
     template<typename Integrator, math::Real real>

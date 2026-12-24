@@ -6,8 +6,20 @@
 namespace ode
 {
     /** @brief Forward Euler method. It advances the solution using the derivative at the start of the step. */
-    class OdeEuler : public OdeFixed<OdeEuler>, private OdeRK
+    template<math::Real real = double>
+    class OdeEuler : public OdeFixed<OdeEuler<real>, real>, private OdeRK
     {
+        friend class OdeFixed<OdeEuler<real>, real>;
+
+        private:
+            /**
+             * @brief Advance the solution using Forward Euler.
+             * @param function Callable providing the derivatives.
+             * @param dt Numerical timestep.
+             */
+            template<typename Function>
+                requires OdeFunction<Function, real>
+            void step_(Function& function, real dt);
     };
 }
 
