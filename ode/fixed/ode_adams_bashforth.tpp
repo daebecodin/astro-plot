@@ -2,6 +2,7 @@
 
 #include "ode_adams_bashforth.h"
 #include "ode_rk_4.h"
+#include "ode/util/coefficients/adams_bashforth.h"
 
 #include <utility>
 
@@ -43,17 +44,20 @@ namespace ode
         extrapolate(dt);
     }
 
-    /** Apply dt/24 times (55, −59, 37, −9) from the newest slope to the oldest. */
+    /** Apply the four weights from the newest slope to the oldest. */
     template<math::Real real>
     void OdeAdamsBashforth<real>::extrapolate(real dt)
     {
+        using Coefficients = coefficients::AdamsBashforth4<real>;
+        constexpr auto& w = Coefficients::weights;
+        const real scale = dt / Coefficients::divisor;
         const auto& [previous, two_back, three_back] = history_;
+
         trial_ = this->sol_;
-        const real scale = dt / real{24};
-        add_scaled(trial_, current_, real{55} * scale);
-        add_scaled(trial_, previous, -real{59} * scale);
-        add_scaled(trial_, two_back, real{37} * scale);
-        add_scaled(trial_, three_back, -real{9} * scale);
+        add_scaled(trial_, current_, w[0] * scale);
+        add_scaled(trial_, previous, w[1] * scale);
+        add_scaled(trial_, two_back, w[2] * scale);
+        add_scaled(trial_, three_back, w[3] * scale);
     }
 
     /** Store the current slope at the front and reuse the oldest buffer next time. */
