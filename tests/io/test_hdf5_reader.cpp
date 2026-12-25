@@ -72,6 +72,37 @@ namespace
         EXPECT_EQ(history.frame(4097).time, 4098);
     }
 
+    TYPED_TEST(ReaderTest, GravityMethodRoundTripAndLegacyDefaults)
+    {
+        using real = TypeParam;
+        using Reader = io::HDF5Reader<real>;
+        particle::ParticleBatch<real> bodies;
+        bodies.add({"A", 1, 0, {}, {}});
+        auto system = nbody::make_system(bodies, {.G = 1,
+            .gravity = nbody::GravitySolver::BarnesHut, .opening_angle = 0.375});
+        nbody::Simulation sim(system, ode::OdeGR15<real>(0.125));
+        nbody::Recorder<real> recorder;
+        io::HDF5Writer<real> writer(this->file);
+        sim.record_steps(1, recorder, writer);
+        writer.close();
+
+        auto run = Reader(this->file).metadata();
+        ASSERT_TRUE(run);
+        EXPECT_EQ(run->settings->gravity.gravity, nbody::GravitySolver::BarnesHut);
+        EXPECT_EQ(run->settings->gravity.opening_angle, 0.375);
+        const auto remove = [&](const char* key)
+        {
+            HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
+            file.getGroup("gravity").deleteAttribute(key);
+        };
+        remove("solver");
+        EXPECT_THROW((void)Reader(this->file), std::invalid_argument);
+        remove("opening_angle");
+        run = Reader(this->file).metadata();
+        ASSERT_TRUE(run);
+        EXPECT_EQ(run->settings->gravity.gravity, nbody::GravitySolver::Direct);
+    }
+
     TYPED_TEST(ReaderTest, AdaptiveMetadataAndSelectedColumns)
     {
         using real = TypeParam;
@@ -186,6 +217,8 @@ namespace
             EXPECT_THROW((void)io::HDF5Reader<real>(this->file), std::invalid_argument);
         };
         reject("gravity", "G", -1.);
+        reject("gravity", "opening_angle", -1.);
+        reject("gravity", "solver", std::string("Unknown"));
         reject("recording", "save_every", std::uint64_t{0});
         reject("statistics", "end_time", real{-2});
         reject("statistics", "start_time", std::numeric_limits<real>::quiet_NaN());

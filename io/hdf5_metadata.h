@@ -81,9 +81,34 @@ namespace io::detail {
         fields("evaluations", run.counts.evaluations);
     }
 
+    /** Older schema 1 recordings used direct gravity and have neither attribute. */
+    inline void gravity_method(ReadFields fields, auto& config) {
+        const bool method = fields.group.hasAttribute("solver");
+        const bool angle = fields.group.hasAttribute("opening_angle");
+        if (method != angle)
+            throw std::invalid_argument("Incomplete gravity settings");
+        if (!method)
+            return;
+
+        std::string name;
+        fields("solver", name);
+        fields("opening_angle", config.opening_angle);
+        if (name == "BarnesHut")
+            config.gravity = nbody::GravitySolver::BarnesHut;
+        else if (name != "Direct")
+            throw std::invalid_argument("Unknown gravity solver");
+    }
+
+    inline void gravity_method(WriteFields fields, const auto& config) {
+        const bool tree = config.gravity == nbody::GravitySolver::BarnesHut;
+        fields("solver", std::string(tree ? "BarnesHut" : "Direct"));
+        fields("opening_angle", config.opening_angle);
+    }
+
     inline void physical_fields(auto gravity, auto units, auto& settings) {
         gravity("G", settings.gravity.G);
         gravity("softening", settings.gravity.softening);
+        gravity_method(gravity, settings.gravity);
         units("length", settings.units.length);
         units("mass", settings.units.mass);
         units("time", settings.units.time);
