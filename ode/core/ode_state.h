@@ -1,7 +1,4 @@
-/**
- * @file ode_state.h
- * @brief Particle states and their time derivatives for N-body integration.
- */
+/** @file */
 #pragma once
 
 #include "math/concepts.h"
@@ -19,7 +16,7 @@ namespace ode
     template<math::Real real>
     struct Derivative;
 
-    /// @brief Check that both fields contain the same number of complete vectors.
+    /** Check that both fields contain the same number of complete vectors. */
     template<math::Real real>
     [[nodiscard]] constexpr bool matching_fields(const Vec3SoA<real>& first,
                                                   const Vec3SoA<real>& second) noexcept
@@ -27,7 +24,7 @@ namespace ode
         return equal_dimensions(first) && equal_dimensions(second) && first.size() == second.size();
     }
 
-    /// @brief Check all position and velocity component lengths.
+    /** Check all position and velocity component lengths. */
     template<math::Real real>
     [[nodiscard]] constexpr bool valid_size(const State<real>& state) noexcept
     {
@@ -35,7 +32,7 @@ namespace ode
         return matching_fields(pos, vel);
     }
 
-    /// @brief Check all velocity and acceleration component lengths.
+    /** Check all velocity and acceleration component lengths. */
     template<math::Real real>
     [[nodiscard]] constexpr bool valid_size(const Derivative<real>& slope) noexcept
     {
@@ -43,55 +40,33 @@ namespace ode
         return matching_fields(drdt, dvdt);
     }
 
-    /**
-     * @brief Stores the positions and velocities of all particles at one instant.
-     * @tparam real Floating-point type used for each component.
-     *
-     * Particle \f$i\f$ has state \f$\mathbf{y}_i = (\mathbf{r}_i, \mathbf{v}_i)\f$.
-     * The same index identifies that particle in both fields.
-     */
+    /** Position and velocity at index i belong to the same particle. */
     template<math::Real real>
     struct State
     {
-        Vec3SoA<real> pos; ///< Particle positions \f$\mathbf{r}_i\f$.
-        Vec3SoA<real> vel; ///< Particle velocities \f$\mathbf{v}_i\f$.
+        Vec3SoA<real> pos; /**< Particle positions. */
+        Vec3SoA<real> vel; /**< Particle velocities. */
 
-        /**
-         * @brief Count particles using position storage.
-         * @return The count reported by pos.size().
-         */
+        /** Count particles using the position field. */
         constexpr std::size_t size() const noexcept
         {
             return pos.size();
         }
 
-        /**
-         * @brief Check that every position has a corresponding velocity.
-         * @return True if all six component arrays have the same length.
-         */
+        /** Check that all six coordinate arrays have equal length. */
         [[nodiscard]] constexpr bool valid_size() const noexcept
         {
             return ode::valid_size(*this);
         }
 
-        /**
-         * @brief Reserve position and velocity storage while preserving the particle count.
-         * @param n Minimum capacity in particles.
-         * @throws std::length_error If n exceeds the maximum array size.
-         * @throws std::bad_alloc If storage allocation fails.
-         */
+        /** Reserve space for both fields without changing the particle count. */
         constexpr void reserve(std::size_t n)
         {
             pos.reserve(n);
             vel.reserve(n);
         }
 
-        /**
-         * @brief Resize both fields, preserving retained particles and zeroing new entries.
-         * @param n Desired particle count.
-         * @throws std::length_error If n exceeds the maximum array size.
-         * @throws std::bad_alloc If storage allocation fails.
-         */
+        /** Keep existing particles and zero new positions and velocities. */
         constexpr void resize(std::size_t n)
         {
             reserve(n);
@@ -100,58 +75,33 @@ namespace ode
         }
     };
 
-    /**
-     * @brief Stores the time derivative of a particle state.
-     * @tparam real Floating-point type used for each component.
-     *
-     * For each particle in the corresponding State, the equations of motion are
-     * \f[
-     * \frac{d\mathbf{r}_i}{dt} = \mathbf{v}_i, \qquad
-     * \frac{d\mathbf{v}_i}{dt} = \mathbf{a}_i.
-     * \f]
-     */
+    /** Each particle contributes dr/dt = v and dv/dt = a. */
     template<math::Real real>
     struct Derivative
     {
-        Vec3SoA<real> drdt; ///< Position derivatives (velocities).
-        Vec3SoA<real> dvdt; ///< Velocity derivatives (accelerations).
+        Vec3SoA<real> drdt; /**< Position derivatives (velocities). */
+        Vec3SoA<real> dvdt; /**< Velocity derivatives (accelerations). */
 
-        /**
-         * @brief Count particles using position derivative storage.
-         * @return The count reported by drdt.size().
-         */
+        /** Count particles using the position derivative. */
         constexpr std::size_t size() const noexcept
         {
             return drdt.size();
         }
 
-        /**
-         * @brief Check that both derivative fields cover the same number of particles.
-         * @return True if all six component arrays have the same length.
-         */
+        /** Check that all six derivative arrays have equal length. */
         [[nodiscard]] constexpr bool valid_size() const noexcept
         {
             return ode::valid_size(*this);
         }
 
-        /**
-         * @brief Reserve space for both derivatives while preserving the particle count.
-         * @param n Minimum capacity in particles.
-         * @throws std::length_error If n exceeds the maximum array size.
-         * @throws std::bad_alloc If storage allocation fails.
-         */
+        /** Reserve both derivative fields without changing their size. */
         constexpr void reserve(std::size_t n)
         {
             drdt.reserve(n);
             dvdt.reserve(n);
         }
 
-        /**
-         * @brief Resize both derivative fields, preserving retained values and zeroing new entries.
-         * @param n Desired particle count.
-         * @throws std::length_error If n exceeds the maximum array size.
-         * @throws std::bad_alloc If storage allocation fails.
-         */
+        /** Keep existing derivatives and zero new entries. */
         constexpr void resize(std::size_t n)
         {
             reserve(n);
@@ -160,11 +110,7 @@ namespace ode
         }
     };
 
-    /**
-     * @brief Check all component lengths before reading particles.
-     * @throws std::logic_error If the six component lengths differ.
-     * @throws std::runtime_error If any position or velocity is non-finite.
-     */
+    /** Reject inconsistent lengths before scanning for non-finite coordinates. */
     template<math::Real real>
     void check_sol_integrity(const State<real>& state)
     {
@@ -197,13 +143,7 @@ namespace ode
         }
 
     }
-    /**
-     * @brief Apply \f$y \gets y + h x\f$ to a single vector field in place.
-     * @param target Field to update, such as velocity or position.
-     * @param source Field to scale, such as acceleration or velocity.
-     * @param scale Signed step or stage weight.
-     * @throws std::invalid_argument If any component length differs.
-     */
+    /** Apply target += scale × source in place. All component lengths must match. */
     template<math::Real real>
     constexpr void add_scaled(Vec3SoA<real>& target, const Vec3SoA<real>& source,
                               std::type_identity_t<real> scale)
@@ -217,13 +157,7 @@ namespace ode
         detail::accumulate_field(target, source, scale);
     }
 
-    /**
-     * @brief Apply the scaled derivative update \f$y \gets y + h k\f$ in place.
-     * @param state Positions and velocities to update.
-     * @param slope Derivatives for the same particles, in the same order.
-     * @param scale Signed stage weight including the timestep.
-     * @throws std::invalid_argument If any component length differs.
-     */
+    /** Apply y += h k to position and velocity after checking both field sizes. */
     template<math::Real real>
     constexpr void add_scaled(State<real>& state, const Derivative<real>& slope,
                               std::type_identity_t<real> scale)

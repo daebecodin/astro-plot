@@ -1,6 +1,4 @@
-/** @file test_orbital_drift.cpp
- * @brief Independent checks of Jacobi coordinates and the Kepler drift used by WHFast.
- */
+/* Independent checks of Jacobi coordinates and the Kepler drift used by WHFast. */
 #include "math/jacobi.h"
 #include "math/kepler.h"
 
@@ -96,7 +94,6 @@ namespace
     };
     using Scalars = ::testing::Types<float, double>;
     TYPED_TEST_SUITE(OrbitalDriftTest, Scalars);
-
 
     TYPED_TEST(OrbitalDriftTest, InteriorBarycentersAndTracer)
     {

@@ -1,6 +1,4 @@
-/** @file particle_validation.h
- * @brief Validate initial conditions independently of batch storage.
- */
+/** @file */
 #pragma once
 
 #include "particle.h"
@@ -8,7 +6,7 @@
 
 namespace particle
 {
-    /// Require finite coordinates and finite, nonnegative mass and radius.
+    /** Require finite coordinates and finite, nonnegative mass and radius. */
     template<math::Real real>
     [[nodiscard]] constexpr bool valid_particle(const Particle<real>& body) noexcept
     {

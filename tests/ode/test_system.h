@@ -1,6 +1,4 @@
-/** @file test_system.h
- *  @brief Constant-velocity equations for solver tests.
- */
+/* Constant-velocity equations for solver tests. */
 #pragma once
 
 #include "ode/core/ode_state.h"
@@ -9,11 +7,11 @@
 
 namespace ode::testing
 {
-    /** @brief Supply velocity and zero acceleration for every particle. */
+    /* Supply velocity and zero acceleration for every particle. */
     template<math::Real real = double>
     struct TestSystem
     {
-        /** @brief Fill all derivative components, including reused output slots. */
+        /* Fill all derivative components, including reused output slots. */
         void operator()(real, const State<real>& state, Derivative<real>& out) const
         {
             auto& [drdt, dvdt] = out;
@@ -28,7 +26,7 @@ namespace ode::testing
         }
     };
 
-    /// Verify that repeated evaluations use the same derivative buffer.
+    /** Verify that repeated evaluations use the same derivative buffer. */
     template<math::Real real>
     struct CheckedStage
     {

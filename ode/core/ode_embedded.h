@@ -4,11 +4,7 @@
 
 namespace ode
 {
-    /**
-     * @brief Base for adaptive Runge–Kutta pairs that compare two solution orders.
-     * @tparam Integrator Concrete embedded integrator.
-     * @tparam real Floating-point type shared by the solver and its stages.
-     */
+    /** Embedded Runge–Kutta pairs estimate error by comparing two solution orders. */
     template<typename Integrator, math::Real real = double>
     class OdeEmbedded : public OdeAdaptive<Integrator, real>
     {

@@ -1,6 +1,4 @@
-/** @file test_particle_batch.cpp
- * @brief Verify ordered storage, validation and ID lifetime for both scalar types.
- */
+/* Verify ordered storage, validation and ID lifetime for both scalar types. */
 #include "particle/particle_batch.h"
 
 #include <gtest/gtest.h>

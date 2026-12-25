@@ -6,15 +6,8 @@
 namespace ode
 {
     /**
-     * @brief First-order, velocity-first Euler–Cromer integrator.
-     * @details For mechanical systems with \f$\dot{\mathbf r}=\mathbf v\f$,
-     * evaluate acceleration once at the start of the step, then apply
-     * \f[
-     * \mathbf v_{n+1}=\mathbf v_n+h\mathbf a_n,\qquad
-     * \mathbf r_{n+1}=\mathbf r_n+h\mathbf v_{n+1}.
-     * \f]
-     * The drift uses the updated velocity directly, so the initial drdt is unused.
-     * @tparam real Floating-point scalar type.
+     * Euler–Cromer kicks before drifting, v_next = v + h a and r_next = r + h v_next.
+     * The drift uses the new velocity directly, so the initial drdt is unused.
      */
     template<math::Real real = double>
     class OdeEulerCromer : public OdeFixed<OdeEulerCromer<real>, real>,
@@ -24,18 +17,12 @@ namespace ode
         friend Base;
 
         public:
-            /**
-             * @brief Construct an Euler–Cromer integrator.
-             * @param dt Positive, finite timestep.
-             * @throws std::invalid_argument If dt is non-positive or non-finite.
-             */
+            /** Require a positive, finite timestep. */
             explicit OdeEulerCromer(real dt);
 
         private:
-            /** @brief Kick velocity, then drift position using the new velocity. */
-            template<typename Function>
-                requires OdeFunction<Function, real>
-            void step_(Function& function, real dt);
+            /** Update velocity before position. */
+            void step_(OdeFunction<real> auto& function, real dt);
     };
 }
 

@@ -1,7 +1,4 @@
-/**
- * @file kepler.h
- * @brief Universal-variable two-body propagation for a Kepler drift.
- */
+/** @file */
 #pragma once
 
 #include "physical_validation.h"
@@ -21,16 +18,16 @@ namespace math::orbit
 {
     namespace detail
     {
-        /** @brief Universal functions U1, U2 and U3 for a dimensionless anomaly. */
+        /** Universal functions of the dimensionless anomaly x. */
         template<Real real>
         struct UniversalFunctions
         {
-            real u1; ///< \f$x-\alpha U_3\f$, used in the velocity update.
-            real u2; ///< \f$x^2 C(\alpha x^2)\f$, the scaled second Stumpff function.
-            real u3; ///< \f$x^3 S(\alpha x^2)\f$, the scaled third Stumpff function.
+            real u1; /**< x − αU₃ for the velocity update. */
+            real u2; /**< x² C(αx²), the scaled second Stumpff function. */
+            real u3; /**< x³ S(αx²), the scaled third Stumpff function. */
         };
 
-        /** @brief Signed time error in the dimensionless Kepler equation. */
+        /** Signed time residual in the scaled Kepler equation. */
         template<Real real>
         [[nodiscard]] constexpr real residual(const UniversalFunctions<real>& functions,
                                               real sigma, real tau)
@@ -75,18 +72,19 @@ namespace math::orbit
             return {u1, 2 * half * half, (x - u1) / alpha};
         }
 
-        /** @brief Evaluate the universal functions at anomaly x and inverse semimajor axis alpha. */
+        /** Evaluate the universal functions at anomaly x and inverse semimajor axis alpha. */
         template<Real real>
         constexpr UniversalFunctions<real> universal_functions(real x, real alpha)
         {
             const real z = alpha * x * x;
-            // Series avoid cancellation near the parabolic limit and for short steps.
+            /* Series avoid cancellation near the parabolic limit and for short steps. */
             if (std::abs(z) < real{0.5})
                 return stumpff_series(x, z);
 
             return conic_functions(x, alpha);
         }
 
+        /** Expand the upper anomaly until the time residual changes sign or reaches zero. */
         template<Real real>
         constexpr std::pair<real, real> bracket_anomaly(real tau, real alpha, real sigma)
         {
@@ -104,6 +102,7 @@ namespace math::orbit
             return {lo, hi};
         }
 
+        /** Tighten the bracket first. Accept a Newton step only inside the new interval. */
         template<Real real>
         constexpr real refine_anomaly(real x, real error, real radius, real& lo, real& hi)
         {
@@ -138,9 +137,8 @@ namespace math::orbit
         }
 
         /**
-         * @brief Solve \f$U_1+\sigma U_2+U_3=\tau\f$ for positive elapsed time.
-         * Newton's derivative is the orbital radius in initial-radius units.
-         * Bisect when a Newton iteration leaves the root bracket.
+         * Solve U₁ + σU₂ + U₃ = τ for positive time. Newton's derivative is the scaled radius.
+         * Fall back to bisection if a Newton step leaves the bracket.
          */
         template<Real real>
         constexpr UniversalFunctions<real> solve_kepler(real tau, real alpha, real sigma)
@@ -167,6 +165,7 @@ namespace math::orbit
             return r0;
         }
 
+        /** A bound orbit repeats every period. Use the nearest equivalent signed time. */
         template<Real real>
         constexpr real reduced_time(real tau, real alpha)
         {
@@ -222,6 +221,7 @@ namespace math::orbit
         constexpr std::pair<Vec3<real>, Vec3<real>> drift_orbit(
             const Vec3<real>& r, const Vec3<real>& v, real alpha, real tau, real r0, real speed)
         {
+            /* Solve for positive elapsed time and restore the direction in the drift coefficients. */
             const real sign = std::copysign(real{1}, tau);
             const auto [u1, u2, u3] = solve_kepler(std::abs(tau), alpha, sign * vec::dot(r, v));
             const auto q = scaled_sum(r, v, 1 - u2, tau - sign * u3);
@@ -240,6 +240,7 @@ namespace math::orbit
         {
             const auto r = divide(position, r0);
             const auto v = divide(velocity, speed);
+            /* In units of initial radius and circular speed, the inverse semimajor axis is 2 − v². */
             const real alpha = 2 - vec::dot(v, v);
             const real tau = reduced_time(dt * (speed / r0), alpha);
             if (tau == 0)
@@ -249,17 +250,10 @@ namespace math::orbit
     }
 
     /**
-     * @brief Propagate one non-colliding relative orbit by signed time dt.
-     * @param position Relative position at the start of the drift.
-     * @param velocity Relative velocity at the start of the drift.
-     * @param mu Positive gravitational parameter in consistent units.
-     * @param dt Signed elapsed time, including zero for an identity step.
-     * @return Final relative position and velocity, in the input units.
-     * @details Solve the universal Kepler equation in units of initial radius
-     * and circular speed. The Lagrange coefficients propagate
-     * \f$\ddot{\mathbf r}=-\mu\mathbf r/|\mathbf r|^3\f$.
-     * @throws std::invalid_argument If the inputs are non-finite or radius or mu is nonpositive.
-     * @throws std::runtime_error If the solve fails or its result cannot be represented.
+     * Scale r″ = −μr / |r|³ by initial radius and circular speed. Avoid collisions.
+     * Require finite inputs, positive radius and μ. Negative dt reverses time and zero preserves
+     * the state.
+     * A failed solve or unrepresentable result raises std::runtime_error.
      */
     template<Real real>
     [[nodiscard]] constexpr std::pair<Vec3<real>, Vec3<real>> propagate_kepler(

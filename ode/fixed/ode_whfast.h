@@ -11,14 +11,11 @@
 namespace ode
 {
     /**
-     * @brief Second-order, synchronized WHFast with Jacobi coordinates.
-     * @tparam real Floating-point type of the particle state.
-     * @details Order bodies from a positive-mass primary outward. The system must
-     * supply full position-dependent accelerations in inertial coordinates.
-     * Each step evaluates the system once at its midpoint and returns synchronized
-     * Cartesian positions and velocities. No symplectic correctors are applied.
-     * Use a constant timestep for long-term symplectic integration. Avoid close
-     * encounters and zero Jacobi separations, even with softened gravity.
+     * Second-order WHFast in Jacobi coordinates. Order bodies from a positive-mass primary outward.
+     * Supply full position-dependent inertial accelerations at the midpoint. Each step returns
+     * synchronized Cartesian positions and velocities without symplectic correctors.
+     * Keep dt constant for long runs. Avoid close encounters and zero Jacobi separations, even with
+     * softening.
      */
     template<math::Real real = double>
     class OdeWHFast : public OdeFixed<OdeWHFast<real>, real>
@@ -28,29 +25,25 @@ namespace ode
         friend Base;
 
         public:
-            /// Construct an integrator with a positive, finite timestep.
+            /** Construct an integrator with a positive, finite timestep. */
             explicit OdeWHFast(real dt);
 
         private:
             void refresh_transform(std::span<const real> masses, Constant G);
 
-            State<real> trial_;       ///< Jacobi state during the split step.
-            State<real> midpoint_;    ///< Cartesian input for the system callback.
-            Derivative<real> slope_;  ///< Full midpoint derivative.
+            State<real> trial_;       /**< Jacobi state during the split step. */
+            State<real> midpoint_;    /**< Cartesian input for the system callback. */
+            Derivative<real> slope_;  /**< Full midpoint derivative. */
             std::optional<math::orbit::JacobiTransform<real>> transform_;
-            std::vector<real> masses_; ///< Owned cache key, never a borrowed view.
+            std::vector<real> masses_; /**< Owned cache key, never a borrowed view. */
             Constant gravity_{};
 
             void prepare_workspace(std::span<const real> masses, Constant G);
             void initialize_trial();
 
-            template<typename System>
-                requires NBodySystem<System, real>
-            void kick(const System& system, real dt);
+            void kick(const NBodySystem<real> auto& system, real dt);
 
-            template<typename System>
-                requires NBodySystem<System, real>
-            void step_(const System& system, real dt);
+            void step_(const NBodySystem<real> auto& system, real dt);
     };
 }
 

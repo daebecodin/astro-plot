@@ -1,6 +1,4 @@
-/** @file test_ode_fixed.cpp
- *  @brief Verify fixed-step timing, endpoint selection and evaluation accounting.
- */
+/* Verify fixed-step timing, endpoint selection and evaluation accounting. */
 #include "test_integrator.h"
 #include "test_system.h"
 
@@ -15,7 +13,7 @@ namespace
     using ode::testing::TestSystem;
     using ode::EndpointPolicy;
 
-    /** @brief Give each test a fresh one-particle state and a quarter-unit timestep. */
+    /* Give each test a fresh one-particle state and a quarter-unit timestep. */
     template<typename real>
     class OdeFixedTest : public ::testing::Test
     {
@@ -243,7 +241,7 @@ namespace
 
     TYPED_TEST(OdeFixedTest, PeriodicIntegrityChecks)
     {
-        // Direct steps isolate the periodic check from pre-solve validation.
+        /* Direct steps isolate the periodic check from pre-solve validation. */
         this->initial.pos.z[0] = std::numeric_limits<TypeParam>::infinity();
         this->solver.reset(0, this->initial);
         this->solver.set_icheck(2);

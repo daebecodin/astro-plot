@@ -1,13 +1,11 @@
-/** @file test_integrator.h
- *  @brief Exercise fixed-step dispatch without integrating a physical model.
- */
+/* Exercise fixed-step dispatch without integrating a physical model. */
 #pragma once
 
 #include "ode/core/ode_fixed.h"
 
 namespace ode::testing
 {
-    /** @brief Evaluate at the start and midpoint of each step, leaving the state unchanged. */
+    /* Evaluate at the start and midpoint of each step, leaving the state unchanged. */
     template<math::Real real = double>
     class TestIntegrator : public OdeFixed<TestIntegrator<real>, real>
     {

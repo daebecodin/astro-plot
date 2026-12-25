@@ -1,6 +1,4 @@
-/** @file test_gravity.cpp
- * @brief Check SI rounding and propagation of a configurable gravitational constant.
- */
+/* Check SI rounding and propagation of a configurable gravitational constant. */
 #include "system/system_config.h"
 
 #include <gtest/gtest.h>

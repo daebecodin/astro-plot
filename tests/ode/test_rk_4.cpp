@@ -1,6 +1,4 @@
-/** @file test_rk_4.cpp
- * @brief Check classical RK4 stages, convergence and recovery.
- */
+/* Check classical RK4 stages, convergence and recovery. */
 #include "ode/ode.h"
 
 #include <gtest/gtest.h>

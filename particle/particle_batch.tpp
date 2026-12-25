@@ -1,7 +1,4 @@
-/**
- * @file particle_batch.tpp
- * @brief Ordered particle storage, stable ID lookup and initial state access.
- */
+/** @file */
 #pragma once
 
 #include "particle_batch.h"
@@ -9,6 +6,7 @@
 
 namespace particle
 {
+    /** Check the remaining capacity before adding extra to avoid unsigned overflow. */
     template<math::Real real>
     void ParticleBatch<real>::reserve_ids(std::size_t extra)
     {
@@ -18,6 +16,7 @@ namespace particle
         slots_.reserve(slots_.size() + extra);
     }
 
+    /** Append to the same slot in every field. The caller updates the ID lookup last. */
     template<math::Real real>
     void ParticleBatch<real>::append(ParticleId id, const Particle<real>& body)
     {
@@ -30,6 +29,7 @@ namespace particle
         vel.push_back(body.velocity);
     }
 
+    /** Restore the old length of every field, including those already extended by append(). */
     template<math::Real real>
     void ParticleBatch<real>::truncate(std::size_t slot)
     {
@@ -40,6 +40,7 @@ namespace particle
         initial_state_.resize(slot);
     }
 
+    /** Erase the same slot from all ten arrays so each surviving row still describes one particle. */
     template<math::Real real>
     void ParticleBatch<real>::erase_fields(std::size_t slot)
     {
@@ -54,13 +55,14 @@ namespace particle
         erase_at(ids_, names_, masses_, radii_, x, y, z, vx, vy, vz);
     }
 
+    /** Only the difference between requested and active counts needs fresh IDs. */
     template<math::Real real>
     void ParticleBatch<real>::reserve(std::size_t n)
     {
         if (n <= size())
             return;
 
-        // Erased IDs still occupy entries in the lookup table.
+        /* Erased IDs still occupy entries in the lookup table. */
         reserve_ids(n - size());
         ids_.reserve(n);
         names_.reserve(n);
@@ -69,6 +71,7 @@ namespace particle
         initial_state_.reserve(n);
     }
 
+    /** Publish the ID only once its name, physical properties and coordinates are in place. */
     template<math::Real real>
     void ParticleBatch<real>::insert_at(ParticleId id, const Particle<real>& body, std::size_t slot)
     {
@@ -79,12 +82,13 @@ namespace particle
         }
         catch (...)
         {
-            // Undo partial appends. The ID mapping is appended last.
+            /* Undo partial appends. The ID mapping is appended last. */
             truncate(slot);
             throw;
         }
     }
 
+    /** Retire the erased ID and repair the reverse lookup for the shifted suffix. */
     template<math::Real real>
     void ParticleBatch<real>::invalidate(ParticleId id, std::size_t slot)
     {
@@ -93,6 +97,7 @@ namespace particle
             slots_[ids_[i].value] = i;
     }
 
+    /** Use the number of IDs ever issued so an erased ID can never refer to a new particle. */
     template<math::Real real>
     ParticleId ParticleBatch<real>::add(const Particle<real>& body)
     {
@@ -104,6 +109,7 @@ namespace particle
         return id;
     }
 
+    /** An out-of-range ID was never issued here. An invalid slot means the ID was erased. */
     template<math::Real real>
     std::optional<std::size_t> ParticleBatch<real>::find_slot(ParticleId id) const noexcept
     {
@@ -117,6 +123,7 @@ namespace particle
         return slot;
     }
 
+    /** Require a live particle for operations that cannot return an empty result. */
     template<math::Real real>
     std::size_t ParticleBatch<real>::slot_for(ParticleId id) const
     {
@@ -127,6 +134,7 @@ namespace particle
         return *slot;
     }
 
+    /** Resolve the ID before moving any fields. An absent ID leaves the batch unchanged. */
     template<math::Real real>
     std::optional<std::size_t> ParticleBatch<real>::erase(ParticleId id)
     {
@@ -142,48 +150,14 @@ namespace particle
         return slot;
     }
 
-    template<math::Real real>
-    std::size_t ParticleBatch<real>::size() const noexcept
-    {
-        return ids_.size();
-    }
-
-    template<math::Real real>
-    std::span<const ParticleId> ParticleBatch<real>::ids() const noexcept
-    {
-        return ids_;
-    }
-
-    template<math::Real real>
-    std::span<const std::string> ParticleBatch<real>::names() const noexcept
-    {
-        return names_;
-    }
-
-    template<math::Real real>
-    std::span<const real> ParticleBatch<real>::masses() const noexcept
-    {
-        return masses_;
-    }
-
-    template<math::Real real>
-    std::span<const real> ParticleBatch<real>::radii() const noexcept
-    {
-        return radii_;
-    }
-
-    template<math::Real real>
-    const ode::State<real>& ParticleBatch<real>::initial_state() const noexcept
-    {
-        return initial_state_;
-    }
-
+    /** Count active particles even if the ID table still contains retired entries. */
     template<math::Real real>
     bool is_empty(const ParticleBatch<real>& batch) noexcept
     {
         return batch.size() == 0;
     }
 
+    /** Use one slot for all fields and return an independent copy of the initial conditions. */
     template<math::Real real>
     Particle<real> get_particle(const ParticleBatch<real>& batch, ParticleId id)
     {

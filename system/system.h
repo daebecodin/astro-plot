@@ -1,6 +1,4 @@
-/** @file system.h
- * @brief Shared initial conditions and Newtonian equations of motion.
- */
+/** @file */
 #pragma once
 
 #include "system_config.h"
@@ -10,43 +8,32 @@
 namespace nbody
 {
     /**
-     * @brief A physical system that can be passed directly to an ODE solver.
-     * @tparam real Floating-point type of the particle data and state.
-     *
-     * Each solver evolves its own copy of initial_state(). The system retains
-     * the original batch and evaluates gravity at the supplied stage positions.
+     * The system retains the original batch. Each solver evolves its own copy of the initial state.
+     * Gravity uses the positions supplied for the current stage.
      */
     template<math::Real real = double>
     class System
     {
         public:
             /**
-             * @brief Construct a system from a nonempty batch, including tracers.
-             * @param particles Batch to copy or move into the system.
-             * @param config Gravitational constant and softening in consistent units.
-             * @throws std::invalid_argument For an empty batch or invalid configuration.
+             * Require a nonempty batch and valid gravity settings. Zero-mass tracers are allowed.
              */
             explicit System(particle::ParticleBatch<real> particles,
                             SystemConfig<real> config = {});
 
-            /// Borrow the particle properties and original storage order.
-            [[nodiscard]] const particle::ParticleBatch<real>& particles() const noexcept;
+            /** Borrow the particle properties and original storage order. */
+            [[nodiscard]] const particle::ParticleBatch<real>& particles() const noexcept { return particles_; }
 
-            /// Borrow the initial positions and velocities for solver initialization.
-            [[nodiscard]] const ode::State<real>& initial_state() const noexcept;
+            /** Borrow the initial positions and velocities for solver initialization. */
+            [[nodiscard]] const ode::State<real>& initial_state() const noexcept { return particles_.initial_state(); }
 
-            /// Borrow the physical parameters used by every evaluation.
-            [[nodiscard]] const SystemConfig<real>& config() const noexcept;
+            /** Borrow the physical parameters used by every evaluation. */
+            [[nodiscard]] const SystemConfig<real>& config() const noexcept { return config_; }
 
             /**
-             * @brief Evaluate \f$\dot{\mathbf r}=\mathbf v\f$ and
-             * \f$\dot{\mathbf v}=\mathbf a(\mathbf r)\f$ using direct summation.
-             * @param t Stage time. Newtonian gravity has no explicit time dependence.
-             * @param state Current stage in the original particle order.
-             * @param out Preallocated derivatives for all particles.
-             * @throws std::invalid_argument For inconsistent sizes or invalid gravity inputs.
-             * @throws std::domain_error For coincident particles with zero softening.
-             * @note Discard the output if evaluation throws.
+             * Write dr/dt = v and dv/dt = a at the supplied stage. Input and output sizes must
+             * match the batch.
+             * Discard output on failure, including coincident particles with zero softening.
              */
             void operator()(real t, const ode::State<real>& state,
                             ode::Derivative<real>& out) const;

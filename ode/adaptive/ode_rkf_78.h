@@ -6,10 +6,7 @@
 
 namespace ode
 {
-    /**
-     * @brief Fehlberg 7(8) embedded Runge–Kutta pair for high-order adaptive integration.
-     * @tparam real Floating-point scalar type.
-     */
+    /** Fehlberg 7(8) embedded Runge–Kutta pair. */
     template<math::Real real = double>
     class OdeRKF78 : public OdeEmbedded<OdeRKF78<real>, real>,
                      private OdeRK<real, 13>,

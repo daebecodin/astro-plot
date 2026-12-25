@@ -1,6 +1,4 @@
-/** @file test_free_functions.cpp
- * @brief Check public operations found by argument-dependent lookup.
- */
+/* Check public operations found by argument-dependent lookup. */
 #include "ode/fixed/ode_euler.h"
 #include "test_system.h"
 

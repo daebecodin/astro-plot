@@ -1,8 +1,4 @@
-/**
- * @file vec.h
- * @brief Two-dimensional and three-dimensional vector algebra.
- * Vector algebra uses floating-point component types constrained by math::Real.
- */
+/** @file */
 #pragma once
 
 #include "concepts.h"
@@ -26,477 +22,269 @@ namespace math::vec
         }
     }
 
+    /** Dot product, a · b = ax bx + ay by. */
+    template<math::Real real>
+    constexpr real dot(real ax, real ay, real bx, real by)
+    {
+        real x_prod { ax * bx };
+        real y_prod { ay * by };
+        return x_prod + y_prod;
+    }
+
+    /** Dot product, a · b = ax bx + ay by + az bz. */
+    template<math::Real real>
+    constexpr real dot(real ax, real ay, real az, real bx, real by, real bz)
+    {
+        real x_prod { ax * bx };
+        real y_prod { ay * by };
+        real z_prod { az * bz };
+        return x_prod + y_prod + z_prod;
+    }
+
+    /** Signed z-component of a × b, ax by − ay bx. */
+    template<math::Real real>
+    constexpr real cross(real ax, real ay, real bx, real by)
+    {
+        real z_comp { (ax * by) - (ay * bx) };
+        return z_comp;
+    }
+
+    /** Right-handed cross product, (ay bz − az by, az bx − ax bz, ax by − ay bx). */
+    template<math::Real real>
+    constexpr Vec3<real> cross(real ax, real ay, real az, real bx, real by, real bz)
+    {
+        real x_comp { (ay * bz) - (az * by) };
+        real y_comp { (az * bx) - (ax * bz) };
+        real z_comp { (ax * by) - (ay * bx) };
+
+        return {x_comp, y_comp, z_comp};
+    }
+
+    /** Squared length, x² + y². */
+    template<math::Real real>
+    constexpr real squared_magnitude(real x, real y)
+    {
+        return dot(x, y, x, y);
+    }
+
+    /** Squared length, x² + y² + z². */
+    template<math::Real real>
+    constexpr real squared_magnitude(real x, real y, real z)
+    {
+        return dot(x, y, z, x, y, z);
+    }
+
+    /** Euclidean length, √(x² + y²). */
+    template<math::Real real>
+    constexpr real magnitude(real x, real y)
+    {
+        return std::hypot(x, y);
+    }
+
+    /** Euclidean length, √(x² + y² + z²). */
+    template<math::Real real>
+    constexpr real magnitude(real x, real y, real z)
+    {
+        return std::hypot(x, y, z);
+    }
+
+    /** Unit direction v / |v|. A zero vector has no direction. */
+    template<math::Real real>
+    constexpr Vec2<real> normalize(real x, real y)
+    {
+        real length { magnitude(x, y) };
+        detail::check_normalization_length(length);
+
+        return {x / length, y / length};
+    }
+
+    /** Unit direction v / |v|. A zero vector has no direction. */
+    template<math::Real real>
+    constexpr Vec3<real> normalize(real x, real y, real z)
+    {
+        real length { magnitude(x, y, z) };
+        detail::check_normalization_length(length);
+
+        return {x / length, y / length, z / length};
+    }
+
+    /** Planar distance |b − a|. */
+    template<math::Real real>
+    constexpr real distance(real ax, real ay, real bx, real by)
+    {
+        real dx { bx - ax };
+        real dy { by - ay };
+        return magnitude(dx, dy);
+    }
+
+    /** Spatial distance |b − a|. */
+    template<math::Real real>
+    constexpr real distance(real ax, real ay, real az, real bx, real by, real bz)
+    {
+        real dx { bx - ax };
+        real dy { by - ay };
+        real dz { bz - az };
+        return magnitude(dx, dy, dz);
+    }
+
+    /** Projection onto nonzero b, (a · b̂)b̂. */
+    template<math::Real real>
+    constexpr Vec2<real> project(real ax, real ay, real bx, real by)
+    {
+        const auto [dx, dy] = normalize(bx, by);
+        real scale { dot(ax, ay, dx, dy) };
+
+        return {scale * dx, scale * dy};
+    }
+
+    /** Projection onto nonzero b, (a · b̂)b̂. */
+    template<math::Real real>
+    constexpr Vec3<real> project(real ax, real ay, real az, real bx, real by, real bz)
+    {
+        const auto [dx, dy, dz] = normalize(bx, by, bz);
+        real scale { dot(ax, ay, az, dx, dy, dz) };
+
+        return {scale * dx, scale * dy, scale * dz};
+    }
+
+    /** Rotate counterclockwise by θ radians to (x cos θ − y sin θ, x sin θ + y cos θ). */
+    template<math::Real real>
+    constexpr Vec2<real> rotate(real x, real y, real angle)
+    {
+        real cos_angle { std::cos(angle) };
+        real sin_angle { std::sin(angle) };
+        real x_comp { x * cos_angle - y * sin_angle };
+        real y_comp { x * sin_angle + y * cos_angle };
+
+        return {x_comp, y_comp};
+    }
 
     /**
-     * @brief Compute the dot product of two 2D vectors.
-     * @param ax,ay Components of vector a.
-     * @param bx,by Components of vector b.
-     * @return Scalar dot product.
-     * \f[ \mathbf{a} \cdot \mathbf{b} = a_x b_x + a_y b_y \f]
+     * Rodrigues rotation about a nonzero axis with unit direction k, in radians.
+     * v′ = v cos θ + (k × v) sin θ + k(k · v)(1 − cos θ).
      */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real dot(real ax, real ay, real bx, real by)
-        {
-            real x_prod { ax * bx };
-            real y_prod { ay * by };
-            return x_prod + y_prod;
-        }
+    template<math::Real real>
+    constexpr  Vec3<real> rotate(real x, real y, real z, real kx, real ky, real kz, real angle)
+    {
+        const auto [ux, uy, uz] = normalize(kx, ky, kz);
+        real cos_angle { std::cos(angle) };
+        real sin_angle { std::sin(angle) };
+        const auto [cx, cy, cz] = cross(ux, uy, uz, x, y, z);
+        const real scale = dot(ux, uy, uz, x, y, z) * (real{1} - cos_angle);
+        return {x * cos_angle + cx * sin_angle + ux * scale,
+                y * cos_angle + cy * sin_angle + uy * scale,
+                z * cos_angle + cz * sin_angle + uz * scale};
+    }
 
-    /**
-     * @brief Compute the dot product of two 3D vectors.
-     * @param ax,ay,az Components of vector a.
-     * @param bx,by,bz Components of vector b.
-     * @return Scalar dot product.
-     * \f[ \mathbf{a} \cdot \mathbf{b} = a_x b_x + a_y b_y + a_z b_z \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real dot(real ax, real ay, real az, real bx, real by, real bz)
-        {
-            real x_prod { ax * bx };
-            real y_prod { ay * by };
-            real z_prod { az * bz };
-            return x_prod + y_prod + z_prod;
-        }
+    /** Planar dot product. */
+    template<math::Real real>
+    constexpr real dot(const Vec2<real>& a, const Vec2<real>& b)
+    {
+        return dot(a.x, a.y, b.x, b.y);
+    }
 
-    /**
-     * @brief Compute the signed z-component of the 2D cross product.
-     * @param ax,ay Components of vector a.
-     * @param bx,by Components of vector b.
-     * @return Scalar z-component.
-     * \f[ (\mathbf{a} \times \mathbf{b})_z = a_x b_y - a_y b_x \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real cross(real ax, real ay, real bx, real by)
-        {
-            real z_comp { (ax * by) - (ay * bx) };
-            return z_comp;
-        }
+    /** Spatial dot product. */
+    template<math::Real real>
+    constexpr real dot(const Vec3<real>& a, const Vec3<real>& b)
+    {
+        return dot(a.x, a.y, a.z, b.x, b.y, b.z);
+    }
 
-    /**
-     * @brief Compute the cross product of two 3D vectors.
-     * @param ax,ay,az Components of vector a.
-     * @param bx,by,bz Components of vector b.
-     * @return Vector perpendicular to a and b.
-     * \f[
-     * \mathbf{a} \times \mathbf{b} =
-     * \begin{pmatrix}
-     * a_y b_z - a_z b_y \\
-     * a_z b_x - a_x b_z \\
-     * a_x b_y - a_y b_x
-     * \end{pmatrix}
-     * \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec3<real> cross(real ax, real ay, real az, real bx, real by, real bz)
-        {
-            real x_comp { (ay * bz) - (az * by) };
-            real y_comp { (az * bx) - (ax * bz) };
-            real z_comp { (ax * by) - (ay * bx) };
+    /** Signed area of the parallelogram spanned by a and b. */
+    template<math::Real real>
+    constexpr real cross(const Vec2<real>& a, const Vec2<real>& b)
+    {
+        return cross(a.x, a.y, b.x, b.y);
+    }
 
-            return {x_comp, y_comp, z_comp};
-        }
+    /** Right-handed normal with magnitude equal to the parallelogram area. */
+    template<math::Real real>
+    constexpr Vec3<real> cross(const Vec3<real>& a, const Vec3<real>& b)
+    {
+        return cross(a.x, a.y, a.z, b.x, b.y, b.z);
+    }
 
-    /**
-     * @brief Compute the squared magnitude of a 2D vector.
-     * @param x,y Vector components.
-     * @return Squared vector length.
-     * \f[ \|\mathbf{v}\|^2 = x^2 + y^2 \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real squared_magnitude(real x, real y)
-        {
-            return dot(x, y, x, y);
-        }
+    /** Planar squared length. */
+    template<math::Real real>
+    constexpr real squared_magnitude(const Vec2<real>& v)
+    {
+        return squared_magnitude(v.x, v.y);
+    }
 
-    /**
-     * @brief Compute the squared magnitude of a 3D vector.
-     * @param x,y,z Vector components.
-     * @return Squared vector length.
-     * \f[ \|\mathbf{v}\|^2 = x^2 + y^2 + z^2 \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real squared_magnitude(real x, real y, real z)
-        {
-            return dot(x, y, z, x, y, z);
-        }
+    /** Spatial squared length. */
+    template<math::Real real>
+    constexpr real squared_magnitude(const Vec3<real>& v)
+    {
+        return squared_magnitude(v.x, v.y, v.z);
+    }
 
-    /**
-     * @brief Compute the magnitude of a 2D vector.
-     * @param x,y Vector components.
-     * @return Vector length.
-     * \f[ \|\mathbf{v}\| = \sqrt{x^2 + y^2} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real magnitude(real x, real y)
-        {
-            return std::hypot(x, y);
-        }
+    /** Planar Euclidean length. */
+    template<math::Real real>
+    constexpr real magnitude(const Vec2<real>& v)
+    {
+        return magnitude(v.x, v.y);
+    }
 
-    /**
-     * @brief Compute the magnitude of a 3D vector.
-     * @param x,y,z Vector components.
-     * @return Vector length.
-     * \f[ \|\mathbf{v}\| = \sqrt{x^2 + y^2 + z^2} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real magnitude(real x, real y, real z)
-        {
-            return std::hypot(x, y, z);
-        }
+    /** Spatial Euclidean length. */
+    template<math::Real real>
+    constexpr real magnitude(const Vec3<real>& v)
+    {
+        return magnitude(v.x, v.y, v.z);
+    }
 
-    /**
-     * @brief Normalize a 2D vector.
-     * @param x,y Vector components.
-     * @return Unit vector in the original direction.
-     * @throws std::domain_error If the vector has zero magnitude.
-     * \f[ \hat{\mathbf{v}} = \frac{\mathbf{v}}{\|\mathbf{v}\|} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec2<real> normalize(real x, real y)
-        {
-            real length { magnitude(x, y) };
-            detail::check_normalization_length(length);
+    /** Unit direction of a nonzero planar vector. */
+    template<math::Real real>
+    constexpr Vec2<real> normalize(const Vec2<real>& v)
+    {
+        return normalize(v.x, v.y);
+    }
 
-            return {x / length, y / length};
-        }
+    /** Unit direction of a nonzero spatial vector. */
+    template<math::Real real>
+    constexpr Vec3<real> normalize(const Vec3<real>& v)
+    {
+        return normalize(v.x, v.y, v.z);
+    }
 
-    /**
-     * @brief Normalize a 3D vector.
-     * @param x,y,z Vector components.
-     * @return Unit vector in the original direction.
-     * @throws std::domain_error If the vector has zero magnitude.
-     * \f[ \hat{\mathbf{v}} = \frac{\mathbf{v}}{\|\mathbf{v}\|} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec3<real> normalize(real x, real y, real z)
-        {
-            real length { magnitude(x, y, z) };
-            detail::check_normalization_length(length);
+    /** Euclidean distance in the plane. */
+    template<math::Real real>
+    constexpr real distance(const Vec2<real>& a, const Vec2<real>& b)
+    {
+        return distance(a.x, a.y, b.x, b.y);
+    }
 
-            return {x / length, y / length, z / length};
-        }
+    /** Euclidean distance in space. */
+    template<math::Real real>
+    constexpr real distance(const Vec3<real>& a, const Vec3<real>& b)
+    {
+        return distance(a.x, a.y, a.z, b.x, b.y, b.z);
+    }
 
-    /**
-     * @brief Compute the Euclidean distance between two 2D points.
-     * @param ax,ay Coordinates of point a.
-     * @param bx,by Coordinates of point b.
-     * @return Distance between the points.
-     * \f[ d(\mathbf{a},\mathbf{b}) = \sqrt{(b_x-a_x)^2+(b_y-a_y)^2} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real distance(real ax, real ay, real bx, real by)
-        {
-            real dx { bx - ax };
-            real dy { by - ay };
-            return magnitude(dx, dy);
-        }
+    /** Project a onto the direction of nonzero b. */
+    template<math::Real real>
+    constexpr Vec2<real> project(const Vec2<real>& a, const Vec2<real>& b)
+    {
+        return project(a.x, a.y, b.x, b.y);
+    }
 
-    /**
-     * @brief Compute the Euclidean distance between two 3D points.
-     * @param ax,ay,az Coordinates of point a.
-     * @param bx,by,bz Coordinates of point b.
-     * @return Distance between the points.
-     * \f[ d(\mathbf{a},\mathbf{b}) = \sqrt{(b_x-a_x)^2+(b_y-a_y)^2+(b_z-a_z)^2} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real distance(real ax, real ay, real az, real bx, real by, real bz)
-        {
-            real dx { bx - ax };
-            real dy { by - ay };
-            real dz { bz - az };
-            return magnitude(dx, dy, dz);
-        }
+    /** Project a onto the direction of nonzero b. */
+    template<math::Real real>
+    constexpr Vec3<real> project(const Vec3<real>& a, const Vec3<real>& b)
+    {
+        return project(a.x, a.y, a.z, b.x, b.y, b.z);
+    }
 
-    /**
-     * @brief Project a 2D vector a onto vector b.
-     * @param ax,ay Components of vector a.
-     * @param bx,by Components of vector b.
-     * @return Vector projection along b.
-     * @throws std::domain_error If b has zero magnitude.
-     * \f[
-     * \operatorname{proj}_{\mathbf{b}}\mathbf{a} =
-     * \frac{\mathbf{a}\cdot\mathbf{b}}{\mathbf{b}\cdot\mathbf{b}}\mathbf{b}
-     * = (\mathbf{a}\cdot\hat{\mathbf{b}})\hat{\mathbf{b}}
-     * \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec2<real> project(real ax, real ay, real bx, real by)
-        {
-            const auto [dx, dy] = normalize(bx, by);
-            real scale { dot(ax, ay, dx, dy) };
+    /** Positive angles turn counterclockwise in radians. */
+    template<math::Real real>
+    constexpr Vec2<real> rotate(const Vec2<real>& v, real angle)
+    {
+        return rotate(v.x, v.y, angle);
+    }
 
-            return {scale * dx, scale * dy};
-        }
-
-    /**
-     * @brief Project a 3D vector a onto vector b.
-     * @param ax,ay,az Components of vector a.
-     * @param bx,by,bz Components of vector b.
-     * @return Vector projection along b.
-     * @throws std::domain_error If b has zero magnitude.
-     * \f[
-     * \operatorname{proj}_{\mathbf{b}}\mathbf{a} =
-     * \frac{\mathbf{a}\cdot\mathbf{b}}{\mathbf{b}\cdot\mathbf{b}}\mathbf{b}
-     * = (\mathbf{a}\cdot\hat{\mathbf{b}})\hat{\mathbf{b}}
-     * \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec3<real> project(real ax, real ay, real az, real bx, real by, real bz)
-        {
-            const auto [dx, dy, dz] = normalize(bx, by, bz);
-            real scale { dot(ax, ay, az, dx, dy, dz) };
-
-            return {scale * dx, scale * dy, scale * dz};
-        }
-
-    /**
-     * @brief Rotate a 2D vector about the origin (positive angles counterclockwise).
-     * @param x,y Vector components.
-     * @param angle Rotation angle in radians.
-     * @return Rotated vector.
-     * \f[
-     * \begin{pmatrix} x' \\ y' \end{pmatrix} =
-     * \begin{pmatrix}
-     * x\cos\theta - y\sin\theta \\
-     * x\sin\theta + y\cos\theta
-     * \end{pmatrix}
-     * \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec2<real> rotate(real x, real y, real angle)
-        {
-            real cos_angle { std::cos(angle) };
-            real sin_angle { std::sin(angle) };
-            real x_comp { x * cos_angle - y * sin_angle };
-            real y_comp { x * sin_angle + y * cos_angle };
-
-            return {x_comp, y_comp};
-        }
-
-    /**
-     * @brief Rotate a 3D vector about an arbitrary axis using Rodrigues' formula.
-     * @param x,y,z Vector components.
-     * @param kx,ky,kz Rotation axis components (normalized internally).
-     * @param angle Rotation angle in radians, following the right-hand rule.
-     * @return Rotated vector.
-     * @throws std::domain_error If the axis has zero magnitude.
-     * \f[
-     * \mathbf{v}' = \mathbf{v}\cos\theta
-     * + (\hat{\mathbf{k}}\times\mathbf{v})\sin\theta
-     * + \hat{\mathbf{k}}(\hat{\mathbf{k}}\cdot\mathbf{v})(1-\cos\theta)
-     * \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr  Vec3<real> rotate(real x, real y, real z, real kx, real ky, real kz, real angle)
-        {
-            const auto [ux, uy, uz] = normalize(kx, ky, kz);
-            real cos_angle { std::cos(angle) };
-            real sin_angle { std::sin(angle) };
-            const auto [cx, cy, cz] = cross(ux, uy, uz, x, y, z);
-            const real scale = dot(ux, uy, uz, x, y, z) * (real{1} - cos_angle);
-            return {x * cos_angle + cx * sin_angle + ux * scale,
-                    y * cos_angle + cy * sin_angle + uy * scale,
-                    z * cos_angle + cz * sin_angle + uz * scale};
-        }
-
-    /** @brief Compute the dot product of two 2D vectors.
-     * \f[ \mathbf{a}\cdot\mathbf{b}=a_xb_x+a_yb_y \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real dot(const Vec2<real>& a, const Vec2<real>& b)
-        {
-            const auto& [ax, ay] = a;
-            const auto& [bx, by] = b;
-            return dot(ax, ay, bx, by);
-        }
-
-    /** @brief Compute the dot product of two 3D vectors.
-     * \f[ \mathbf{a}\cdot\mathbf{b}=a_xb_x+a_yb_y+a_zb_z \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real dot(const Vec3<real>& a, const Vec3<real>& b)
-        {
-            const auto& [ax, ay, az] = a;
-            const auto& [bx, by, bz] = b;
-            return dot(ax, ay, az, bx, by, bz);
-        }
-
-    /** @brief Compute the signed 2D cross product.
-     * \f[ (\mathbf{a}\times\mathbf{b})_z=a_xb_y-a_yb_x \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real cross(const Vec2<real>& a, const Vec2<real>& b)
-        {
-            const auto& [ax, ay] = a;
-            const auto& [bx, by] = b;
-            return cross(ax, ay, bx, by);
-        }
-
-    /** @brief Compute the cross product of two 3D vectors.
-     * \f[ \mathbf{a}\times\mathbf{b}=(a_yb_z-a_zb_y,a_zb_x-a_xb_z,a_xb_y-a_yb_x) \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec3<real> cross(const Vec3<real>& a, const Vec3<real>& b)
-        {
-            const auto& [ax, ay, az] = a;
-            const auto& [bx, by, bz] = b;
-            return cross(ax, ay, az, bx, by, bz);
-        }
-
-    /** @brief Compute the squared magnitude of a 2D vector.
-     * \f[ \|\mathbf{v}\|^2=v_x^2+v_y^2 \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real squared_magnitude(const Vec2<real>& v)
-        {
-            const auto& [x, y] = v;
-            return squared_magnitude(x, y);
-        }
-
-    /** @brief Compute the squared magnitude of a 3D vector.
-     * \f[ \|\mathbf{v}\|^2=v_x^2+v_y^2+v_z^2 \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real squared_magnitude(const Vec3<real>& v)
-        {
-            const auto& [x, y, z] = v;
-            return squared_magnitude(x, y, z);
-        }
-
-    /** @brief Compute the magnitude of a 2D vector.
-     * \f[ \|\mathbf{v}\|=\sqrt{v_x^2+v_y^2} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real magnitude(const Vec2<real>& v)
-        {
-            const auto& [x, y] = v;
-            return magnitude(x, y);
-        }
-
-    /** @brief Compute the magnitude of a 3D vector.
-     * \f[ \|\mathbf{v}\|=\sqrt{v_x^2+v_y^2+v_z^2} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real magnitude(const Vec3<real>& v)
-        {
-            const auto& [x, y, z] = v;
-            return magnitude(x, y, z);
-        }
-
-    /** @brief Normalize a 2D vector.
-     * \f[ \hat{\mathbf{v}}=\frac{\mathbf{v}}{\|\mathbf{v}\|} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec2<real> normalize(const Vec2<real>& v)
-        {
-            const auto& [x, y] = v;
-            return normalize(x, y);
-        }
-
-    /** @brief Normalize a 3D vector.
-     * \f[ \hat{\mathbf{v}}=\frac{\mathbf{v}}{\|\mathbf{v}\|} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec3<real> normalize(const Vec3<real>& v)
-        {
-            const auto& [x, y, z] = v;
-            return normalize(x, y, z);
-        }
-
-    /** @brief Compute the distance between two 2D points.
-     * \f[ d=\|\mathbf{b}-\mathbf{a}\| \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real distance(const Vec2<real>& a, const Vec2<real>& b)
-        {
-            const auto& [ax, ay] = a;
-            const auto& [bx, by] = b;
-            return distance(ax, ay, bx, by);
-        }
-
-    /** @brief Compute the distance between two 3D points.
-     * \f[ d=\|\mathbf{b}-\mathbf{a}\| \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr real distance(const Vec3<real>& a, const Vec3<real>& b)
-        {
-            const auto& [ax, ay, az] = a;
-            const auto& [bx, by, bz] = b;
-            return distance(ax, ay, az, bx, by, bz);
-        }
-
-    /** @brief Project a 2D vector a onto vector b.
-     * \f[ \operatorname{proj}_{\mathbf{b}}\mathbf{a}=\frac{\mathbf{a}\cdot\mathbf{b}}{\mathbf{b}\cdot\mathbf{b}}\mathbf{b} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec2<real> project(const Vec2<real>& a, const Vec2<real>& b)
-        {
-            const auto& [ax, ay] = a;
-            const auto& [bx, by] = b;
-            return project(ax, ay, bx, by);
-        }
-
-    /** @brief Project a 3D vector a onto vector b.
-     * \f[ \operatorname{proj}_{\mathbf{b}}\mathbf{a}=\frac{\mathbf{a}\cdot\mathbf{b}}{\mathbf{b}\cdot\mathbf{b}}\mathbf{b} \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec3<real> project(const Vec3<real>& a, const Vec3<real>& b)
-        {
-            const auto& [ax, ay, az] = a;
-            const auto& [bx, by, bz] = b;
-            return project(ax, ay, az, bx, by, bz);
-        }
-
-    /** @brief Rotate a 2D vector by an angle in radians.
-     * \f[ (x',y')=(x\cos\theta-y\sin\theta,x\sin\theta+y\cos\theta) \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec2<real> rotate(const Vec2<real>& v, real angle)
-        {
-            const auto& [x, y] = v;
-            return rotate(x, y, angle);
-        }
-
-    /** @brief Rotate a 3D vector about an arbitrary axis by an angle in radians.
-     * \f[ \mathbf{v}'=\mathbf{v}\cos\theta+(\hat{\mathbf{k}}\times\mathbf{v})\sin\theta+\hat{\mathbf{k}}(\hat{\mathbf{k}}\cdot\mathbf{v})(1-\cos\theta) \f]
-     */
-    template<typename real>
-        requires math::Real<real>
-        constexpr Vec3<real> rotate(const Vec3<real>& v, const Vec3<real>& axis, real angle)
-        {
-            const auto& [x, y, z] = v;
-            const auto& [axis_x, axis_y, axis_z] = axis;
-            return rotate(x, y, z, axis_x, axis_y, axis_z, angle);
-        }
+    /** Rotate about a nonzero axis by the given angle in radians. */
+    template<math::Real real>
+    constexpr Vec3<real> rotate(const Vec3<real>& v, const Vec3<real>& axis, real angle)
+    {
+        return rotate(v.x, v.y, v.z, axis.x, axis.y, axis.z, angle);
+    }
 }

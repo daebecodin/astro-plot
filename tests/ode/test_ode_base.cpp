@@ -1,6 +1,4 @@
-/** @file test_ode_base.cpp
- *  @brief Verify initialization, ownership, reset and validation.
- */
+/* Verify initialization, ownership, reset and validation. */
 #include "test_integrator.h"
 #include "test_system.h"
 
@@ -21,7 +19,7 @@ namespace
     static_assert(!ode::OdeFunction<int(double, const State&, Output&), double>);
     static_assert(!ode::OdeFunction<void(const State&, Output&), double>);
 
-    /** @brief Start each case with two particles and an uninitialized solver. */
+    /* Start each case with two particles and an uninitialized solver. */
     template<typename real>
     class OdeBaseTest : public ::testing::Test
     {

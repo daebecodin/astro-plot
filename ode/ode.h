@@ -1,7 +1,5 @@
-/**
- * @file ode.h
- * @brief Provides the ODE state types, solver bases, workspaces and integration methods.
- */
+/** @file */
+/* Public ODE types and integration methods. */
 #pragma once
 
 #include "core/ode_state.h"

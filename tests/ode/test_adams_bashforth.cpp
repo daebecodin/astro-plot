@@ -1,6 +1,4 @@
-/** @file test_adams_bashforth.cpp
- * @brief Check AB4 startup, history, restart and fourth-order accuracy.
- */
+/* Check AB4 startup, history, restart and fourth-order accuracy. */
 #include "ode/fixed/ode_adams_bashforth.h"
 
 #include <gtest/gtest.h>

@@ -6,26 +6,18 @@
 
 namespace nbody
 {
-    /**
-     * @brief Physical parameters of an N-body system.
-     * @tparam real Floating-point scalar type.
-     */
+    /** Gravity parameters in the simulation's unit system. */
     template<math::Real real = double>
     struct SystemConfig
     {
-        /// Gravitational constant in the selected unit system.
+        /** Gravitational constant in the selected unit system. */
         math::grav::constant_type<real> G {math::grav::G};
 
-        /// Gravitational softening length.
+        /** Gravitational softening length. */
         real softening {};
     };
 
-    /**
-     * @brief Validate the physical system configuration.
-     * @param config Configuration to validate.
-     * @return True when G is positive and finite and
-     *         softening is nonnegative and finite.
-     */
+    /** Require finite G > 0 and finite softening ≥ 0. */
     template<math::Real real>
     [[nodiscard]] constexpr bool valid_config(const SystemConfig<real>& config)
     {

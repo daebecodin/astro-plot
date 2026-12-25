@@ -12,6 +12,7 @@ namespace ode
     {
     }
 
+    /** Build each stage from the same initial state, y_stage = y₀ + offset × previous. */
     template<math::Real real>
     template<typename Function>
     void OdeRK4<real>::stage(Function& function, const Derivative<real>& previous,
@@ -21,11 +22,12 @@ namespace ode
         this->evaluate(function, this->t_ + offset, this->trial_, next);
     }
 
+    /** Apply the RK4 weights (1, 2, 2, 1) × dt / 6 to both position and velocity. */
     template<math::Real real>
     void OdeRK4<real>::combine(real dt)
     {
         auto& [k1, k2, k3, k4] = this->k_;
-        // Accumulate the weighted slopes before publishing the new solution.
+        /* Accumulate the weighted slopes before publishing the new solution. */
         this->prepare_trial(this->sol_, k1, dt / real{6});
         add_scaled(this->trial_, k2, dt / real{3});
         add_scaled(this->trial_, k3, dt / real{3});
@@ -33,10 +35,12 @@ namespace ode
         std::swap(this->sol_, this->trial_);
     }
 
+    /**
+     * The midpoint stages share a time but use different trial states.
+     * k₂ uses the initial slope k₁, then k₃ uses the updated midpoint slope k₂.
+     */
     template<math::Real real>
-    template<typename Function>
-        requires OdeFunction<Function, real>
-    void OdeRK4<real>::step_(Function& function, real dt)
+    void OdeRK4<real>::step_(OdeFunction<real> auto& function, real dt)
     {
         this->prepare_workspace(this->get_size());
         auto& [k1, k2, k3, k4] = this->k_;

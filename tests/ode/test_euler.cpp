@@ -1,6 +1,4 @@
-/** @file test_euler.cpp
- * @brief Verify scaled state updates and Forward Euler through its public interface.
- */
+/* Verify scaled state updates and Forward Euler through its public interface. */
 #include "ode/fixed/ode_euler.h"
 
 #include <gtest/gtest.h>

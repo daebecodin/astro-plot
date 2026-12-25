@@ -5,10 +5,7 @@
 
 namespace particle
 {
-    /**
-     * @brief Stable particle identifier within a batch.
-     * @details Independent of the particle's storage slot.
-     */
+    /** Stable within one batch, independent of the current storage slot. */
     struct ParticleId
     {
         std::size_t value {};

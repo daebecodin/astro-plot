@@ -4,7 +4,7 @@
 
 namespace ode
 {
-    /** @brief Base for solvers that adjust the timestep and can retry rejected steps. */
+    /** Shared base for adaptive solvers that can retry rejected steps. */
     template<typename Integrator, math::Real real = double>
     class OdeAdaptive : public OdeBase<Integrator, real>
     {

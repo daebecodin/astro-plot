@@ -1,7 +1,4 @@
-/**
- * @file vec3_soa.h
- * @brief Structure-of-arrays storage for three-dimensional vectors.
- */
+/** @file */
 #pragma once
 
 #include "concepts.h"
@@ -15,7 +12,7 @@
 template<math::Arithmetic real>
 struct Vec3SoA;
 
-/// @brief Check all three coordinate lengths, including empty arrays.
+/** Check all three coordinate lengths, including empty arrays. */
 template<math::Arithmetic real>
 [[nodiscard]] constexpr bool equal_dimensions(const Vec3SoA<real>& values) noexcept
 {
@@ -23,7 +20,7 @@ template<math::Arithmetic real>
     return x.size() == y.size() && y.size() == z.size();
 }
 
-/// @brief Check that a complete vector exists at idx in a consistent field.
+/** Check that a complete vector exists at idx in a consistent field. */
 template<math::Arithmetic real>
 [[nodiscard]] constexpr bool valid_index(const Vec3SoA<real>& values, std::size_t idx) noexcept
 {
@@ -32,10 +29,7 @@ template<math::Arithmetic real>
 
 namespace math::detail
 {
-    /**
-     * @brief Grow from zero to one, then double without exceeding the array limit.
-     * @throws std::length_error If no further growth is possible.
-     */
+    /** Grow from zero to one, then double up to the array limit. */
     [[nodiscard]] constexpr std::size_t next_capacity(std::size_t current, std::size_t maximum)
     {
         const bool at_limit = current >= maximum;
@@ -49,35 +43,21 @@ namespace math::detail
     }
 }
 
-/**
- * @brief Stores each coordinate in a separate contiguous array.
- * @tparam real Arithmetic type of each coordinate.
- *
- * Index \f$i\f$ identifies the vector \f$(x_i, y_i, z_i)\f$ across all three arrays.
- * Keep the arrays equal in length when modifying them directly.
- */
+/** Index i represents (x[i], y[i], z[i]). Keep all three arrays the same length. */
 template<math::Arithmetic real>
 struct Vec3SoA
 {
-    std::vector<real> x; ///< X coordinates in vector order.
-    std::vector<real> y; ///< Y coordinates in vector order.
-    std::vector<real> z; ///< Z coordinates in vector order.
+    std::vector<real> x; /**< X coordinates in vector order. */
+    std::vector<real> y; /**< Y coordinates in vector order. */
+    std::vector<real> z; /**< Z coordinates in vector order. */
 
-    /**
-     * @brief Count stored vectors using the x array.
-     * @return Length of x. Use equal_dimensions() to check the other arrays.
-     */
+    /** Count x entries. Use equal_dimensions() to verify the other arrays. */
     constexpr std::size_t size() const noexcept
     {
         return x.size();
     }
 
-    /**
-     * @brief Resize all three arrays, preserving retained values and zeroing new entries.
-     * @param n Desired number of vectors.
-     * @throws std::length_error If n exceeds the maximum array size.
-     * @throws std::bad_alloc If storage allocation fails.
-     */
+    /** Preserve existing entries and zero any new coordinates. */
     constexpr void resize(std::size_t n)
     {
         reserve(n);
@@ -86,21 +66,13 @@ struct Vec3SoA
         z.resize(n);
     }
 
-    /**
-     * @brief Check the coordinate array lengths.
-     * @return True when all three lengths match, including when all are zero.
-     */
+    /** Check that all three arrays have the same length. */
     constexpr bool equal_dimensions() const noexcept
     {
         return ::equal_dimensions(*this);
     }
 
-    /**
-     * @brief Reserve space in each coordinate array while preserving its size.
-     * @param n Minimum capacity in complete vectors.
-     * @throws std::length_error If n exceeds the maximum array size.
-     * @throws std::bad_alloc If storage allocation fails.
-     */
+    /** Reserve room for n complete vectors without changing the size. */
     constexpr void reserve(std::size_t n)
     {
         x.reserve(n);
@@ -108,33 +80,19 @@ struct Vec3SoA
         z.reserve(n);
     }
 
-    /**
-     * @brief Read one vector by value.
-     * @param idx Zero-based vector index.
-     * @return A copy of the three coordinates at idx.
-     * @throws std::out_of_range If any array lacks the requested index.
-     */
+    /** Copy one vector. Each coordinate array must contain idx. */
     constexpr Vec3<real> at(std::size_t idx) const
     {
         return {x.at(idx), y.at(idx), z.at(idx)};
     }
 
-    /**
-     * @brief Check whether a vector can be updated at the given index.
-     * @param idx Zero-based vector index.
-     * @return True if all array lengths match and idx is less than size().
-     */
+    /** Require matching coordinate lengths and an index within them. */
     constexpr bool valid_index(std::size_t idx) const noexcept
     {
         return ::valid_index(*this, idx);
     }
 
-    /**
-     * @brief Replace the three coordinates of an existing vector.
-     * @param idx Zero-based vector index.
-     * @param val Replacement coordinates.
-     * @throws std::out_of_range If the array lengths differ or idx is out of range.
-     */
+    /** Reject inconsistent array lengths or an out-of-range index before writing. */
     constexpr void set(std::size_t idx, const Vec3<real>& val)
     {
         const auto& [px, py, pz] = val;
@@ -149,22 +107,13 @@ struct Vec3SoA
         z[idx] = pz;
     }
 
-    /**
-     * @brief Find the total number of vectors that fit before any array must grow.
-     * @return The smallest of the three coordinate array capacities.
-     */
+    /** Capacity is the smallest of the three coordinate capacities. */
     constexpr std::size_t capacity() const noexcept
     {
         return std::min({x.capacity(), y.capacity(), z.capacity()});
     }
 
-    /**
-     * @brief Append one vector, reserving space for all components before insertion.
-     * @param val Coordinates to append.
-     * @throws std::logic_error If the coordinate array lengths differ.
-     * @throws std::length_error If the collection has reached its maximum size.
-     * @throws std::bad_alloc If storage allocation fails.
-     */
+    /** Reserve all three coordinates before appending to avoid a partial vector. */
     constexpr void push_back(const Vec3<real>& val)
     {
         if (!::equal_dimensions(*this))

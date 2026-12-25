@@ -1,6 +1,4 @@
-/** @file test_system.cpp
- * @brief Verify physical system ownership, derivative evaluation and integration.
- */
+/* Verify physical system ownership, derivative evaluation and integration. */
 #include "system/system.h"
 #include "ode/ode.h"
 
@@ -32,7 +30,7 @@ namespace
             particle::ParticleBatch<real> bodies;
             nbody::SystemConfig<real> config{.G = 1};
 
-            // Equal masses, unit separation, angular frequency one.
+            /* Equal masses, unit separation, angular frequency one. */
             void SetUp() override
             {
                 bodies.add({"A", 0.5, 0, {-0.5, 0, 0}, {0, -0.5, 0}});

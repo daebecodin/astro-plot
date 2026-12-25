@@ -6,10 +6,7 @@
 
 namespace ode
 {
-    /**
-     * @brief Dormand–Prince 5(4) embedded Runge–Kutta pair. The fourth-order estimate provides an error check for the fifth-order solution.
-     * @tparam real Floating-point scalar type.
-     */
+    /** Dormand–Prince 5(4) uses the fourth-order estimate to check the fifth-order solution. */
     template<math::Real real = double>
     class OdeDoPri54 : public OdeEmbedded<OdeDoPri54<real>, real>,
                        private OdeRK<real, 7>,

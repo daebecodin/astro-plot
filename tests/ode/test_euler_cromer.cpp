@@ -1,6 +1,4 @@
-/** @file test_euler_cromer.cpp
- * @brief Check the velocity-first update, derivative storage and oscillator dynamics.
- */
+/* Check the velocity-first update, derivative storage and oscillator dynamics. */
 #include "ode/fixed/ode_euler_cromer.h"
 #include "test_system.h"
 
@@ -24,7 +22,7 @@ namespace
                 solver.initialize(0, initial);
             }
 
-            /// Unit-frequency oscillator starting at rest at x = 1.
+            /** Unit-frequency oscillator starting at rest at x = 1. */
             static void oscillator(real, const ode::State<real>& state, ode::Derivative<real>& out)
             {
                 const auto& [pos, vel] = state;
@@ -44,7 +42,7 @@ namespace
             {
                 const auto& [pos, vel] = solver.get_sol();
                 EXPECT_EQ(vel.x[0], 3);
-                EXPECT_EQ(pos.x[0], 1.75); // Forward Euler would give 1.5.
+                EXPECT_EQ(pos.x[0], 1.75); /* Forward Euler would give 1.5. */
                 EXPECT_EQ(solver.get_dt(), 0.5);
                 EXPECT_EQ(solver.get_t(), 4.25);
                 EXPECT_EQ(solver.get_neval(), 1u);
@@ -167,7 +165,7 @@ namespace
             const auto& [pos, vel] = this->solver.get_sol();
             const TypeParam x = pos.x[0];
             const TypeParam v = vel.x[0];
-            // Energy oscillates around 1/2 for this stable step size.
+            /* Energy oscillates around 1/2 for this stable step size. */
             ASSERT_NEAR((x*x + v*v) / 2, 0.5, 0.02);
         }
     }

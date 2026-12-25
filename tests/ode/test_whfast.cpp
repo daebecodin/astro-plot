@@ -1,6 +1,4 @@
-/** @file test_whfast.cpp
- * @brief Check synchronized Jacobi splitting against analytic motion and RK4.
- */
+/* Check synchronized Jacobi splitting against analytic motion and RK4. */
 #include "ode/fixed/ode_whfast.h"
 #include "ode/fixed/ode_rk_4.h"
 #include "system/system.h"
@@ -143,7 +141,7 @@ namespace
         }
     }
 
-    /// Total Newtonian energy for the unsoftened test system with G = 1.
+    /** Total Newtonian energy for the unsoftened test system with G = 1. */
     double energy(const ode::State<double>& state, std::span<const double> mass)
     {
         const auto& [pos, vel] = state;

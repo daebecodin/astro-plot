@@ -13,6 +13,7 @@ namespace nbody
 {
     namespace detail
     {
+        /** Clearing the output must leave both the positions and the source masses intact. */
         template<math::Real real>
         void check_aliases(const Vec3SoA<real>& positions, std::span<const real> masses,
                            const Vec3SoA<real>& acceleration)
@@ -26,6 +27,7 @@ namespace nbody
                 throw std::invalid_argument("Acceleration storage must be separate from gravity inputs");
         }
 
+        /** Each particle index must address one mass and three components in both fields. */
         template<math::Real real>
         void check_storage(const Vec3SoA<real>& positions, std::span<const real> masses,
                            const Vec3SoA<real>& acceleration)
@@ -38,6 +40,7 @@ namespace nbody
             check_aliases(positions, masses, acceleration);
         }
 
+        /** Zero mass is valid for tracers. Reject invalid sources before clearing the output. */
         template<math::Real real>
         void check_sources(const Vec3SoA<real>& positions, std::span<const real> masses)
         {
@@ -51,6 +54,7 @@ namespace nbody
             }
         }
 
+        /** Square the softening length once in the precision used for pair calculations. */
         template<math::Real real>
         math::grav::constant_type<real> checked_softening_squared(math::grav::constant_type<real> G, real softening)
         {
@@ -59,6 +63,7 @@ namespace nbody
             return math::grav::checked_softening_squared(static_cast<math::grav::constant_type<real>>(softening));
         }
 
+        /** A reused derivative buffer may still contain the previous stage’s acceleration. */
         template<math::Real real>
         void clear_acceleration(Vec3SoA<real>& acceleration)
         {
@@ -68,6 +73,7 @@ namespace nbody
             std::ranges::fill(az, real{0});
         }
 
+        /** Both bodies share G / (dx² + dy² + dz² + ε²)^(3/2). Zero separation needs softening. */
         template<math::Real real>
         real pair_scale(real dx, real dy, real dz, real G, real eps2)
         {
@@ -78,6 +84,7 @@ namespace nbody
             return G / (r2 * std::sqrt(r2));
         }
 
+        /** The displacement points from i to j, so the two updates have opposite signs. */
         template<math::Real real, math::Real calc>
         void apply_pair(Vec3SoA<real>& acceleration, std::size_t i, std::size_t j,
                         calc ai, calc aj, calc dx, calc dy, calc dz)
@@ -91,6 +98,7 @@ namespace nbody
             az[j] -= aj * dz;
         }
 
+        /** Each acceleration depends on the other mass. A tracer feels gravity without exerting it. */
         template<math::Real real>
         void accumulate_pair(const Vec3SoA<real>& positions, std::span<const real> masses,
                              Vec3SoA<real>& acceleration, std::size_t i, std::size_t j,
@@ -106,6 +114,7 @@ namespace nbody
         }
     }
 
+    /** Visit j > i so each unordered pair contributes once and self-interactions are skipped. */
     template<math::Real real>
     void direct_acceleration(const Vec3SoA<real>& positions,
                              std::span<const real> masses,

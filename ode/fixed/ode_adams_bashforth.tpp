@@ -13,6 +13,10 @@ namespace ode
     {
     }
 
+    /**
+     * RK4 advances one startup step. Only its first stage lies at the start of the
+     * interval, so only that slope enters the equally spaced AB4 history.
+     */
     template<math::Real real>
     template<typename Function>
     void OdeAdamsBashforth<real>::start(Function& function, real dt)
@@ -29,6 +33,7 @@ namespace ode
         trial_ = starter.get_sol();
     }
 
+    /** With three previous slopes available, one new evaluation completes the stencil. */
     template<math::Real real>
     template<typename Function>
     void OdeAdamsBashforth<real>::advance(Function& function, real dt)
@@ -38,6 +43,7 @@ namespace ode
         extrapolate(dt);
     }
 
+    /** Apply dt/24 times (55, −59, 37, −9) from the newest slope to the oldest. */
     template<math::Real real>
     void OdeAdamsBashforth<real>::extrapolate(real dt)
     {
@@ -50,11 +56,12 @@ namespace ode
         add_scaled(trial_, three_back, -real{9} * scale);
     }
 
+    /** Store the current slope at the front and reuse the oldest buffer next time. */
     template<math::Real real>
     void OdeAdamsBashforth<real>::commit_step(real dt, std::size_t count)
     {
         auto& [previous, two_back, three_back] = history_;
-        // Rotate buffers without copying particle arrays.
+        /* Rotate buffers without copying particle arrays. */
         std::swap(this->sol_, trial_);
         std::swap(three_back, two_back);
         std::swap(two_back, previous);
@@ -63,12 +70,11 @@ namespace ode
         spacing_ = dt;
     }
 
+    /** A reset or change in dt requires three new equally spaced startup slopes. */
     template<math::Real real>
-    template<typename Function>
-        requires OdeFunction<Function, real>
-    void OdeAdamsBashforth<real>::step_(Function& function, real dt)
+    void OdeAdamsBashforth<real>::step_(OdeFunction<real> auto& function, real dt)
     {
-        // Keep the old history intact if a different step length fails.
+        /* Keep the old history intact if a different step length fails. */
         const bool restart = this->get_nstep() == 0 || dt != spacing_;
         const std::size_t available = restart ? 0 : count_;
         const bool starting = available < history_.size();

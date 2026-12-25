@@ -6,75 +6,41 @@
 
 namespace ode
 {
-    // Implemented from: https://rebound.hanno-rein.de/ipython_examples/WHFast/
-    /** @brief Select how a fixed-step solve handles its last timestep. */
+    /* Implemented from: https://rebound.hanno-rein.de/ipython_examples/WHFast/ */
+    /** Choose how a duration-based solve handles the last step. */
     enum class EndpointPolicy
     {
-        Exact,            ///< Allow a shorter final step to reach the target within roundoff.
-        FixedStepNearest, ///< Choose the closest full-step time, favoring the earlier time on ties.
-        FixedStepBefore,  ///< Stop at the last full-step time at or before the target.
-        FixedStepAfter,   ///< Stop at the first full-step time at or after the target.
-        FixedStep = FixedStepNearest ///< Default fixed-step behavior.
+        Exact,            /**< Allow a shorter final step to reach the target within roundoff. */
+        FixedStepNearest, /**< Choose the closest full-step time, favoring the earlier time on ties. */
+        FixedStepBefore,  /**< Stop at the last full-step time at or before the target. */
+        FixedStepAfter,   /**< Stop at the first full-step time at or after the target. */
+        FixedStep = FixedStepNearest /**< Default fixed-step behavior. */
     };
 
-    /** @brief Base for solvers that advance the solution using a prescribed timestep. */
+    /** Advance with a prescribed timestep. */
     template<typename Integrator, math::Real real = double>
     class OdeFixed : public OdeBase<Integrator, real>
     {
         public:
-            /**
-             * @brief Advance one step using the configured timestep.
-             * @param function Callable providing the derivatives.
-             */
-            template<typename Function>
-                requires OdeFunction<Function, real>
-            void step(Function& function);
+            /** Advance one step using the configured timestep. */
+            void step(OdeFunction<real> auto& function) { step(function, this->dt_); }
 
             /**
-             * @brief Advance one step without changing the configured timestep.
-             * @param function Callable providing the derivatives.
-             * @param dt Positive, finite timestep for this step only.
-             * @throws std::logic_error If the solver is uninitialized.
-             * @throws std::invalid_argument If dt is non-positive or non-finite.
-             * @throws std::range_error If time cannot advance to a finite value.
-             * @note Periodic integrity checks run after time and step count advance.
+             * Use a positive, finite dt for this step only. Time must advance finitely.
+             * Periodic checks run after the clock and step counter advance.
              */
-            template<typename Function>
-                requires OdeFunction<Function, real>
-            void step(Function& function, real dt);
+            void step(OdeFunction<real> auto& function, real dt);
 
             /**
-             * @brief Advance from the current time by a requested duration.
-             * @param function Callable providing the derivatives.
-             * @param duration Positive, finite duration in simulation time units.
-             * @param policy Rule for selecting the final simulation time.
-             * @note The default EndpointPolicy::FixedStepNearest can take zero steps
-             * when the duration is shorter than half the configured timestep.
-             * Ties favor the earlier time. Use EndpointPolicy::Exact to reach
-             * the requested time within roundoff, allowing a shorter final step.
-             * The configured timestep is preserved and counters accumulate.
-             * @throws std::invalid_argument If the duration is non-positive or non-finite.
-             * @throws std::logic_error If the solver is uninitialized or incorrectly configured.
-             * @throws std::range_error If the target or a step cannot advance time finitely.
-             * @throws std::runtime_error If a solution check finds a non-finite component.
+             * Advance by a positive, finite duration without changing the configured dt.
+             * Nearest can take zero steps and breaks ties toward the earlier time.
+             * Exact may shorten the final step. Counters accumulate across solves.
              */
-            template<typename Function>
-                requires OdeFunction<Function, real>
-            void solve_fixed(Function& function, real duration,
+            void solve_fixed(OdeFunction<real> auto& function, real duration,
                              EndpointPolicy policy = EndpointPolicy::FixedStepNearest);
 
-            /**
-             * @brief Advance by a given number of full steps from the current state.
-             * @param function Callable providing the derivatives.
-             * @param steps Number of steps at the configured timestep.
-             * @note Zero steps skips validation and leaves the solver unchanged.
-             * @throws std::logic_error If the solver is uninitialized or incorrectly configured.
-             * @throws std::range_error If a step cannot advance time finitely.
-             * @throws std::runtime_error If a solution check finds a non-finite component.
-             */
-            template<typename Function>
-                requires OdeFunction<Function, real>
-            void solve_steps(Function& function, std::size_t steps);
+            /** Advance by full steps with the same checks as solve_fixed. Zero skips all checks. */
+            void solve_steps(OdeFunction<real> auto& function, std::size_t steps);
 
         protected:
             using OdeBase<Integrator, real>::OdeBase;

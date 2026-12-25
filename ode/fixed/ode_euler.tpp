@@ -10,10 +10,12 @@ namespace ode
     {
     }
 
+    /**
+     * Evaluate both derivatives at the old state before updating either field.
+     * r_next = r + dt v,  v_next = v + dt a.
+     */
     template<math::Real real>
-    template<typename Function>
-        requires OdeFunction<Function, real>
-    void OdeEuler<real>::step_(Function& function, real dt)
+    void OdeEuler<real>::step_(OdeFunction<real> auto& function, real dt)
     {
         this->prepare_workspace(this->get_size());
         auto& [slope] = this->k_;

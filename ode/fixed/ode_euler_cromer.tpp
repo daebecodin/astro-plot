@@ -10,10 +10,12 @@ namespace ode
     {
     }
 
+    /**
+     * Kick first, then drift with the updated velocity.
+     * v_next = v + dt a,  r_next = r + dt v_next.
+     */
     template<math::Real real>
-    template<typename Function>
-        requires OdeFunction<Function, real>
-    void OdeEulerCromer<real>::step_(Function& function, real dt)
+    void OdeEulerCromer<real>::step_(OdeFunction<real> auto& function, real dt)
     {
         this->prepare_workspace(this->get_size());
         auto& [slope] = this->k_;
@@ -21,6 +23,7 @@ namespace ode
 
         auto& [pos, vel] = this->sol_;
         add_scaled(vel, slope.dvdt, dt);
+        /* slope.drdt still holds the old velocity. */
         add_scaled(pos, vel, dt);
     }
 }

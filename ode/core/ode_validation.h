@@ -1,6 +1,4 @@
-/** @file ode_validation.h
- * @brief Shared solver lifecycle and time checks.
- */
+/** @file */
 #pragma once
 
 #include "math/concepts.h"
@@ -10,14 +8,14 @@
 
 namespace ode
 {
-    /// Require a positive, finite step length.
+    /** Require a positive, finite step length. */
     template<math::Real real>
     [[nodiscard]] constexpr bool valid_timestep(real dt) noexcept
     {
         return math::numeric::positive_finite(dt);
     }
 
-    /// @throws std::invalid_argument If the requested timestep is invalid.
+    /** Reject nonpositive or non-finite timesteps with std::invalid_argument. */
     template<math::Real real>
     constexpr void check_timestep(real dt)
     {
@@ -25,14 +23,14 @@ namespace ode
             throw std::invalid_argument("Timestep must be positive and finite");
     }
 
-    /// Reject overflow and steps lost to floating-point rounding.
+    /** Reject overflow and steps lost to floating-point rounding. */
     template<math::Real real>
     [[nodiscard]] constexpr bool time_advances(real current, real next) noexcept
     {
         return math::numeric::finite(next) && next > current;
     }
 
-    /// @throws std::logic_error If initial conditions have not been loaded.
+    /** Throw std::logic_error until initial conditions have been loaded. */
     constexpr void check_initialized(bool initialized)
     {
         if (!initialized)

@@ -1,7 +1,4 @@
-/**
- * @file jacobi.h
- * @brief Mass-weighted Jacobi coordinates for hierarchical N-body systems.
- */
+/** @file */
 #pragma once
 
 #include "physical_validation.h"
@@ -19,24 +16,17 @@
 namespace math::orbit
 {
     /**
-     * @brief Convert positions or velocities in place using a fixed body ordering.
-     * @tparam real Floating-point coordinate and mass type.
-     *
-     * Body zero is the primary. Order the other bodies from inner to outer.
-     * With \f$M_i=\sum_{j=0}^i m_j\f$ and interior barycenter \f$R_i\f$,
-     * Jacobi slot zero stores the system barycenter and
-     * \f$q_i=r_i-R_{i-1}\f$ for \f$i>0\f$. The same linear map applies to velocities.
-     * Rebuild the transform after changing masses, their order or G.
+     * Order bodies from the primary outward. Slot zero stores the system barycenter.
+     * For i > 0, qᵢ = rᵢ − Rᵢ₋₁ relative to the interior barycenter. Velocities use the same map.
+     * Rebuild after changing masses, body order or G.
      */
     template<Real real>
     class JacobiTransform
     {
         public:
             /**
-             * @brief Precompute mass fractions and Kepler parameters without retaining the input span.
-             * @param masses Positive primary mass followed by nonnegative masses, including tracers.
-             * @param G Positive gravitational constant in the simulation's units.
-             * @throws std::invalid_argument If masses, G or derived parameters are invalid.
+             * Precompute from positive G and a positive primary mass. Later masses may be zero.
+             * The transform retains no reference to the input span.
              */
             explicit JacobiTransform(std::span<const real> masses, grav::constant_type<real> G)
             {
@@ -55,7 +45,7 @@ namespace math::orbit
                 }
             }
 
-            /** @brief Return \f$\mu_i=G M_i\f$ for a relative orbit. Slot zero drifts freely. */
+            /** μᵢ = G times the cumulative mass through i. Slot zero has no relative orbit. */
             [[nodiscard]] real gravitational_parameter(std::size_t i) const
             {
                 if (i == 0)
@@ -65,7 +55,7 @@ namespace math::orbit
                 return entries_.at(i).mu;
             }
 
-            /** @brief Replace inertial coordinates with Jacobi coordinates. */
+            /** Convert inertial positions or velocities to Jacobi coordinates in place. */
             void to_jacobi(Vec3SoA<real>& values) const
             {
                 validate(values);
@@ -75,6 +65,7 @@ namespace math::orbit
                     real center = (*axis)[0];
                     for (std::size_t i = 1; i < entries_.size(); ++i)
                     {
+                        /* Subtract the interior barycenter before including body i in the running center. */
                         (*axis)[i] -= center;
                         center += entries_[i].fraction * (*axis)[i];
                     }
@@ -82,7 +73,7 @@ namespace math::orbit
                 }
             }
 
-            /** @brief Undo the mass-weighted center updates in reverse body order. */
+            /** Undo the barycenter updates in reverse order. */
             void to_inertial(Vec3SoA<real>& values) const
             {
                 validate(values);
@@ -92,6 +83,7 @@ namespace math::orbit
                     real center = (*axis)[0];
                     for (std::size_t i = entries_.size() - 1; i > 0; --i)
                     {
+                        /* Recover the interior barycenter before restoring the inertial coordinate. */
                         center -= entries_[i].fraction * (*axis)[i];
                         (*axis)[i] += center;
                     }

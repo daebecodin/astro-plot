@@ -8,6 +8,7 @@
 
 namespace nbody
 {
+    /** The system owns the initial batch. Solvers borrow it when copying their initial state. */
     template<math::Real real>
     System<real>::System(particle::ParticleBatch<real> particles, SystemConfig<real> config)
         : particles_{std::move(particles)}, config_{config}
@@ -19,24 +20,10 @@ namespace nbody
             throw std::invalid_argument("Empty particle batch");
     }
 
-    template<math::Real real>
-    const particle::ParticleBatch<real>& System<real>::particles() const noexcept
-    {
-        return particles_;
-    }
-
-    template<math::Real real>
-    const ode::State<real>& System<real>::initial_state() const noexcept
-    {
-        return particles_.initial_state();
-    }
-
-    template<math::Real real>
-    const SystemConfig<real>& System<real>::config() const noexcept
-    {
-        return config_;
-    }
-
+    /**
+     * Newtonian gravity here has no explicit time dependence. Each stage supplies its own
+     * positions and velocities, while masses and force settings come from the system.
+     */
     template<math::Real real>
     void System<real>::operator()(real, const ode::State<real>& state,
                                   ode::Derivative<real>& out) const

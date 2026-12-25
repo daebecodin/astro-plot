@@ -1,6 +1,4 @@
-/** @file test_leapfrog.cpp
- * @brief Validate Leapfrog staging, recovery, convergence and orbital invariants.
- */
+/* Validate Leapfrog staging, recovery, convergence and orbital invariants. */
 #include "ode/fixed/ode_leapfrog.h"
 #include "test_system.h"
 
@@ -12,7 +10,7 @@
 
 namespace
 {
-    /** @brief Circular binary with G = 1, equal masses of 1/2 and unit separation. */
+    /* Circular binary with G = 1, equal masses of 1/2 and unit separation. */
     template<typename real>
     class LeapfrogTest : public ::testing::Test
     {
@@ -126,7 +124,7 @@ namespace
                 const double y = pos.y[1] - pos.y[0];
                 const double vx = vel.x[1] - vel.x[0];
                 const double vy = vel.y[1] - vel.y[0];
-                // Relative orbit per unit reduced mass has energy -1/2 and angular momentum 1.
+                /* Relative orbit per unit reduced mass has energy -1/2 and angular momentum 1. */
                 const double energy = 0.5 * (vx * vx + vy * vy) - 1 / std::hypot(x, y);
                 ASSERT_NEAR(energy, -0.5, 1e-7 + roundoff);
                 ASSERT_NEAR(x * vy - y * vx, 1.0, roundoff);

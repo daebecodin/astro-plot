@@ -1,6 +1,4 @@
-/** @file test_direct_gravity.cpp
- * @brief Check direct summation, storage reuse and invalid inputs.
- */
+/* Check direct summation, storage reuse and invalid inputs. */
 #include "system/direct_gravity.h"
 
 #include <gtest/gtest.h>

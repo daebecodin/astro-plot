@@ -1,6 +1,5 @@
-/** @file whfast.h
- * @brief Synchronized Wisdom–Holman operations in Jacobi coordinates.
- */
+/** @file */
+/* Synchronized Wisdom–Holman steps in Jacobi coordinates. */
 #pragma once
 
 #include "math/jacobi.h"
@@ -13,7 +12,7 @@
 
 namespace ode::whfast
 {
-    /// Slot zero is the inertial barycenter, with no Kepler potential.
+    /** Slot zero is the inertial barycenter, with no Kepler potential. */
     template<math::Real real>
     void drift_center(State<real>& state, real dt)
     {
@@ -23,7 +22,7 @@ namespace ode::whfast
         pos.set(0, {x + dt * vx, y + dt * vy, z + dt * vz});
     }
 
-    /// Drift each relative orbit under the gravity of its cumulative interior mass.
+    /** Drift each relative orbit under the gravity of its cumulative interior mass. */
     template<math::Real real>
     void drift(State<real>& state, const math::orbit::JacobiTransform<real>& transform, real dt)
     {
@@ -37,8 +36,10 @@ namespace ode::whfast
         }
     }
 
-    /// Remove the Kepler acceleration already integrated by the drift.
-    /// \f$\mathbf a_I = \mathbf a_J + \mu_i \mathbf q_i / |\mathbf q_i|^3\f$.
+    /**
+     * Remove the Kepler acceleration already integrated by the drift.
+     * a_I = a_J + μᵢ qᵢ / |qᵢ|³.
+     */
     template<math::Real real>
     Vec3<real> interaction(const Vec3<real>& q, const Vec3<real>& acceleration, real mu)
     {
@@ -51,7 +52,7 @@ namespace ode::whfast
         return {ax + scale * x, ay + scale * y, az + scale * z};
     }
 
-    /// The callback supplies full inertial accelerations, including the innermost pair.
+    /** The callback supplies full inertial accelerations, including the innermost pair. */
     template<math::Real real>
     void kick(State<real>& state, Vec3SoA<real>& acceleration,
               const math::orbit::JacobiTransform<real>& transform, real dt)
@@ -65,7 +66,7 @@ namespace ode::whfast
         add_scaled(state.vel, acceleration, dt);
     }
 
-    /// Reconstruct the full Cartesian state for the callback or the caller.
+    /** Reconstruct the full Cartesian state for the callback or the caller. */
     template<math::Real real>
     void to_inertial(State<real>& state, const math::orbit::JacobiTransform<real>& transform)
     {
