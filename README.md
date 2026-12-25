@@ -38,7 +38,7 @@ ctest --test-dir build --output-on-failure
 
 ## Current Development
 
-Astro Plot is a C++20 library for running and recording N-body simulations without a renderer. It supports fixed and adaptive integration, direct Newtonian gravity, in-memory trajectories and optional HDF5 storage. Plotting and system-wide diagnostics are planned.
+Astro Plot is a C++20 library for running and recording N-body simulations without a renderer. It supports fixed and adaptive integration, direct and Barnes–Hut gravity, in-memory trajectories and optional HDF5 storage. Conservation diagnostics work on live simulations and saved trajectories. Plotting is planned.
 
 The mathematical modules provide the following operations.
 
@@ -101,11 +101,35 @@ Both modes reuse the previous prediction error to improve the next initial guess
 
 Build the initial conditions with `particle::ParticleBatch`. Each particle has a stable ID, name, mass, radius, position and velocity. Removing a particle preserves the IDs of the remaining particles. A zero mass represents a tracer.
 
-Use `nbody::make_system(bodies, config)` to validate the batch and transfer ownership to a shared system. The system evaluates [direct gravity](system/direct_gravity.tpp) at the positions supplied by each solver stage. Configure the gravitational constant and softening length through `SystemConfig`. Each simulation owns its solver and tracks its own time.
+Use `nbody::make_system(bodies, config)` to validate the batch and transfer ownership to a shared system. The system evaluates gravity at the positions supplied by each solver stage. [Direct summation](system/direct_gravity.tpp) is the default. Configure the gravitational constant and softening length through `SystemConfig`. Each simulation owns its solver and tracks its own time.
 
-### Future gravity solver — Barnes–Hut
+### Barnes–Hut gravity
 
-Direct summation is the current gravity solver. For larger systems, we plan to add an optional Barnes–Hut octree that approximates the gravity of distant particle groups. We will compare its acceleration errors and runtime against direct summation across a range of opening angles. [barnes_hut.h](system/barnes_hut.h) and [barnes_hut.tpp](system/barnes_hut.tpp) are placeholders.
+For larger particle batches, select [Barnes–Hut](system/barnes_hut.h) when building the system.
+
+```cpp
+auto system = nbody::make_system(bodies, {
+    .G = 1.0,
+    .softening = 0.001,
+    .gravity = nbody::GravitySolver::BarnesHut,
+    .opening_angle = 0.5
+});
+nbody::Simulation sim(system, ode::OdeRK4<double>(0.01));
+sim.solve_steps(100);
+```
+
+The default opening angle is 0.5. Smaller values open more cells. Zero disables grouping and
+evaluates every massive source individually. Summation order can still differ from direct gravity.
+Check force errors against direct summation for your particle distribution. The opening angle
+controls spatial approximation independently of the integrator's timestep and tolerances.
+
+For standalone force evaluations, keep a tree object to reuse its buffers. Supply a separate
+acceleration field with one entry per particle.
+
+```cpp
+nbody::BarnesHut<double> tree;
+tree(positions, masses, acceleration, 1.0, 0.001, 0.5);
+```
 
 ## Simulation Runner
 
@@ -195,11 +219,50 @@ Ranges take a zero-based offset and a frame count. Use `reader.path(id)` for all
 
 Use `reader.read()` to load the full trajectory with its run metadata. Range reads omit full-run statistics. See [reader behavior](doc/architecture.md#hdf5-input) for precision and validation details.
 
+## Physical measurements and conservation
+
+Use [mechanics](math/mechanics.h) and [gravity](math/grav.h) directly for individual quantities.
+The overloads accept vector spans, parallel coordinate arrays and borrowed trajectory frame views.
+
+```cpp
+const auto masses = sim.system().particles().masses();
+const auto& config = sim.system().config();
+const auto& state = sim.state();
+auto momentum = math::mech::linear_momentum(masses, state.vel);
+auto kinetic = math::mech::kinetic_energy(masses, state.vel);
+auto potential = math::grav::gravitational_potential_energy(
+    masses, state.pos, config.softening, config.G);
+auto energy = math::mech::total_energy(kinetic, potential);
+```
+
+Include [analysis/conservation.h](analysis/conservation.h) to compare two snapshots or
+produce a time series. The measurement functions leave the solver state unchanged.
+
+```cpp
+auto initial = analysis::measure(sim);
+nbody::Recorder<double> recorder({.velocities = true});
+auto history = sim.record_steps(100, recorder);
+
+auto drift = analysis::conservation(initial, analysis::measure(sim));
+auto series = analysis::conservation(history);
+auto first = analysis::measure(history, 0);
+```
+
+For saved data, use a complete recording with velocities, particle metadata and positive total
+mass. A full HDF5 `reader.read()` preserves this metadata. The first saved frame supplies the
+reference time. Each result includes absolute energy error, optional relative energy error,
+linear and angular momentum drift, and center-of-mass drift from uniform motion.
+A zero reference energy leaves `relative_energy_error` empty.
+
+Potential energy sums every massive pair once with the configured softening. A complete
+measurement costs O(N²) per frame even when Barnes–Hut advanced the simulation. Use the
+individual O(N) mechanics functions when you only need momentum or the center of mass.
+
 ## Scientific Visualization
 
 The plotting system will support 2D and 3D line and scatter plots with multiple labeled data series, logarithmic and linear axes, configurable markers, line styles, and camera orientation.
 
-Planned measurements include:
+Planned plots include the following quantities.
 
 ### Conservation and Dynamics
 
@@ -252,8 +315,8 @@ open build/docs/html/index.html
 - [x] Manage particle batches and advance simulations with direct Newtonian gravity
 - [x] Record trajectories by accepted step or simulation time with run metadata
 - [x] Stream, export and read trajectories with optional HighFive/HDF5 support
-- [ ] Implement Barnes–Hut gravity and compare it with direct summation
-- [ ] Measure system-wide energy, momentum and center-of-mass drift
+- [x] Implement Barnes–Hut gravity and compare it with direct summation
+- [x] Measure system-wide energy, momentum and center-of-mass drift
 - [ ] Benchmark integrators
 - [ ] Develop the 2D and 3D plotting system
 - [ ] Integrate astronomical data and reference frames

@@ -37,6 +37,30 @@ const auto& live = adaptive.state();
 
 `reset()` restores the initial state, time and starting timestep, clears integration counters and preserves solver settings. The `ode::Adaptive` group includes all four `ode::Embedded` pairs and GR15.
 
+## Gravity evaluation
+
+The default `GravitySolver::Direct` updates both particles in each unordered pair.
+`GravitySolver::BarnesHut` evaluates each target independently. The approximation can
+produce a net force on an isolated system, so check momentum drift for long integrations.
+
+Each simulation owns a reusable [tree](../system/barnes_hut.h). Every force evaluation rebuilds
+it from the current stage, including trial stages that the integrator may reject. Standalone
+callers can reuse a tree or call `nbody::barnes_hut_acceleration` for a single evaluation.
+Use separate workspaces for concurrent evaluations.
+
+The tree partitions positive-mass particle indices into eight octants. A scratch buffer
+keeps the original particle order intact. Zero-mass tracers receive accelerations and
+contribute no mass. Subdivision stops at eight sources, depth 64 or a vanishing child width.
+The depth limit can leave larger groups in a leaf. Leaves sum individual sources and skip
+self-interactions. Coincident massive sources require positive softening.
+
+An internal cell of width $s$ at distance $d$ from its center of mass to the target is
+approximated by a single point mass when $s/d < \theta$ and the target lies outside the cell.
+The opening test uses geometric distance. Direct interactions and accepted cells use the
+same softened force law. See [octree geometry](../math/octree.h) and
+[mass aggregation](../math/barnes_hut.h).
+
+
 ## Solver callbacks
 
 The recorder uses `solver.solve(system, duration, accepted)` and `solver.solve_steps(system, count, accepted)`. Both call `accepted()` after the solver commits each step. Rejected attempts and zero-step runs produce no calls. Fixed solvers also accept a fourth argument for the endpoint policy, as in `solver.solve(system, duration, accepted, ode::EndpointPolicy::Exact)`.
@@ -146,6 +170,10 @@ The reader and writer share [schema paths and dataset handles](../io/hdf5_schema
 | `/solver`, `/gravity`, `/units` | Attributes for the method, initial timestep, adaptive settings, gravity and labels |
 | `/recording` | Sampling attributes and optional `save_times` dataset |
 | `/statistics` | Start and end times, samples, accepted steps, rejections and evaluations |
+
+The `/gravity` attributes `solver` and `opening_angle` record the force method and its
+configured angle. Legacy schema 1 recordings without either attribute use direct gravity.
+A file containing only one of the two attributes is incomplete.
 
 Manual trajectories without run metadata store only IDs and trajectory datasets. With the default `flush_on_record = true`, completing a recording call writes any partial chunk, stores settings once, updates cumulative statistics and flushes the file. Continuing with the same recorder and open writer extends the datasets. Reopening an existing file for append is unsupported. Enabling overwrite truncates the file at construction.
 
