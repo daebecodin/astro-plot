@@ -37,6 +37,96 @@ const auto& live = adaptive.state();
 
 `reset()` restores the initial state, time and starting timestep, clears integration counters and preserves solver settings. The `ode::Adaptive` group includes all four `ode::Embedded` pairs and GR15.
 
+## Solver callbacks
+
+The recorder uses `solver.solve(system, duration, accepted)` and `solver.solve_steps(system, count, accepted)`. Both call `accepted()` after the solver commits each step. Rejected attempts and zero-step runs produce no calls. Fixed solvers also accept a fourth argument for the endpoint policy, as in `solver.solve(system, duration, accepted, ode::EndpointPolicy::Exact)`.
+
+## Recording trajectories
+
+[Recorder](../simulation/recorder.h) samples the solution after each accepted step. [Trajectory](../simulation/trajectory.h) owns the saved frames independently of the simulation. Each [chunk](../simulation/chunk.h) holds consecutive frames in separate coordinate arrays. A frame borrows read-only spans. Keep the trajectory alive while using a frame or path.
+
+| RecordOptions field | Default | Behavior |
+|---|---|---|
+| `save_every` | `1` | Positive count of accepted steps per sample |
+| `save_interval` | Unset | Positive finite time between samples. Leave `save_every` at 1 |
+| `units` | Empty | Optional length, mass and time labels. No unit conversions |
+| `particles` | Empty | All particles in system order, or selected IDs in the specified order |
+| `velocities` | `false` | Include velocities alongside positions |
+| `initial` | `true` | Save the starting state once per recording |
+| `final` | `true` | Save each call's endpoint if its timestamp has not already been saved |
+
+```cpp
+const auto ids = sim.system().particles().ids();
+nbody::Recorder<double> selected({
+    .save_every = 3,
+    .particles = {ids.back(), ids.front()},  /* Requires at least two bodies. */
+    .velocities = true
+});
+
+auto history = sim.record_steps(2, selected);
+sim.record_steps(4, selected, history);
+auto orbit = history.path(ids.front());
+```
+
+The example records steps 0, 2, 3 and 6. Saving the first endpoint at step 2 leaves the next scheduled sample at step 3. Rejected attempts never count. Adaptive intervals can vary in physical time. Step-based frames store the actual solver time. Fixed-duration recording follows the fixed solver's default nearest-step policy, which can take zero steps.
+
+### Physical-time sampling
+
+Use the same `save_interval` and start time for comparisons across adaptive solvers. Set `final = false` for a uniform grid. With the default `final = true`, an off-grid endpoint adds a sample at the actual end of each call. Sampling leaves solver steps and force evaluations unchanged.
+
+```cpp
+nbody::Recorder<double> uniform({
+    .save_interval = 0.25,
+    .velocities = true,
+    .final = false,
+    .units = {.length = "km", .mass = "kg", .time = "s"}
+});
+auto data = sim.record(10.0, uniform);
+const auto& run = data.metadata().value();
+const auto& settings = *run.settings;
+```
+
+The [time sampler](../simulation/time_sampler.h) computes targets from the first time plus an integer multiple of the interval. Consecutive calls with the same destination share that grid. Advancing without recording starts a new grid on resumption. Skipped intervals produce no samples.
+
+At a step boundary the sampler stores the accepted solution and merges roundoff-sized timestamp differences. Inside a step it uses a cubic Hermite polynomial matching position and velocity at both ends. Its derivative supplies the sampled velocity. Even position-only recording needs endpoint velocities for interpolation. The sampler retains the previous selected state and reuses a temporary output buffer.
+
+**Accuracy limit.** Interpolated points can be less accurate than the accepted states of high-order solvers. A smaller output interval gives more samples of the same polynomial. For close encounters, reduce the integration step or adaptive maximum timestep and check convergence. Use step-based recording to inspect the solver's actual accepted states.
+
+### Explicit recording times
+
+Pass a nonempty, strictly increasing list of finite absolute times to the recorder overload. Leave `save_every` at 1 and `save_interval` unset.
+
+```cpp
+nbody::Recorder<double> requested({.initial = false, .final = false}, {0.1, 0.35, 1.0});
+auto history = sim.record(0.5, requested);
+sim.record(0.5, requested, history);
+```
+
+Starting at zero, the first call saves 0.1 and 0.35. The second saves 1.0. The same interpolation applies between accepted steps. Explicit times use exact comparisons so adjacent targets stay distinct. Resuming after a gap skips missed targets. The default boundary flags add the initial state and each call's endpoint unless already saved. Disabling them still keeps explicitly requested boundaries.
+
+`history.metadata()->settings->save_times` holds the full requested list. Read frame times for the samples actually stored.
+
+### Run metadata
+
+[RunMetadata](../simulation/metadata.h) stores the first and last recording times, successful samples and counts of accepted steps, rejected attempts and force evaluations. Counters exclude work before recording and between recording calls. The time bounds include the endpoints even when neither endpoint is saved.
+
+The recorder and trajectory share immutable settings. These include the method, initial timestep proposal, adaptive tolerances and limits when applicable, GR15 controller, gravity configuration, sampling options, unit labels, total particle count and recorded particle properties in column order. Labels are supplied by the caller. Metadata describes a run and does not contain restartable solver state or the initial conditions of omitted bodies.
+
+After a successful simulation recording, use `history.metadata()` or `recorder.metadata()`. A manually populated trajectory can have no metadata. Resetting the recorder leaves existing history intact.
+
+### Recording lifetime
+
+- The two-argument overloads start a fresh recording at the current simulation time. They reset the recorder's cadence and sample count.
+- The three-argument overloads append to caller-owned storage. Continue with the same recorder and destination. Only steps taken during recording count toward the cadence.
+- After resetting a simulation or switching systems, use a fresh trajectory. For caller-owned storage, also call `recorder.reset()` and start with a new destination.
+- `sample_count()` counts successful writes. An output exception propagates after any already accepted step. The simulation stays at that accepted state.
+
+### Custom storage
+
+A destination satisfies `RecordingStorage<Storage, real>` by providing `void append(real time, const ode::State<real>& state)`. Consume or copy the borrowed data before returning. Read velocities only when requested. A destination can provide `initialize(ids, velocities)` to receive the ordered particle IDs and velocity flag before the first frame, even for a zero-step call. Copy the IDs if the destination retains them. Continuing the same recording skips initialization. The recorder checks `ids()` and `has_velocities()` when the destination exposes them. Destinations may implement `set_metadata(const RunMetadata<real>&)` to receive a summary after each successful call.
+
+The all-particle path forwards the live state. For selected particles the recorder resolves IDs once and reuses a buffer. Standalone callers can use `initialize(system)`, `initial(...)`, `sample(...)` after each accepted step and `final(...)` at the endpoint. The optional `astro_plot_hdf5` target supplies the HDF5 C library. File readers and writers remain future work.
+
 ## Current ODE class layout
 
 **Source snapshot · Phase 2.4**  

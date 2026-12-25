@@ -6,6 +6,27 @@ Astro Plot is a computational astrophysics application designed for studying gra
 
 The project aims to provide a flexible research environment where users can define initial conditions, select numerical integration methods, record physical quantities, and generate plots suited to their research questions. Potential applications include orbital dynamics, gravitational interactions, conservation studies, and numerical accuracy and performance comparisons.
 
+## Building and testing
+
+The header-only `astro_plot` target requires C++20. Conan 2 can supply GoogleTest and optional HDF5 dependencies. The [recipe](conanfile.py) adapts the [Engine3D Conan starter](https://github.com/engine3d-dev/conan-starter) for a library. Use a Conan profile with C++20 or newer and a local CMake installation.
+
+Standalone builds compile the header checks and tests in strict C++20 mode. Applications linking `astro_plot` can use newer standards. The command below also selects C++20 for Conan host dependencies without changing your global profile. The generated presets require CMake 3.23 or newer.
+
+```sh
+conan build . --build=missing -s:h compiler.cppstd=20
+ctest --preset conan-release --output-on-failure
+```
+
+Add `-o '&:with_hdf5=True'` to the build command to enable the `astro_plot_hdf5` target with the HDF5 C library and zlib. Add `-o '&:with_tests=False'` to omit GoogleTest. The HDF5 target provides dependencies only. Trajectory file operations are still planned.
+
+With system packages, use CMake directly. Both `BUILD_TESTING` and `ASTRO_PLOT_HDF5` default to off in standalone CMake builds.
+
+```sh
+cmake -S . -B build -DBUILD_TESTING=ON
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
 ## Current Development
 
 The project is currently in its mathematical foundation stage. The core calculations are organized into independent modules that will support particle dynamics, numerical integration, and scientific visualization.
@@ -84,13 +105,41 @@ Direct summation is the first priority for orbital simulations. For larger syste
 
 ## Simulation Runner
 
-The simulation runner will provide a configurable workflow for conducting numerical experiments.
+Use `record(duration, recorder)` for a simulation duration or `record_steps(count, recorder)` for an accepted-step count. Both return an independent, chunked trajectory. Ordinary `solve` calls allocate no recording buffers.
 
-Users will be able to define initial conditions, simulation duration, integration parameters, recording intervals, and custom measurements.
+```cpp
+#include "simulation/simulation.h"
+#include "ode/ode.h"
 
-The runner will also support comparisons across multiple integrators, benchmark repetitions, runtime measurements, and accepted and rejected timestep counts.
+/* Inside a function with a populated double-precision batch and configuration. */
+auto system = nbody::make_system(bodies, config);
+nbody::Simulation sim(system, ode::Adaptive<double>::GR15(0.01));
+nbody::Recorder<double> recorder({.save_every = 10, .velocities = true});
 
-Simulation results will be organized into reusable structures containing position histories, orbital elements, physical measurements, integration settings, and benchmark results.
+auto history = sim.record_steps(100, recorder);
+sim.record_steps(50, recorder, history);
+const auto last = history.frame(history.frame_count() - 1);
+```
+
+This saves 16 frames, including the initial state. The second call continues the first recording.
+
+For a uniform time grid, set `save_interval` in simulation time units. Intermediate samples use cubic Hermite interpolation. Setting `final = false` leaves off-grid endpoints out of the history.
+
+```cpp
+nbody::Recorder<double> uniform({.save_interval = 0.25, .final = false});
+auto samples = sim.record(10.0, uniform);
+const auto& run = samples.metadata().value();
+auto evaluations = run.counts.evaluations;
+```
+
+For irregular samples, pass absolute times as the second recorder argument. This example starts at time zero and saves only the requested frames.
+
+```cpp
+nbody::Recorder<double> requested({.initial = false, .final = false}, {0.1, 0.35, 1.0});
+auto observations = sim.record(1.0, requested);
+```
+
+See [recording options and storage](doc/architecture.md#recording-trajectories) for interpolation limits, run metadata, particle selection and custom destinations.
 
 ## Scientific Visualization
 
@@ -147,7 +196,8 @@ open build/docs/html/index.html
 - [x] Complete the core mathematical and numerical foundations
 - [x] Develop ODE solvers and numerical integrators
 - [ ] Implement particle batch, system management and gravitational stepping
-- [ ] Implement simulation recording and benchmarking
+- [x] Record trajectories by accepted step or simulation time with run metadata
+- [ ] Benchmark integrators
 - [ ] Develop the 2D and 3D plotting system
 - [ ] Integrate astronomical data and reference frames
 - [ ] Implement native and web rendering support
