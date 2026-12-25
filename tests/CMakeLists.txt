@@ -16,12 +16,16 @@ add_executable(ode_tests
     ode/test_gr_15.cpp
     ode/test_adams_bashforth.cpp
     ode/test_whfast.cpp
+    math/test_distribution.cpp
     math/test_gravity.cpp
+    math/test_vec3_soa.cpp
     math/test_orbital_drift.cpp
     particle/test_particle_batch.cpp
     system/test_direct_gravity.cpp
     system/test_system.cpp
     simulation/test_simulation.cpp
+    simulation/test_recorder.cpp
+    simulation/test_trajectory.cpp
 )
 target_link_libraries(ode_tests PRIVATE astro_plot GTest::gtest_main)
 gtest_discover_tests(ode_tests)

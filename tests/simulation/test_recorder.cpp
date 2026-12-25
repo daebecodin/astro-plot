@@ -1,0 +1,452 @@
+#include "simulation/simulation.h"
+#include "ode/ode.h"
+
+#include <gtest/gtest.h>
+#include <array>
+#include <limits>
+
+namespace
+{
+    using Id = particle::ParticleId;
+
+    /** An append-only consumer needs no dependency on trajectory storage. */
+    template<math::Real real>
+    struct Sink
+    {
+        std::vector<real> times;
+        const ode::State<real>* source{};
+        bool fail{};
+
+        void append(real time, const ode::State<real>& state)
+        {
+            if (fail)
+                throw std::runtime_error("Write failed");
+            times.push_back(time);
+            source = &state;
+        }
+    };
+
+    static_assert(nbody::RecordingStorage<Sink<double>, double>);
+    static_assert(!nbody::RecordingStorage<Sink<double>, float>);
+
+    template<math::Real real>
+    class RecorderTest : public ::testing::Test
+    {
+        protected:
+            std::shared_ptr<const nbody::System<real>> system;
+
+            void SetUp() override
+            {
+                particle::ParticleBatch<real> bodies;
+                bodies.add({"A", 0, 0, {1, 0, 0}, {0, 1, 0}});
+                const auto removed = bodies.add({"B", 0, 0, {2, 0, 0}, {0, 2, 0}});
+                bodies.add({"C", 0, 0, {3, 0, 0}, {0, 3, 0}});
+                bodies.add({"D", 0, 0, {4, 0, 0}, {0, 4, 0}});
+                bodies.erase(removed);
+                system = nbody::make_system(bodies);
+            }
+
+            auto fixed() const
+            {
+                return nbody::Simulation(system, ode::OdeEuler<real>(0.25));
+            }
+    };
+
+    using Scalars = ::testing::Types<float, double>;
+    TYPED_TEST_SUITE(RecorderTest, Scalars);
+
+    TYPED_TEST(RecorderTest, SelectedParticlesKeepRequestedOrderAndVelocities)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder({
+            .save_every = 2, .particles = {Id{3}, Id{0}}, .velocities = true
+        });
+        auto data = sim.record_steps(3, recorder);
+        ASSERT_EQ(data.frame_count(), 3u);
+        EXPECT_EQ(data.frame(1).time, 0.5);
+        EXPECT_EQ(data.frame(2).time, 0.75);
+        EXPECT_EQ(data.frame(2).positions.y[0], 3);
+        EXPECT_EQ(data.velocity(1, Id{0}).y, 1);
+        EXPECT_EQ(data.ids()[0], Id{3});
+        EXPECT_EQ(data.particle_count(), 2u);
+    }
+
+    TYPED_TEST(RecorderTest, ContinuationKeepsCadenceWithoutBoundaryDuplicates)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder({.save_every = 3});
+        auto data = sim.record(0.5, recorder);
+        sim.record_steps(4, recorder, data);
+        const std::array expected{0., 0.5, 0.75, 1.5};
+        ASSERT_EQ(data.frame_count(), expected.size());
+        EXPECT_EQ(recorder.sample_count(), expected.size());
+        for (std::size_t i = 0; i < expected.size(); ++i)
+            EXPECT_EQ(data.frame(i).time, expected[i]);
+        EXPECT_FALSE(data.has_velocities());
+    }
+
+    TYPED_TEST(RecorderTest, InitializesStorageOnceBeforeAnyFrames)
+    {
+        struct Destination : Sink<TypeParam>
+        {
+            std::size_t starts{};
+            void initialize(std::span<const Id> ids, bool velocities)
+            {
+                EXPECT_TRUE(this->times.empty());
+                ASSERT_EQ(ids.size(), 2u);
+                EXPECT_EQ(ids[0], Id{3});
+                EXPECT_EQ(ids[1], Id{0});
+                EXPECT_TRUE(velocities);
+                ++starts;
+            }
+        };
+
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder({
+            .particles = {Id{3}, Id{0}}, .velocities = true, .initial = false, .final = false
+        });
+        Destination sink;
+        sim.record_steps(0, recorder, sink);
+        EXPECT_EQ(sink.starts, 1u);
+        sim.record_steps(2, recorder, sink);
+        EXPECT_EQ(sink.starts, 1u);
+        EXPECT_EQ(sink.times.size(), 2u);
+    }
+
+    TYPED_TEST(RecorderTest, DisabledBoundariesAndBorrowedState)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder({.save_every = 2, .initial = false, .final = false});
+        Sink<TypeParam> sink;
+        sim.record_steps(1, recorder, sink);
+        EXPECT_TRUE(sink.times.empty());
+        sim.record(0.5, recorder, sink);
+        EXPECT_EQ(sink.times, std::vector<TypeParam>{0.5});
+        EXPECT_EQ(sink.source, &sim.state());
+    }
+
+    TYPED_TEST(RecorderTest, ZeroStepsAndFreshTrajectories)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder;
+        auto first = sim.record_steps(0, recorder);
+        EXPECT_EQ(first.frame_count(), 1u);
+        auto second = sim.record(0.1, recorder);
+        EXPECT_EQ(second.frame_count(), 1u);
+        EXPECT_EQ(sim.time(), 0);
+        EXPECT_EQ(recorder.sample_count(), 1u);
+    }
+
+    TYPED_TEST(RecorderTest, InvalidOptionsAndMissingIds)
+    {
+        using Recorder = nbody::Recorder<TypeParam>;
+        EXPECT_THROW((void)Recorder({.save_every = 0}), std::invalid_argument);
+        EXPECT_THROW((void)Recorder({.particles = {Id{2}, Id{2}}}), std::invalid_argument);
+        auto sim = this->fixed();
+        Recorder recorder({.particles = {Id{1}}});
+        EXPECT_THROW((void)sim.record(1, recorder), std::out_of_range);
+        EXPECT_EQ(sim.time(), 0);
+    }
+
+    TYPED_TEST(RecorderTest, RejectsIncompatibleStorageBeforeStepping)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder;
+        const std::array ids{Id{3}, Id{2}, Id{0}};
+        nbody::Trajectory<TypeParam> wrong_order(ids);
+        nbody::Trajectory<TypeParam> wrong_fields(sim.system().particles().ids(), true);
+        EXPECT_THROW(sim.record(1, recorder, wrong_order), std::invalid_argument);
+        EXPECT_THROW(sim.record(1, recorder, wrong_fields), std::invalid_argument);
+        EXPECT_THROW(sim.record(0, recorder, wrong_order), std::invalid_argument);
+        EXPECT_EQ(recorder.sample_count(), 0u);
+        EXPECT_EQ(sim.time(), 0);
+    }
+
+    TYPED_TEST(RecorderTest, FailedWriteDoesNotPublishSample)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder({.initial = false});
+        Sink<TypeParam> sink;
+        sink.fail = true;
+        EXPECT_THROW(sim.record_steps(1, recorder, sink), std::runtime_error);
+        EXPECT_EQ(recorder.sample_count(), 0u);
+        EXPECT_EQ(sim.time(), 0.25);
+        sink.fail = false;
+        recorder.final(sim.time(), sim.state(), sink);
+        EXPECT_EQ(recorder.sample_count(), 1u);
+    }
+
+    TYPED_TEST(RecorderTest, ResetStartsIndependentSamplingSchedule)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder({.save_every = 3, .final = false});
+        auto first = sim.record_steps(4, recorder);
+        sim.reset();
+        EXPECT_THROW(sim.record_steps(1, recorder, first), std::invalid_argument);
+        recorder.reset();
+        EXPECT_EQ(recorder.sample_count(), 0u);
+        Sink<TypeParam> sink;
+        sim.record_steps(2, recorder, sink);
+        EXPECT_EQ(sink.times, std::vector<TypeParam>{0});
+    }
+
+    TYPED_TEST(RecorderTest, AdaptiveFinalRemainderCanBeBelowMinimum)
+    {
+        ode::OdeGR15<TypeParam> solver(1);
+        solver.set_dt_bounds(1, 2);
+        nbody::Simulation run(this->system, solver, 3);
+        nbody::Recorder<TypeParam> recorder;
+        auto history = run.record(1.25, recorder);
+        ASSERT_EQ(history.frame_count(), 3u);
+        EXPECT_EQ(history.frame(1).time, 4);
+        EXPECT_EQ(history.frame(2).time, 4.25);
+        EXPECT_EQ(run.solver().get_dt(), 1);
+    }
+
+    TYPED_TEST(RecorderTest, ManualSamplingRequiresInitializationAndValidTimes)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder;
+        Sink<TypeParam> sink;
+        EXPECT_THROW(recorder.sample(0, sim.state(), sink), std::logic_error);
+        recorder.initialize(sim.system());
+        const auto invalid = std::numeric_limits<TypeParam>::quiet_NaN();
+        EXPECT_THROW(recorder.initial(invalid, sim.state(), sink), std::invalid_argument);
+        EXPECT_THROW(recorder.sample(1, {}, sink), std::invalid_argument);
+        EXPECT_EQ(recorder.sample_count(), 0u);
+    }
+
+    TYPED_TEST(RecorderTest, MultipleTimeSamplesPerStepAndOrderedSelection)
+    {
+        auto sim = this->fixed();
+        sim.step();
+        nbody::Recorder<TypeParam> recorder({
+            .save_interval = 0.0625, .particles = {Id{3}, Id{0}}, .velocities = true
+        });
+        auto data = sim.record_steps(2, recorder);
+        ASSERT_EQ(data.frame_count(), 9u);
+        for (std::size_t i = 0; i < data.frame_count(); ++i)
+        {
+            const auto frame = data.frame(i);
+            EXPECT_EQ(frame.time, 0.25 + i * 0.0625);
+            EXPECT_EQ(frame.positions.y[0], 4 * frame.time);
+            EXPECT_EQ(frame.positions.y[1], frame.time);
+            EXPECT_EQ(frame.velocities->y[0], 4);
+        }
+        EXPECT_EQ(sim.solver().get_nstep(), 3u);
+    }
+
+    TYPED_TEST(RecorderTest, GridPersistsAcrossOffGridFinalFrames)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder({.save_interval = 0.375});
+        auto data = sim.record_steps(2, recorder);
+        sim.record_steps(4, recorder, data);
+        const std::array expected{0., 0.375, 0.5, 0.75, 1.125, 1.5};
+        ASSERT_EQ(data.frame_count(), expected.size());
+        for (std::size_t i = 0; i < expected.size(); ++i)
+            EXPECT_EQ(data.frame(i).time, expected[i]);
+    }
+
+    TYPED_TEST(RecorderTest, SparseGridDetectsResetEvenBeforeFirstWrite)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder({
+            .save_interval = 1.0, .initial = false, .final = false
+        });
+        auto data = sim.record_steps(2, recorder);
+        ASSERT_EQ(data.frame_count(), 0u);
+        sim.reset();
+        EXPECT_THROW(sim.record_steps(1, recorder, data), std::invalid_argument);
+        EXPECT_EQ(sim.time(), 0);
+    }
+
+    TYPED_TEST(RecorderTest, InvalidOrUnrepresentableIntervalsFailBeforeStepping)
+    {
+        using Recorder = nbody::Recorder<TypeParam>;
+        const auto nan = std::numeric_limits<double>::quiet_NaN();
+        EXPECT_THROW((void)Recorder({.save_interval = nan}), std::invalid_argument);
+        EXPECT_THROW((void)Recorder({.save_interval = 0}), std::invalid_argument);
+        EXPECT_THROW((void)Recorder({.save_every = 3, .save_interval = 1}), std::invalid_argument);
+        auto sim = this->fixed();
+        sim.step();
+        Recorder tiny({.save_interval = std::numeric_limits<TypeParam>::min()});
+        EXPECT_THROW((void)sim.record_steps(1, tiny), std::range_error);
+        EXPECT_EQ(sim.time(), 0.25);
+    }
+
+    TYPED_TEST(RecorderTest, MetadataFollowsSelectedColumnsAndOnlyCountsRecordedWork)
+    {
+        auto sim = this->fixed();
+        sim.step();
+        nbody::Recorder<TypeParam> recorder({
+            .save_interval = 0.125, .particles = {Id{3}, Id{0}},
+            .units = {.length = "km", .mass = "kg", .time = "s"}
+        });
+        auto data = sim.record_steps(2, recorder);
+        sim.step();
+        sim.record_steps(1, recorder, data);
+        recorder.reset();
+        ASSERT_TRUE(data.metadata());
+        const auto& run = *data.metadata();
+        EXPECT_EQ(run.start_time, 0.25);
+        EXPECT_EQ(run.end_time, 1.25);
+        EXPECT_EQ(run.counts.accepted, 3u);
+        EXPECT_EQ(run.counts.evaluations, 3u);
+        EXPECT_EQ(run.samples, data.frame_count());
+        EXPECT_EQ(run.settings->system_size, 3u);
+        EXPECT_EQ(run.settings->units.length, "km");
+        EXPECT_EQ(run.settings->initial_dt, 0.25);
+        EXPECT_EQ(run.settings->save_interval, 0.125);
+        EXPECT_FALSE(run.settings->adaptive);
+        ASSERT_EQ(run.settings->particles.size(), 2u);
+        EXPECT_EQ(run.settings->particles[0].name, "D");
+        EXPECT_EQ(run.settings->particles[1].id, Id{0});
+    }
+
+    TYPED_TEST(RecorderTest, AdaptiveTimeGridPreservesAcceptedStepsAndCounters)
+    {
+        nbody::Simulation sim(this->system, ode::OdeGR15<TypeParam>(0.25), 2);
+        auto reference = sim;
+        nbody::Recorder<TypeParam> recorder({.save_interval = 0.1});
+        auto data = sim.record(1, recorder);
+        reference.solve(1);
+        ASSERT_EQ(data.frame_count(), 11u);
+        EXPECT_EQ(data.frame(10).time, sim.time());
+        EXPECT_EQ(sim.solver().get_dt(), reference.solver().get_dt());
+        EXPECT_EQ(sim.state().pos.y, reference.state().pos.y);
+        ASSERT_TRUE(data.metadata()->settings->adaptive);
+        EXPECT_EQ(data.metadata()->settings->adaptive->controller, "PRS23");
+        EXPECT_EQ(data.metadata()->counts.evaluations, reference.solver().get_neval());
+        EXPECT_EQ(data.metadata()->counts.accepted, reference.solver().get_nstep());
+    }
+
+    TYPED_TEST(RecorderTest, RefusesDifferentSystemWithMatchingIds)
+    {
+        auto original = this->fixed();
+        nbody::Recorder<TypeParam> recorder;
+        auto history = original.record_steps(1, recorder);
+        auto other = std::make_shared<const nbody::System<TypeParam>>(original.system());
+        nbody::Simulation run(other, ode::OdeEuler<TypeParam>(0.25), 1);
+        EXPECT_THROW(run.record_steps(1, recorder, history), std::invalid_argument);
+        EXPECT_EQ(run.time(), 1);
+    }
+
+    TYPED_TEST(RecorderTest, ExplicitTimesContinueAcrossCalls)
+    {
+        auto sim = this->fixed();
+        const std::vector<TypeParam> times{-1, 0, 0.0625, 0.125, 0.5, 0.875, 1};
+        nbody::Recorder<TypeParam> recorder({
+            .particles = {Id{3}, Id{0}}, .velocities = true, .initial = false, .final = false
+        }, times);
+        auto data = sim.record_steps(2, recorder);
+        ASSERT_EQ(data.frame_count(), 4u);
+        sim.record(0.75, recorder, data);
+        ASSERT_EQ(data.frame_count(), 6u);
+        EXPECT_EQ(data.metadata()->settings->save_times, times);
+        for (std::size_t i = 0; i < data.frame_count(); ++i)
+        {
+            const auto frame = data.frame(i);
+            EXPECT_EQ(frame.time, times[i + 1]);
+            EXPECT_EQ(frame.positions.y[0], 4 * frame.time);
+            EXPECT_EQ(frame.velocities->y[0], 4);
+        }
+        sim.reset();
+        EXPECT_EQ(sim.record_steps(1, recorder).frame_count(), 3u);
+    }
+
+    TYPED_TEST(RecorderTest, ExplicitTimesSkipGapsAndKeepDistinctTargets)
+    {
+        auto sim = this->fixed();
+        const auto after = std::nextafter(TypeParam{0.5}, TypeParam{1});
+        nbody::Recorder<TypeParam> recorder({}, {0.25, 0.375, 0.5, after});
+        Sink<TypeParam> sink;
+        sim.record_steps(1, recorder, sink);
+        sim.step();
+        sim.record_steps(1, recorder, sink);
+        EXPECT_EQ(sink.times, (std::vector<TypeParam>{0, 0.25, 0.5, after, 0.75}));
+    }
+
+    TYPED_TEST(RecorderTest, RejectsInvalidOrConflictingTimes)
+    {
+        using Recorder = nbody::Recorder<TypeParam>;
+        const auto invalid = std::numeric_limits<TypeParam>::quiet_NaN();
+        EXPECT_THROW((void)Recorder({}, {}), std::invalid_argument);
+        EXPECT_THROW((void)Recorder({}, {invalid}), std::invalid_argument);
+        EXPECT_THROW((void)Recorder({}, {1, 1}), std::invalid_argument);
+        EXPECT_THROW((void)Recorder({}, {2, 1}), std::invalid_argument);
+        EXPECT_THROW((void)Recorder({.save_every = 2}, {1}), std::invalid_argument);
+        EXPECT_THROW((void)Recorder({.save_interval = 1}, {1}), std::invalid_argument);
+    }
+
+    TEST(TimeSamplerTest, CubicMotionAndDerivativeInsideOneStep)
+    {
+        ode::State<double> state;
+        state.resize(1);
+        nbody::detail::TimeSampler<double> sampler(0.25);
+        sampler.begin(0, state);
+        state.pos.z[0] = 1;
+        state.vel.z[0] = 3;
+        std::size_t samples = 0;
+        sampler.sample(1, state, [&](double t, const auto& sample)
+        {
+            EXPECT_EQ(sample.pos.z[0], t*t*t);
+            EXPECT_EQ(sample.vel.z[0], 3*t*t);
+            ++samples;
+        });
+        EXPECT_EQ(samples, 4u);
+    }
+
+    TEST(TimeSamplerTest, BinaryOrbitSamplingKeepsAdaptiveSolution)
+    {
+        particle::ParticleBatch<double> bodies;
+        bodies.add({"A", 0.5, 0, {-0.5, 0, 0}, {0, -0.5, 0}});
+        bodies.add({"B", 0.5, 0, {0.5, 0, 0}, {0, 0.5, 0}});
+        auto system = nbody::make_system(bodies, {.G = 1});
+        ode::OdeRKF45<double> solver(1);
+        solver.set_tolerances(1e-11, 1e-11);
+        nbody::Simulation simulation(system, solver);
+        auto reference = simulation;
+        auto irregular = simulation;
+        nbody::Recorder<double> recorder({.save_interval = 0.01, .velocities = true});
+        auto data = simulation.record(1, recorder);
+        reference.solve(1);
+        nbody::Recorder<double> requested({.initial = false, .final = false}, {0.013, 0.64});
+        auto samples = irregular.record(1, requested);
+        ASSERT_EQ(samples.frame_count(), 2u);
+        EXPECT_EQ(samples.frame(0).time, 0.013);
+        EXPECT_NEAR(samples.frame(1).positions.x[1], 0.5 * std::cos(0.64), 2e-8);
+        EXPECT_EQ(irregular.solver().get_neval(), reference.solver().get_neval());
+        EXPECT_EQ(irregular.state().pos.x, reference.state().pos.x);
+        EXPECT_GT(data.metadata()->counts.rejected, 0u);
+        EXPECT_EQ(simulation.solver().get_neval(), reference.solver().get_neval());
+        EXPECT_EQ(simulation.state().pos.x, reference.state().pos.x);
+        ASSERT_EQ(data.frame_count(), 101u);
+        for (std::size_t i = 0; i < data.frame_count(); ++i)
+        {
+            const auto frame = data.frame(i);
+            EXPECT_NEAR(frame.time, i * 0.01, 1e-15);
+            EXPECT_NEAR(frame.positions.x[1], 0.5 * std::cos(frame.time), 2e-8);
+            EXPECT_NEAR(frame.velocities->x[1], -0.5 * std::sin(frame.time), 2e-6);
+        }
+    }
+
+    TYPED_TEST(RecorderTest, AdaptiveRetriesNeverProduceSamples)
+    {
+        particle::ParticleBatch<TypeParam> bodies;
+        bodies.add({"A", 0.5, 0, {-0.5, 0, 0}, {0, -0.5, 0}});
+        bodies.add({"B", 0.5, 0, {0.5, 0, 0}, {0, 0.5, 0}});
+        auto system = nbody::make_system(bodies, {.G = 1});
+        nbody::Simulation sim(system, ode::OdeRKF45<TypeParam>(1));
+        auto reference = sim;
+        nbody::Recorder<TypeParam> recorder;
+        auto data = sim.record(1, recorder);
+        reference.solve(1);
+        EXPECT_GT(sim.solver().get_nreject(), 0u);
+        EXPECT_EQ(data.metadata()->counts.rejected, sim.solver().get_nreject());
+        EXPECT_EQ(data.frame_count(), sim.solver().get_nstep() + 1);
+        EXPECT_EQ(data.frame(data.frame_count() - 1).time, sim.time());
+        EXPECT_EQ(sim.state().pos.x, reference.state().pos.x);
+        EXPECT_EQ(sim.solver().get_neval(), reference.solver().get_neval());
+    }
+}

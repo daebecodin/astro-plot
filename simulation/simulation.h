@@ -1,5 +1,7 @@
 #pragma once
 
+#include "recorder.h"
+#include "trajectory.h"
 #include "ode/core/ode_fixed.h"
 #include "system/system.h"
 
@@ -32,11 +34,25 @@ namespace nbody
                 solver_.solve(*system_, duration, policy);
             }
 
+            /** Returning a trajectory starts a new recording at the current simulation time. */
+            [[nodiscard]] Trajectory<real> record(real duration, Recorder<real>& recorder);
+            [[nodiscard]] Trajectory<real> record_steps(std::size_t steps,
+                                                        Recorder<real>& recorder);
+
+            /** Supplying storage continues the recorder's cadence across calls. */
+            void record(real duration, Recorder<real>& recorder,
+                        RecordingStorage<real> auto& storage);
+            void record_steps(std::size_t steps, Recorder<real>& recorder,
+                              RecordingStorage<real> auto& storage);
+
             /** Restore the starting time, initial timestep and particles, and clear counters. */
             void reset();
 
             /** Borrow the live solution. Copy it to retain a snapshot across steps. */
-            [[nodiscard]] const ode::State<real>& state() const noexcept { return solver_.get_sol(); }
+            [[nodiscard]] const ode::State<real>& state() const noexcept
+            {
+                return solver_.get_sol();
+            }
             [[nodiscard]] real time() const noexcept { return solver_.get_t(); }
             [[nodiscard]] const System<real>& system() const noexcept { return *system_; }
             [[nodiscard]] const Solver& solver() const noexcept { return solver_; }
@@ -46,6 +62,10 @@ namespace nbody
             Solver solver_;
             real initial_time_;
             real initial_dt_;
+
+            Trajectory<real> start_recording(Recorder<real>& recorder) const;
+            void record_run(Recorder<real>& recorder, RecordingStorage<real> auto& storage,
+                            auto&& run);
     };
 }
 
