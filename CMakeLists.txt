@@ -8,9 +8,9 @@ target_include_directories(astro_plot INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 option(ASTRO_PLOT_HDF5 "Enable HDF5 storage support" OFF)
 if(ASTRO_PLOT_HDF5)
     enable_language(C)
-    find_package(HDF5 REQUIRED COMPONENTS C)
+    find_package(HighFive 3 CONFIG REQUIRED)
     add_library(astro_plot_hdf5 INTERFACE)
-    target_link_libraries(astro_plot_hdf5 INTERFACE astro_plot HDF5::HDF5)
+    target_link_libraries(astro_plot_hdf5 INTERFACE astro_plot HighFive::HighFive)
 endif()
 
 # Give clangd a compile command while the project is header-only.

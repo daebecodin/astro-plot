@@ -6,15 +6,23 @@ class AstroPlot(ConanFile):
     name = "astro-plot"
     settings = "os", "compiler", "build_type", "arch"
     options = {"with_tests": [True, False], "with_hdf5": [True, False]}
-    default_options = {"with_tests": True, "with_hdf5": False}
+    default_options = {
+        "with_tests": True,
+        "with_hdf5": False,
+        "highfive/*:with_eigen": False,
+        "highfive/*:with_xtensor": False,
+        "hdf5/*:enable_cxx": False,
+        "hdf5/*:hl": False,
+        "hdf5/*:with_zlib": True,
+    }
 
     def requirements(self):
         if self.options.with_tests:
             self.test_requires("gtest/1.17.0")
         if self.options.with_hdf5:
-            self.requires("hdf5/1.14.6", options={
-                "enable_cxx": False, "hl": False, "with_zlib": True
-            })
+            self.requires("highfive/3.1.1")
+            # HighFive's Conan recipe pins 1.14.3. Keep Astro Plot on 1.14.6.
+            self.requires("hdf5/1.14.6", override=True)
 
     def layout(self):
         cmake_layout(self)
