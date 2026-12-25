@@ -1,6 +1,7 @@
 /* Gravity defaults to SI units. Supply G explicitly for other unit systems. */
 #pragma once
 
+#include "coordinates.h"
 #include "physical_validation.h"
 
 #include "concepts.h"
@@ -10,6 +11,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <span>
 #include <stdexcept>
 #include <type_traits>
 
@@ -194,7 +196,8 @@ namespace math::grav
     [[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj,
             const Vec2<real>& displacement, real softening, constant_type<real> g = G)
     {
-        return gravitational_potential_energy(mi, mj, softened_distance(displacement, softening), g);
+        return gravitational_potential_energy(mi, mj,
+                softened_distance(displacement, softening), g);
     }
 
     /** Pair energy using the softened spatial distance. */
@@ -202,7 +205,74 @@ namespace math::grav
     [[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj,
             const Vec3<real>& displacement, real softening, constant_type<real> g = G)
     {
-        return gravitational_potential_energy(mi, mj, softened_distance(displacement, softening), g);
+        return gravitational_potential_energy(mi, mj,
+                softened_distance(displacement, softening), g);
+    }
+
+    namespace detail
+    {
+        /** Use the same pair law for planar and spatial positions. */
+        template<Real calc>
+        constexpr calc separation(const auto& a, const auto& b, calc softening)
+        {
+            const calc dx = static_cast<calc>(b.x) - a.x;
+            const calc dy = static_cast<calc>(b.y) - a.y;
+            calc dz{};
+            if constexpr (requires { a.z; })
+                dz = static_cast<calc>(b.z) - a.z;
+            return softened_distance(dx, dy, dz, softening);
+        }
+
+        /** Each pair contributes once. Zero-mass tracers contribute no binding energy. */
+        template<Real real>
+        constexpr real potential(std::span<const real> masses, const auto& positions,
+                                 real softening, constant_type<real> g)
+        {
+            math::detail::check_size(masses.size(), positions.size());
+            if (!physical::valid_gravitational_constant(g) || !physical::valid_softening(softening))
+                throw std::invalid_argument("Invalid gravity settings");
+            for (std::size_t i = 0; i < masses.size(); ++i)
+                if (!physical::valid_mass(masses[i]) || !numeric::finite(positions[i]))
+                    throw std::invalid_argument("Invalid particle mass or position");
+
+            using calc = constant_type<real>;
+            calc sum{}, correction{};
+            for (std::size_t i = 0; i < masses.size(); ++i)
+            {
+                if (numeric::zero(masses[i]))
+                    continue;
+                const auto a = positions[i];
+                for (std::size_t j = i + 1; j < masses.size(); ++j)
+                {
+                    if (numeric::zero(masses[j]))
+                        continue;
+                    const calc r = separation<calc>(a, positions[j], softening);
+                    const calc pair = gravitational_potential_energy<calc>(
+                        masses[i], masses[j], r, g);
+                    numeric::detail::compensated_add(pair, sum, correction);
+                }
+            }
+            return static_cast<real>(sum + correction);
+        }
+    }
+
+    /** U = −G Σᵢ<ⱼ mᵢmⱼ / √(|rⱼ − rᵢ|² + ε²). */
+    template<SoA Field>
+    [[nodiscard]] constexpr auto gravitational_potential_energy(
+        std::span<const Coordinate<Field>> masses, const Field& positions,
+        Coordinate<Field> softening = 0, constant_type<Coordinate<Field>> g = G)
+    {
+        return detail::potential(masses, math::detail::vectors(positions), softening, g);
+    }
+
+    /** The same exact pair sum for contiguous vectors. */
+    template<Real real, typename Vector>
+        requires (std::same_as<Vector, Vec2<real>> || std::same_as<Vector, Vec3<real>>)
+    [[nodiscard]] constexpr real gravitational_potential_energy(
+        std::span<const real> masses, std::span<const Vector> positions,
+        std::type_identity_t<real> softening = 0, constant_type<real> g = G)
+    {
+        return detail::potential(masses, positions, softening, g);
     }
 
     /** Squared escape speed using the softened planar distance. */
