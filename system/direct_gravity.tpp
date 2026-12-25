@@ -1,0 +1,124 @@
+#pragma once
+
+#include "direct_gravity.h"
+#include "math/numerical.h"
+#include "math/vec.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <stdexcept>
+
+namespace nbody
+{
+    namespace detail
+    {
+        template<math::Real real>
+        void check_aliases(const Vec3SoA<real>& positions, std::span<const real> masses,
+                           const Vec3SoA<real>& acceleration)
+        {
+            const auto n = positions.size();
+            auto& [ax, ay, az] = acceleration;
+            const bool aliases_input = &positions == &acceleration ||
+                (n != 0 && (masses.data() == ax.data() || masses.data() == ay.data()
+                            || masses.data() == az.data()));
+            if (aliases_input)
+                throw std::invalid_argument("Acceleration storage must be separate from gravity inputs");
+        }
+
+        template<math::Real real>
+        void check_storage(const Vec3SoA<real>& positions, std::span<const real> masses,
+                           const Vec3SoA<real>& acceleration)
+        {
+            const auto n = positions.size();
+            const bool compatible = equal_dimensions(positions) && equal_dimensions(acceleration)
+                                 && masses.size() == n && acceleration.size() == n;
+            if (!compatible)
+                throw std::invalid_argument("Gravity requires matching positions, masses and accelerations");
+            check_aliases(positions, masses, acceleration);
+        }
+
+        template<math::Real real>
+        void check_sources(const Vec3SoA<real>& positions, std::span<const real> masses)
+        {
+            const auto n = positions.size();
+            for (std::size_t i = 0; i < n; ++i)
+            {
+                const bool valid = math::numeric::nonnegative_finite(masses[i])
+                                && math::numeric::finite(positions.at(i));
+                if (!valid)
+                    throw std::invalid_argument("Gravity requires finite positions and finite nonnegative masses");
+            }
+        }
+
+        template<math::Real real>
+        math::grav::constant_type<real> checked_softening_squared(math::grav::constant_type<real> G, real softening)
+        {
+            if (!math::numeric::positive_finite(G))
+                throw std::invalid_argument("G must be positive and finite");
+            return math::grav::checked_softening_squared(static_cast<math::grav::constant_type<real>>(softening));
+        }
+
+        template<math::Real real>
+        void clear_acceleration(Vec3SoA<real>& acceleration)
+        {
+            auto& [ax, ay, az] = acceleration;
+            std::ranges::fill(ax, real{0});
+            std::ranges::fill(ay, real{0});
+            std::ranges::fill(az, real{0});
+        }
+
+        template<math::Real real>
+        real pair_scale(real dx, real dy, real dz, real G, real eps2)
+        {
+            const real r2 = math::vec::squared_magnitude(dx, dy, dz) + eps2;
+            const bool singular = math::numeric::zero(r2);
+            if (singular)
+                throw std::domain_error("Singular gravitational interaction");
+            return G / (r2 * std::sqrt(r2));
+        }
+
+        template<math::Real real, math::Real calc>
+        void apply_pair(Vec3SoA<real>& acceleration, std::size_t i, std::size_t j,
+                        calc ai, calc aj, calc dx, calc dy, calc dz)
+        {
+            auto& [ax, ay, az] = acceleration;
+            ax[i] += ai * dx;
+            ay[i] += ai * dy;
+            az[i] += ai * dz;
+            ax[j] -= aj * dx;
+            ay[j] -= aj * dy;
+            az[j] -= aj * dz;
+        }
+
+        template<math::Real real>
+        void accumulate_pair(const Vec3SoA<real>& positions, std::span<const real> masses,
+                             Vec3SoA<real>& acceleration, std::size_t i, std::size_t j,
+                             math::grav::constant_type<real> G, math::grav::constant_type<real> eps2)
+        {
+            using calc = math::grav::constant_type<real>;
+            const auto& [x, y, z] = positions;
+            const calc dx = static_cast<calc>(x[j]) - x[i];
+            const calc dy = static_cast<calc>(y[j]) - y[i];
+            const calc dz = static_cast<calc>(z[j]) - z[i];
+            const calc scale = pair_scale(dx, dy, dz, G, eps2);
+            apply_pair(acceleration, i, j, scale * masses[j], scale * masses[i], dx, dy, dz);
+        }
+    }
+
+    template<math::Real real>
+    void direct_acceleration(const Vec3SoA<real>& positions,
+                             std::span<const real> masses,
+                             Vec3SoA<real>& acceleration,
+                             math::grav::constant_type<real> G,
+                             real softening)
+    {
+        detail::check_storage(positions, masses, acceleration);
+        const auto eps2 = detail::checked_softening_squared(G, softening);
+        detail::check_sources(positions, masses);
+        detail::clear_acceleration(acceleration);
+        for (std::size_t i = 0; i < positions.size(); ++i)
+            for (std::size_t j = i + 1; j < positions.size(); ++j)
+                detail::accumulate_pair(positions, masses, acceleration, i, j, G, eps2);
+    }
+}

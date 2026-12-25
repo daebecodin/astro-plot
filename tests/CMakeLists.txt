@@ -10,7 +10,9 @@ add_executable(ode_tests
     ode/test_leapfrog.cpp
     ode/test_rk_4.cpp
     ode/test_adams_bashforth.cpp
+    math/test_gravity.cpp
     particle/test_particle_batch.cpp
+    system/test_direct_gravity.cpp
 )
 target_link_libraries(ode_tests PRIVATE astro_plot GTest::gtest_main)
 gtest_discover_tests(ode_tests)
