@@ -1,0 +1,330 @@
+#include "io/hdf5_writer.h"
+#include "io/hdf5_reader.h"
+#include "simulation/simulation.h"
+#include "ode/ode.h"
+
+#include <gtest/gtest.h>
+#include <array>
+#include <limits>
+#include <utility>
+#include <random>
+#include <type_traits>
+
+namespace
+{
+    using Id = particle::ParticleId;
+    using File = HighFive::File;
+
+    static_assert(!std::is_copy_constructible_v<io::HDF5Writer<>>);
+    static_assert(std::is_move_constructible_v<io::HDF5Writer<>>);
+    static_assert(nbody::RecordingStorage<io::HDF5Writer<>, double>);
+
+    template<typename real>
+    class WriterTest : public ::testing::Test
+    {
+        protected:
+            std::filesystem::path path = std::filesystem::temp_directory_path() /
+                ("astro-writer-" + std::to_string(std::random_device{}()) + ".h5");
+            const std::array<Id, 2> ids{Id{3}, Id{1}};
+
+            void TearDown() override { std::filesystem::remove(path); }
+
+            auto system()
+            {
+                particle::ParticleBatch<real> bodies;
+                bodies.add({"A", 0, 0, {1, 0, 0}, {0, 1, 0}});
+                bodies.add({"B", 0, 0, {2, 0, 0}, {0, 2, 0}});
+                bodies.add({"C", 0, 0, {3, 0, 0}, {0, 3, 0}});
+                return nbody::make_system(bodies);
+            }
+    };
+
+    using Scalars = ::testing::Types<float, double>;
+    TYPED_TEST_SUITE(WriterTest, Scalars);
+
+    TYPED_TEST(WriterTest, DeferredCheckpointsKeepFramesAndStatisticsTogether)
+    {
+        using real = TypeParam;
+        nbody::Simulation sim(this->system(), ode::OdeEuler<real>(0.125));
+        nbody::Recorder<real> recorder({.velocities = true});
+        io::HDF5Writer<real> writer(this->path, {.compression = 1, .flush_on_record = false});
+        sim.record_steps(2, recorder, writer);
+        sim.record_steps(3, recorder, writer);
+        ASSERT_EQ(writer.frame_count(), 6u);
+        {
+            File file(this->path.string());
+            EXPECT_EQ(file.getDataSet("trajectory/time").getElementCount(), 0u);
+            EXPECT_FALSE(file.exist("statistics"));
+        }
+
+        auto moved = std::move(writer);
+        moved.flush();
+        moved.flush();
+        {
+            io::HDF5Reader<real> reader(this->path);
+            ASSERT_TRUE(reader.metadata());
+            EXPECT_EQ(reader.frame_count(), 6u);
+            EXPECT_EQ(reader.metadata()->counts, recorder.metadata()->counts);
+            EXPECT_EQ(reader.frame(5).time, sim.time());
+        }
+        sim.record_steps(2, recorder, moved);
+        moved.close();
+        auto history = io::HDF5Reader<real>(this->path).read();
+        ASSERT_TRUE(history.metadata());
+        EXPECT_EQ(history.frame_count(), 8u);
+        EXPECT_EQ(history.metadata()->counts.accepted, 7u);
+        EXPECT_EQ(history.frame(7).time, sim.time());
+        EXPECT_EQ(history.velocity(7, history.ids()[1]).y, 2);
+    }
+
+    TYPED_TEST(WriterTest, DeferredFullChunksReachTheDatasetBeforeClose)
+    {
+        using real = TypeParam;
+        nbody::Simulation sim(this->system(), ode::OdeEuler<real>(0.125));
+        nbody::Recorder<real> recorder;
+        constexpr auto capacity = nbody::detail::Chunk<real>::capacity(3, false);
+        io::HDF5Writer<real> writer(this->path, {.flush_on_record = false});
+        sim.record_steps(capacity, recorder, writer);
+        EXPECT_EQ(writer.frame_count(), capacity + 1);
+        File file(this->path.string());
+        EXPECT_EQ(file.getDataSet("trajectory/time").getElementCount(), capacity);
+        writer.close();
+        io::HDF5Reader<real> reader(this->path);
+        EXPECT_EQ(reader.frame_count(), capacity + 1);
+        ASSERT_TRUE(reader.metadata());
+        EXPECT_EQ(reader.metadata()->samples, capacity + 1);
+    }
+
+    TYPED_TEST(WriterTest, MetadataOnlyUpdatesFollowFlushPolicy)
+    {
+        using real = TypeParam;
+        for (bool immediate : {true, false})
+        {
+            nbody::Simulation sim(this->system(), ode::OdeEuler<real>(0.125));
+            nbody::Recorder<real> recorder({.save_every = 9, .initial = false, .final = false});
+            io::HDF5Options options{.overwrite = true};
+            if (!immediate)
+                options.flush_on_record = false;
+            io::HDF5Writer<real> writer(this->path, options);
+            sim.record_steps(1, recorder, writer);
+            EXPECT_EQ(File(this->path.string()).exist("statistics"), immediate);
+            writer.flush();
+            sim.record_steps(2, recorder, writer);
+            {
+                io::HDF5Reader<real> reader(this->path);
+                ASSERT_TRUE(reader.metadata());
+                EXPECT_EQ(reader.metadata()->counts.accepted, immediate ? 3u : 1u);
+            }
+            writer.close();
+            io::HDF5Reader<real> reader(this->path);
+            ASSERT_TRUE(reader.metadata());
+            EXPECT_EQ(reader.metadata()->counts.accepted, 3u);
+            EXPECT_EQ(reader.frame_count(), 0u);
+        }
+    }
+
+    TYPED_TEST(WriterTest, UnavailableWriterStopsBeforeAnySolverWork)
+    {
+        nbody::Simulation sim(this->system(), ode::OdeEuler<TypeParam>(0.25));
+        nbody::Recorder<TypeParam> recorder({.save_every = 5, .initial = false, .final = false});
+        io::HDF5Writer<TypeParam> writer(this->path);
+        ASSERT_TRUE(writer.is_open());
+        sim.record_steps(1, recorder, writer);
+        auto moved = std::move(writer);
+        EXPECT_FALSE(writer.is_open());
+        EXPECT_THROW(sim.record_steps(1, recorder, writer), std::logic_error);
+        EXPECT_EQ(sim.time(), 0.25);
+
+        ASSERT_TRUE(moved.is_open());
+        sim.record_steps(1, recorder, moved);
+        moved.close();
+        EXPECT_FALSE(moved.is_open());
+        EXPECT_THROW(sim.record(1, recorder, moved), std::logic_error);
+        EXPECT_EQ(sim.time(), 0.5);
+        EXPECT_EQ(sim.solver().get_nstep(), 2u);
+        EXPECT_EQ(sim.solver().get_neval(), 2u);
+        EXPECT_EQ(recorder.metadata()->counts.accepted, 2u);
+        EXPECT_EQ(recorder.sample_count(), 0u);
+    }
+
+    TYPED_TEST(WriterTest, FailedDatasetCreationMarksWriterUnavailable)
+    {
+        io::HDF5Writer<TypeParam> writer(this->path);
+        /* Force a name collision during initialization without relying on disk limits. */
+        File(this->path.string(), File::ReadWrite).createGroup("particles");
+        HighFive::SilenceHDF5 quiet;
+        EXPECT_THROW(writer.initialize(this->ids, false), HighFive::Exception);
+        EXPECT_FALSE(writer.is_open());
+        nbody::Simulation sim(this->system(), ode::OdeEuler<TypeParam>(0.25));
+        nbody::Recorder<TypeParam> recorder;
+        EXPECT_THROW(sim.record_steps(1, recorder, writer), std::logic_error);
+        EXPECT_EQ(sim.time(), 0);
+    }
+
+    TYPED_TEST(WriterTest, CompressedSegmentsPreserveSelectionAndMetadata)
+    {
+        using real = TypeParam;
+        nbody::Simulation sim(this->system(), ode::OdeGR15<real>(0.25));
+        auto reference = sim;
+        nbody::Recorder<real> recorder({
+            .particles = {Id{2}, Id{0}}, .velocities = true, .initial = false, .final = false,
+            .units = {.length = "km", .mass = "kg", .time = "s"}
+        }, {0, 0.125, 0.5, 0.875, 1});
+        auto expected = reference.record(1, recorder);
+        recorder.reset();
+        io::HDF5Writer<real> writer(this->path, {.compression = 4});
+        sim.record(0.5, recorder, writer);
+        EXPECT_EQ(writer.frame_count(), 3u);
+        sim.record(0.5, recorder, writer);
+        writer.close();
+        EXPECT_EQ(writer.frame_count(), expected.frame_count());
+
+        File file(this->path.string());
+        EXPECT_EQ(file.getDataSet("particles/id").read<std::vector<unsigned>>(),
+                  (std::vector<unsigned>{2, 0}));
+        EXPECT_EQ(file.getDataSet("particles/name").read<std::vector<std::string>>(),
+                  (std::vector<std::string>{"C", "A"}));
+        const auto times = file.getDataSet("trajectory/time").read<std::vector<real>>();
+        EXPECT_EQ(times, recorder.save_times());
+        EXPECT_EQ(file.getDataSet("recording/save_times").read<std::vector<real>>(), times);
+        const auto pos = file.getDataSet("trajectory/position/y");
+        const auto vel = file.getDataSet("trajectory/velocity/y");
+        EXPECT_EQ(pos.getDataType().getSize(), sizeof(real));
+        ASSERT_EQ(pos.getDimensions(), (std::vector<std::size_t>{5, 2}));
+        for (std::size_t i = 0; i < times.size(); ++i)
+        {
+            const auto frame = expected.frame(i);
+            std::array<real, 2> values;
+            pos.select({i, 0}, {1, 2}).read_raw(values.data());
+            EXPECT_TRUE(std::ranges::equal(values, frame.positions.y));
+            vel.select({i, 0}, {1, 2}).read_raw(values.data());
+            EXPECT_TRUE(std::ranges::equal(values, frame.velocities->y));
+        }
+        auto stats = file.getGroup("statistics");
+        EXPECT_EQ(stats.getAttribute("samples").read<unsigned>(), 5u);
+        EXPECT_EQ(stats.getAttribute("accepted").read<unsigned>(), sim.solver().get_nstep());
+        EXPECT_EQ(stats.getAttribute("end_time").read<real>(), 1);
+        EXPECT_EQ(file.getGroup("solver").getAttribute("controller").read<std::string>(), "PRS23");
+        EXPECT_EQ(file.getGroup("units").getAttribute("length").read<std::string>(), "km");
+    }
+
+    TYPED_TEST(WriterTest, ExportsFullChunksAndPartialTail)
+    {
+        using real = TypeParam;
+        constexpr auto frames = nbody::detail::Chunk<real>::capacity(2, false);
+        static_assert(frames == 4096);
+        static_assert(nbody::detail::Chunk<real>::capacity(10000000, true) == 1);
+        nbody::Trajectory<real> history(this->ids);
+        ode::State<real> state;
+        state.resize(2);
+        for (std::size_t i = 0; i < 2 * frames + 1; ++i)
+        {
+            state.pos.z[1] = i;
+            history.append(i, state);
+        }
+        io::HDF5Writer<real> writer(this->path);
+        writer.write(history);
+        writer.close();
+        File file(this->path.string());
+        EXPECT_FALSE(file.exist("trajectory/velocity"));
+        EXPECT_FALSE(file.exist("solver"));
+        auto z = file.getDataSet("trajectory/position/z");
+        ASSERT_EQ(z.getDimensions(), (std::vector<std::size_t>{2 * frames + 1, 2}));
+        EXPECT_EQ(z.read<std::vector<std::vector<real>>>().back()[1], 2 * frames);
+    }
+
+    TYPED_TEST(WriterTest, MoveFlushCloseAndValidation)
+    {
+        using real = TypeParam;
+        io::HDF5Writer<real> writer(this->path);
+        ode::State<real> state;
+        state.resize(2);
+        EXPECT_THROW(writer.append(0, state), std::logic_error);
+        EXPECT_THROW(writer.initialize({}, false), std::invalid_argument);
+        std::array<Id, 2> duplicate{Id{2}, Id{2}};
+        EXPECT_THROW(writer.initialize(duplicate, false), std::invalid_argument);
+        writer.initialize(this->ids, false);
+        writer.append(0, state);
+        auto moved = std::move(writer);
+        EXPECT_EQ(writer.frame_count(), 0u);
+        EXPECT_TRUE(writer.ids().empty());
+        EXPECT_EQ(moved.frame_count(), 1u);
+        EXPECT_THROW(moved.set_metadata({}), std::invalid_argument);
+        EXPECT_EQ(File(this->path.string()).getDataSet("trajectory/time").getElementCount(), 0u);
+        moved.flush();
+        EXPECT_THROW(moved.append(0, state), std::invalid_argument);
+        EXPECT_THROW(moved.append(1, {}), std::invalid_argument);
+        moved.append(1, state);
+        moved.close();
+        moved.close();
+        EXPECT_THROW(moved.append(2, state), std::logic_error);
+        File file(this->path.string());
+        EXPECT_EQ(file.getDataSet("trajectory/time").read<std::vector<real>>(),
+                  (std::vector<real>{0, 1}));
+    }
+
+    TYPED_TEST(WriterTest, FixedExportAndExplicitOverwrite)
+    {
+        using real = TypeParam;
+        using Writer = io::HDF5Writer<real>;
+        nbody::Simulation sim(this->system(), ode::OdeEuler<real>(0.25));
+        nbody::Recorder<real> recorder({.save_interval = 0.125});
+        const auto history = sim.record_steps(2, recorder);
+        {
+            Writer writer(this->path);
+            writer.write(history);
+        }
+        HighFive::SilenceHDF5 quiet;
+        EXPECT_THROW((void)Writer(this->path), HighFive::FileException);
+        EXPECT_THROW((void)Writer(this->path, {.compression = 10, .overwrite = true}),
+                     std::invalid_argument);
+        {
+            File file(this->path.string());
+            EXPECT_FALSE(file.getGroup("solver").hasAttribute("atol"));
+            auto recording = file.getGroup("recording");
+            EXPECT_EQ(recording.getAttribute("save_interval").read<real>(), 0.125);
+            EXPECT_EQ(file.getDataSet("trajectory/time").getElementCount(), 5u);
+        }
+        Writer fresh(this->path, {.overwrite = true});
+        fresh.initialize(this->ids, false);
+        fresh.close();
+        File file(this->path.string());
+        EXPECT_EQ(file.getDataSet("trajectory/time").getElementCount(), 0u);
+        EXPECT_FALSE(file.exist("statistics"));
+    }
+
+    TYPED_TEST(WriterTest, NoSamplesStillWritesRunSettings)
+    {
+        using real = TypeParam;
+        nbody::Simulation sim(this->system(), ode::OdeEuler<real>(0.25));
+        nbody::Recorder<real> recorder({.save_every = 5, .initial = false, .final = false});
+        io::HDF5Writer<real> writer(this->path);
+        sim.record_steps(1, recorder, writer);
+        writer.close();
+        File file(this->path.string());
+        auto stats = file.getGroup("statistics");
+        EXPECT_EQ(stats.getAttribute("samples").read<unsigned>(), 0u);
+        EXPECT_EQ(stats.getAttribute("accepted").read<unsigned>(), 1u);
+        EXPECT_EQ(file.getDataSet("trajectory/time").getElementCount(), 0u);
+        EXPECT_EQ(file.getGroup("recording").getAttribute("save_every").read<unsigned>(), 5u);
+    }
+
+    TYPED_TEST(WriterTest, DestructorDrainsManualSamples)
+    {
+        using real = TypeParam;
+        ode::State<real> state;
+        state.resize(2);
+        {
+            io::HDF5Writer<real> writer(this->path);
+            writer.initialize(this->ids, true);
+            EXPECT_THROW(writer.append(std::numeric_limits<real>::infinity(), state),
+                         std::invalid_argument);
+            state.vel.z[0] = 12;
+            writer.append(1, state);
+            state.vel.z[0] = 0;
+        }
+        File file(this->path.string());
+        auto vel = file.getDataSet("trajectory/velocity/z");
+        EXPECT_EQ(vel.read<std::vector<std::vector<real>>>()[0][0], 12);
+    }
+}

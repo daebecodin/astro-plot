@@ -29,3 +29,13 @@ add_executable(ode_tests
 )
 target_link_libraries(ode_tests PRIVATE astro_plot GTest::gtest_main)
 gtest_discover_tests(ode_tests)
+
+if(ASTRO_PLOT_HDF5)
+    add_executable(hdf5_tests
+        io/test_highfive.cpp
+        io/test_hdf5_writer.cpp
+        io/test_hdf5_reader.cpp
+    )
+    target_link_libraries(hdf5_tests PRIVATE astro_plot_hdf5 GTest::gtest_main)
+    gtest_discover_tests(hdf5_tests)
+endif()
