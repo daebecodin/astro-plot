@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ode_embedded.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>

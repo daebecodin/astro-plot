@@ -83,4 +83,25 @@ namespace ode
         /* Always check the starting state, even when periodic checks are disabled. */
         check_sol_integrity(solver.get_sol());
     }
+
+    /** Adaptive retries remain inside step and never reach the observer. */
+    template<typename Integrator, math::Real real>
+    void OdeBase<Integrator, real>::solve_steps(OdeFunction<real> auto& function,
+                                               std::size_t steps, StepObserver auto&& accepted)
+    {
+        if (math::numeric::zero(steps))
+            return;
+        check_pre_solve(*this);
+        for (std::size_t i = 0; i < steps; ++i)
+        {
+            integrator().step(function);
+            accepted();
+        }
+    }
+
+    template<typename Integrator, math::Real real, OdeFunction<real> Function>
+    void solve_steps(OdeBase<Integrator, real>& solver, Function& function, std::size_t steps)
+    {
+        solver.solve_steps(function, steps);
+    }
 }

@@ -82,6 +82,16 @@ namespace ode
                     icheck_ = icheck; 
                 }
 
+                /** Count accepted steps only. Zero skips all checks. */
+                void solve_steps(OdeFunction<real> auto& function, std::size_t steps)
+                {
+                    solve_steps(function, steps, [] {});
+                }
+
+                /** Notify the caller after each accepted step. */
+                void solve_steps(OdeFunction<real> auto& function, std::size_t steps,
+                                 StepObserver auto&& accepted);
+
             protected:
                 std::string name_;       /**< User-assigned solver name. */
                 std::string method_;     /**< Numerical integration method. */

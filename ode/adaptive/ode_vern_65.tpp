@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ode_vern_65.h"
+
 namespace ode
 {
     template<math::Real real>

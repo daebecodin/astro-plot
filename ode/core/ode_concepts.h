@@ -10,6 +10,10 @@
 
 namespace ode
 {
+    /** The same callback runs as an lvalue after each accepted step. */
+    template<typename Callback>
+    concept StepObserver = std::invocable<Callback&>;
+
     /** Each callback reads a stage state and must overwrite every derivative, including zeros. */
     template<typename Function, typename real>
     concept OdeFunction = math::Real<real> &&

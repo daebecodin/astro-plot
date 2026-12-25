@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ode_adaptive.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -115,12 +117,20 @@ namespace ode
     template<typename Integrator, math::Real real>
     void OdeAdaptive<Integrator, real>::solve(OdeFunction<real> auto& function, real duration)
     {
+        solve(function, duration, [] {});
+    }
+
+    template<typename Integrator, math::Real real>
+    void OdeAdaptive<Integrator, real>::solve(OdeFunction<real> auto& function,
+                                             real duration, StepObserver auto&& accepted)
+    {
         check_pre_solve(*this);
         const real target = detail::target_time(this->t_, duration);
         while (this->t_ < target)
         {
             const real start = this->t_;
             advance(function, std::min(this->dt_, target - start));
+            accepted();
 
             /* Scale roundoff by the accepted interval, not the controller's next proposal. */
             if (detail::solve_done(this->t_, this->t_ - start, target))
@@ -133,21 +143,5 @@ namespace ode
                std::type_identity_t<real> duration)
     {
         solver.solve(function, duration);
-    }
-
-    template<typename Integrator, math::Real real, OdeFunction<real> Function>
-    void solve_steps(OdeAdaptive<Integrator, real>& solver, Function& function, std::size_t steps)
-    {
-        if (steps == 0)
-            return;
-        check_pre_solve(solver);
-        for (std::size_t i = 0; i < steps; ++i)
-            solver.step(function);
-    }
-
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::solve_steps(OdeFunction<real> auto& function, std::size_t steps)
-    {
-        ode::solve_steps(*this, function, steps);
     }
 }

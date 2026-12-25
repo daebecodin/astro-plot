@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ode_rkf_45.h"
+
 namespace ode
 {
     template<math::Real real>

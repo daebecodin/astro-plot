@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ode_fixed.h"
+
 #include <algorithm>
 
 namespace ode
@@ -43,45 +45,31 @@ namespace ode
                std::type_identity_t<real> duration,
                EndpointPolicy policy = EndpointPolicy::FixedStepNearest)
     {
-        check_pre_solve(solver);
-        const real target = detail::target_time(solver.get_t(), duration);
-        const bool exact = policy == EndpointPolicy::Exact;
-
-        while (solver.get_t() < target)
-        {
-            const real t = solver.get_t();
-            const real dt = solver.get_dt();
-            if (detail::stop_before_step(t, dt, target, policy))
-                break;
-
-            /* A shortened final step applies to this call only. The configured dt stays unchanged. */
-            solver.step(function, exact ? std::min(dt, target - t) : dt);
-            if (exact && detail::solve_done(solver.get_t(), solver.get_dt(), target))
-                break;
-        }
+        solver.solve(function, duration, policy);
     }
 
-    /** Zero steps leave even an uninitialized solver untouched. */
-    template<typename Integrator, math::Real real, OdeFunction<real> Function>
-    void solve_steps(OdeFixed<Integrator, real>& solver, Function& function, std::size_t steps)
+    template<typename Integrator, math::Real real>
+    void OdeFixed<Integrator, real>::solve(OdeFunction<real> auto& function, real duration,
+                                           StepObserver auto&& accepted, EndpointPolicy policy)
     {
-        if (steps == 0)
-            return;
-        check_pre_solve(solver);
-        for (std::size_t i = 0; i < steps; ++i)
-            solver.step(function);
+        check_pre_solve(*this);
+        const real target = detail::target_time(this->t_, duration);
+        const bool exact = policy == EndpointPolicy::Exact;
+        while (this->t_ < target)
+        {
+            if (detail::stop_before_step(this->t_, this->dt_, target, policy))
+                break;
+            step(function, exact ? std::min(this->dt_, target - this->t_) : this->dt_);
+            accepted();
+            if (exact && detail::solve_done(this->t_, this->dt_, target))
+                break;
+        }
     }
 
     template<typename Integrator, math::Real real>
     void OdeFixed<Integrator, real>::solve(OdeFunction<real> auto& function, real duration,
                                            EndpointPolicy policy)
     {
-        ode::solve(*this, function, duration, policy);
-    }
-
-    template<typename Integrator, math::Real real>
-    void OdeFixed<Integrator, real>::solve_steps(OdeFunction<real> auto& function, std::size_t steps)
-    {
-        ode::solve_steps(*this, function, steps);
+        solve(function, duration, [] {}, policy);
     }
 }

@@ -68,6 +68,19 @@ namespace
     using ScalarTypes = ::testing::Types<float, double>;
     TYPED_TEST_SUITE(OdeAdaptiveTest, ScalarTypes);
 
+    TYPED_TEST(OdeAdaptiveTest, CallbacksSkipRejectedAttempts)
+    {
+        this->initialize();
+        auto& solver = this->solver;
+        solver.results = {{2, 0.125}, {0, 0.25}, {0, 0.25}, {2, 0.125}, {0, 0.25}};
+        std::size_t calls = 0;
+        auto accepted = [&] { EXPECT_EQ(solver.get_nstep(), ++calls); };
+        solver.solve(this->system, 0.25, accepted);
+        solver.solve_steps(this->system, 1, accepted);
+        EXPECT_EQ(calls, 3u);
+        EXPECT_EQ(solver.get_nreject(), 2u);
+    }
+
     TYPED_TEST(OdeAdaptiveTest, Defaults)
     {
         using real = TypeParam;

@@ -48,8 +48,9 @@ namespace ode
             /** Advance by duration. Only the final remainder may be smaller than dt_min_. */
             void solve(OdeFunction<real> auto& function, real duration);
 
-            /** Count accepted steps only. Zero skips all checks. */
-            void solve_steps(OdeFunction<real> auto& function, std::size_t steps);
+            /** Notify the caller after each accepted step, including a shortened final step. */
+            void solve(OdeFunction<real> auto& function, real duration,
+                       StepObserver auto&& accepted);
 
         protected:
             /** The method retains the candidate until commit_() swaps it into sol_. */

@@ -52,6 +52,16 @@ namespace
         EXPECT_EQ(this->solver.get_t(), 0.375);
     }
 
+    TYPED_TEST(OdeFixedTest, CallbackIncludesShortenedFinalStep)
+    {
+        std::vector<TypeParam> times;
+        auto accepted = [&] { times.push_back(this->solver.get_t()); };
+        this->solver.solve(this->system, 0.375, accepted, EndpointPolicy::Exact);
+        this->solver.solve_steps(this->system, 0, accepted);
+        this->solver.solve_steps(this->system, 1, accepted);
+        EXPECT_EQ(times, (std::vector<TypeParam>{0.25, 0.375, 0.625}));
+    }
+
     TYPED_TEST(OdeFixedTest, RepeatedSteps)
     {
         this->solver.solve_steps(this->system, 100);

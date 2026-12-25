@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ode_dopri_54.h"
+
 namespace ode
 {
     template<math::Real real>

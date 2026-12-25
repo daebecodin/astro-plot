@@ -39,8 +39,10 @@ namespace ode
             void solve(OdeFunction<real> auto& function, real duration,
                        EndpointPolicy policy = EndpointPolicy::FixedStepNearest);
 
-            /** Advance by full steps with the same checks as solve. Zero skips all checks. */
-            void solve_steps(OdeFunction<real> auto& function, std::size_t steps);
+            /** Notify the caller after each accepted step, including a shortened final step. */
+            void solve(OdeFunction<real> auto& function, real duration,
+                       StepObserver auto&& accepted,
+                       EndpointPolicy policy = EndpointPolicy::FixedStepNearest);
 
         protected:
             using OdeBase<Integrator, real>::OdeBase;
