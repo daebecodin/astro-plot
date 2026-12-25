@@ -178,6 +178,36 @@ namespace
         EXPECT_THROW((void)System(this->bodies, this->config), std::invalid_argument);
     }
 
+    TYPED_TEST(SystemTest, FactoryPreservesStorageOnFailureAndTransfersItOnRetry)
+    {
+        auto& bodies = this->bodies;
+        const auto* masses = bodies.masses().data();
+        const auto* positions = bodies.initial_state().pos.x.data();
+        this->config.G = 0;
+        EXPECT_THROW((void)nbody::make_system(bodies, this->config), std::invalid_argument);
+        this->config = {.G = 1, .softening = -1};
+        EXPECT_THROW((void)nbody::make_system(bodies, this->config), std::invalid_argument);
+        ASSERT_EQ(bodies.size(), 2u);
+        EXPECT_EQ(bodies.masses().data(), masses);
+        EXPECT_EQ(bodies.initial_state().pos.x.data(), positions);
+
+        this->config.softening = 0;
+        auto system = nbody::make_system(bodies, this->config);
+        static_assert(std::same_as<decltype(system), std::shared_ptr<const nbody::System<TypeParam>>>);
+        EXPECT_EQ(system->particles().masses().data(), masses);
+        EXPECT_EQ(system->initial_state().pos.x.data(), positions);
+        EXPECT_EQ(system->config().G, 1);
+    }
+
+    TYPED_TEST(SystemTest, FactoryRejectsEmptyBatchAndSupportsDefaultConfig)
+    {
+        particle::ParticleBatch<TypeParam> empty;
+        EXPECT_THROW((void)nbody::make_system(empty), std::invalid_argument);
+        const auto system = nbody::make_system(this->bodies);
+        EXPECT_EQ(system->config().G, nbody::SystemConfig<TypeParam>{}.G);
+        EXPECT_EQ(system->config().softening, 0);
+    }
+
     TYPED_TEST(SystemTest, UsesStageCoordinatesAndConfiguredSoftening)
     {
         this->config = {.G = 2, .softening = 4};
@@ -213,7 +243,7 @@ namespace
 
     TYPED_TEST(SystemTest, SixIntegratorsShareOnePhysicalSystem)
     {
-        const auto system = std::make_shared<const nbody::System<TypeParam>>(std::move(this->bodies), this->config);
+        const auto system = nbody::make_system(this->bodies, this->config);
         constexpr TypeParam dt = TypeParam{1} / 128;
         ode::OdeEuler<TypeParam> euler(dt);
         ode::OdeRK4<TypeParam> rk4(dt);

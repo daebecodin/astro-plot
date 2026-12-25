@@ -5,6 +5,8 @@
 #include "particle/particle_batch.h"
 #include "ode/core/ode_state.h"
 
+#include <memory>
+
 namespace nbody
 {
     /**
@@ -42,6 +44,13 @@ namespace nbody
             particle::ParticleBatch<real> particles_;
             SystemConfig<real> config_;
     };
+
+    /** Share an immutable system without copying particle storage.
+     * Validation failures leave particles intact. Success leaves it moved from.
+     */
+    template<math::Real real>
+    [[nodiscard]] std::shared_ptr<const System<real>>
+    make_system(particle::ParticleBatch<real>& particles, SystemConfig<real> config = {});
 }
 
 #include "system.tpp"

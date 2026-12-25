@@ -8,16 +8,34 @@
 
 namespace nbody
 {
+    namespace detail
+    {
+        template<math::Real real>
+        void check_system(const particle::ParticleBatch<real>& particles, const SystemConfig<real>& config)
+        {
+            if (!valid_config(config))
+                throw std::invalid_argument("Invalid system configuration");
+
+            if (is_empty(particles))
+                throw std::invalid_argument("Empty particle batch");
+        }
+    }
+
     /** The system owns the initial batch. Solvers borrow it when copying their initial state. */
     template<math::Real real>
     System<real>::System(particle::ParticleBatch<real> particles, SystemConfig<real> config)
         : particles_{std::move(particles)}, config_{config}
     {
-        if (!valid_config(config_))
-            throw std::invalid_argument("Invalid system configuration");
+        detail::check_system(particles_, config_);
+    }
 
-        if (is_empty(particles_))
-            throw std::invalid_argument("Empty particle batch");
+    /** Check before the by-value constructor takes ownership so callers can fix invalid input. */
+    template<math::Real real>
+    std::shared_ptr<const System<real>>
+    make_system(particle::ParticleBatch<real>& particles, SystemConfig<real> config)
+    {
+        detail::check_system(particles, config);
+        return std::make_shared<const System<real>>(std::move(particles), config);
     }
 
     /**
