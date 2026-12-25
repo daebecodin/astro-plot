@@ -50,6 +50,8 @@ namespace ode
         t_ = t;
         nstep_ = 0;
         neval_ = 0;
+        if constexpr (requires { integrator().reset_rejections(); })
+            integrator().reset_rejections();
         initialized_ = true;
     }
 

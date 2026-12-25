@@ -69,11 +69,11 @@ namespace ode
                 /** Rename the run without changing the method. */
                 void set_name(std::string name) { name_ = std::move(name); }
 
-                /** Require a positive, finite timestep. */
-                void set_dt(real dt) 
+                /** Reject invalid user input before changing the configured timestep. */
+                void set_dt(real dt)
                 {
-                    check_timestep(dt);
-                    dt_ = dt; 
+                    check_timestep(integrator(), dt);
+                    dt_ = dt;
                 }
 
                 /** Zero disables periodic checks. Pre-solve validation still runs. */

@@ -1,13 +1,88 @@
 #pragma once
 
 #include "ode_base.h"
+#include "math/error.h"
+
+#include <cstddef>
+#include <limits>
+#include <type_traits>
 
 namespace ode
 {
-    /** Shared base for adaptive solvers that can retry rejected steps. */
+    /** Shared configuration and rejection tracking for adaptive solvers. */
     template<typename Integrator, math::Real real = double>
     class OdeAdaptive : public OdeBase<Integrator, real>
     {
+        public:
+            /** Local error tolerances. */
+            [[nodiscard]] real get_atol() const noexcept { return atol_; }
+            [[nodiscard]] real get_rtol() const noexcept { return rtol_; }
+
+            /** Permitted timestep range. */
+            [[nodiscard]] real get_dt_min() const noexcept { return dt_min_; }
+            [[nodiscard]] real get_dt_max() const noexcept { return dt_max_; }
+
+            /** Rejected attempts and maximum retries per step. */
+            [[nodiscard]] std::size_t get_nreject() const noexcept { return nreject_; }
+            [[nodiscard]] std::size_t get_max_retries() const noexcept { return max_retries_; }
+
+            /** Tolerances must be finite, nonnegative and not both zero. */
+            void set_atol(real atol);
+            void set_rtol(real rtol);
+            void set_tolerances(real atol, real rtol);
+
+            /** Changing bounds brings the current timestep into the new interval. */
+            void set_dt_min(real minimum);
+            void set_dt_max(real maximum);
+            void set_dt_bounds(real minimum, real maximum);
+
+            /** Zero permits the initial attempt only. */
+            void set_max_retries(std::size_t retries) noexcept { max_retries_ = retries; }
+
+            /** Retry rejected candidates until one step is accepted or recovery fails. */
+            void step(OdeFunction<real> auto& function) { step(function, this->dt_); }
+
+            /** Start with a bounded dt. Retries may shrink it and acceptance sets the next dt. */
+            void step(OdeFunction<real> auto& function, real dt);
+
+            /** Advance by duration. Only the final remainder may be smaller than dt_min_. */
+            void solve(OdeFunction<real> auto& function, real duration);
+
+            /** Count accepted steps only. Zero skips all checks. */
+            void solve_steps(OdeFunction<real> auto& function, std::size_t steps);
+
+        protected:
+            /** The method retains the candidate until commit_() swaps it into sol_. */
+            struct StepResult
+            {
+                real error;
+                real next_dt;
+            };
+
+            OdeAdaptive(std::string name, std::string method, real dt);
+
+            /** Limit a controller proposal without changing the current timestep. */
+            [[nodiscard]] real clamp_timestep(real proposed_dt) const;
+
+            /* Local error tolerances. */
+            real atol_ {real{1e-6}};
+            real rtol_ {real{1e-6}};
+
+            /* Permitted timestep range. */
+            real dt_min_ {std::numeric_limits<real>::min()};
+            real dt_max_ {std::numeric_limits<real>::max()};
+
+            /* Rejection tracking and retry limit. */
+            std::size_t nreject_ {};
+            std::size_t max_retries_ {100};
+
+        private:
+            friend class OdeBase<Integrator, real>;
+            void reset_rejections() noexcept { nreject_ = 0; }
+
+            void advance(OdeFunction<real> auto& function, real dt);
+            void commit_step(real next_t, real proposed);
+            void reject_step(real dt, real proposed, std::size_t retries);
     };
 }
 

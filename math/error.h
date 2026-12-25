@@ -74,6 +74,22 @@ namespace math::error
         return absolute_error(value, reference) / magnitude;
     }
 
+    /** Both tolerances must be finite and nonnegative, with at least one positive. */
+    template<math::Real real>
+    constexpr bool valid_tolerances(real atol, real rtol)
+    {
+        return math::numeric::nonnegative_finite(atol) && math::numeric::nonnegative_finite(rtol) &&
+            (math::numeric::positive(atol) || math::numeric::positive(rtol));
+    }
+
+    /** Reject invalid settings before an error estimate or configuration update. */
+    template<math::Real real>
+    constexpr void check_tolerances(real atol, real rtol)
+    {
+        if (!valid_tolerances(atol, rtol))
+            throw std::invalid_argument("Error tolerances must be finite, nonnegative and not both zero");
+    }
+
     namespace detail
     {
         /** Scalar, Vec2 or Vec3 with the solver's precision. */
@@ -81,21 +97,6 @@ namespace math::error
             concept EmbeddedStateComponent = math::Real<real> &&
             (std::same_as<state_type, real> || std::same_as<state_type, Vec2<real>> ||
              std::same_as<state_type, Vec3<real>>);
-
-        /** Both tolerances must be finite and nonnegative, with at least one positive. */
-        template<math::Real real>
-        constexpr bool valid_tolerances(real atol, real rtol)
-        {
-            return math::numeric::nonnegative_finite(atol) && math::numeric::nonnegative_finite(rtol) &&
-                (math::numeric::positive(atol) || math::numeric::positive(rtol));
-        }
-
-        template<math::Real real>
-        constexpr void check_tolerances(real atol, real rtol)
-        {
-            if (!valid_tolerances(atol, rtol))
-                throw std::invalid_argument("Error tolerances must be finite, nonnegative and not both zero");
-        }
 
         /** All three states must cover the same components. */
         constexpr bool matching_state_sizes(std::size_t initial, std::size_t high, std::size_t low)
@@ -183,7 +184,7 @@ namespace math::error
     template<math::Real real>
     constexpr real scaled_embedded_error(real initial, real high, real low, real atol, real rtol)
     {
-        detail::check_tolerances(atol, rtol);
+        check_tolerances(atol, rtol);
         return detail::scaled_component_error(initial, high, low, atol, rtol);
     }
 
@@ -192,7 +193,7 @@ namespace math::error
     constexpr real scaled_embedded_error(const Vec2<real>& initial, const Vec2<real>& high,
             const Vec2<real>& low, real atol, real rtol)
     {
-        detail::check_tolerances(atol, rtol);
+        check_tolerances(atol, rtol);
         return detail::scaled_component_error(initial, high, low, atol, rtol);
     }
 
@@ -201,7 +202,7 @@ namespace math::error
     constexpr real scaled_embedded_error(const Vec3<real>& initial, const Vec3<real>& high,
             const Vec3<real>& low, real atol, real rtol)
     {
-        detail::check_tolerances(atol, rtol);
+        check_tolerances(atol, rtol);
         return detail::scaled_component_error(initial, high, low, atol, rtol);
     }
 

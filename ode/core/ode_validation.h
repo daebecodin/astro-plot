@@ -26,6 +26,40 @@ namespace ode
             throw std::invalid_argument("Timestep must be positive and finite");
     }
 
+    /** Equal bounds restrict the controller to one timestep. */
+    template<math::Real real>
+    [[nodiscard]] constexpr bool valid_timestep_bounds(real minimum, real maximum) noexcept
+    {
+        return valid_timestep(minimum) && valid_timestep(maximum) && minimum <= maximum;
+    }
+
+    template<math::Real real>
+    constexpr void check_timestep_bounds(real minimum, real maximum)
+    {
+        if (!valid_timestep_bounds(minimum, maximum))
+            throw std::invalid_argument("Timestep bounds must be positive, finite and ordered");
+    }
+
+    /** Apply the solver's bounds even when set_dt is called through OdeBase. */
+    template<typename Integrator, math::Real real>
+    constexpr void check_timestep(const Integrator& solver, real dt)
+    {
+        check_timestep(dt);
+        if constexpr (requires { solver.get_dt_min(); solver.get_dt_max(); })
+        {
+            if (!math::numeric::in_closed_range(dt, solver.get_dt_min(), solver.get_dt_max()))
+                throw std::invalid_argument("Timestep outside configured bounds");
+        }
+    }
+
+    /** A non-finite controller result indicates a failed calculation. */
+    template<math::Real real>
+    constexpr void check_proposed_timestep(real dt)
+    {
+        if (!math::numeric::finite(dt))
+            throw std::range_error("Proposed timestep must be finite");
+    }
+
     /** Reject overflow and steps lost to floating-point rounding. */
     template<math::Real real>
     [[nodiscard]] constexpr bool time_advances(real current, real next) noexcept
@@ -80,6 +114,37 @@ namespace ode
             const bool tolerance_small = tolerance < dt / real{2};
             return t == target || (tolerance_small && remaining <= tolerance);
         }
+    }
+
+    /** An invalid error estimate cannot justify either acceptance or a retry. */
+    template<math::Real real>
+    [[nodiscard]] constexpr bool valid_error(real error) noexcept
+    {
+        return math::numeric::nonnegative_finite(error);
+    }
+
+    template<math::Real real>
+    constexpr void check_error(real error)
+    {
+        if (!valid_error(error))
+            throw std::domain_error("Normalized error must be finite and nonnegative");
+    }
+
+    /** A validated error of one lies exactly on the tolerance boundary. */
+    template<math::Real real>
+    [[nodiscard]] constexpr bool accept_step(real error) noexcept
+    {
+        return error <= real{1};
+    }
+
+    /** A retry must use a smaller step even after applying the timestep bounds. */
+    template<math::Real real>
+    constexpr void check_retry(real dt, real proposed, std::size_t retries, std::size_t limit)
+    {
+        if (proposed >= dt)
+            throw std::runtime_error("Rejected step requires a smaller timestep");
+        if (retries >= limit)
+            throw std::runtime_error("Adaptive step retry limit reached");
     }
 
     /** Throw std::logic_error until initial conditions have been loaded. */

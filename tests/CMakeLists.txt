@@ -3,6 +3,7 @@ include(GoogleTest)
 
 add_executable(ode_tests
     ode/test_ode_base.cpp
+    ode/test_ode_adaptive.cpp
     ode/test_ode_fixed.cpp
     ode/test_free_functions.cpp
     ode/test_euler.cpp
