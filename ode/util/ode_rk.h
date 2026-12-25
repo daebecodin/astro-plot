@@ -24,6 +24,11 @@ namespace ode
              * evaluation.
              */
             void prepare_workspace(std::size_t n);
+
+            /** Build a stage or estimate from the first count slopes of this attempt. */
+            template<math::Real weight>
+            void combine_slopes(State<real>& out, const State<real>& initial, real dt,
+                                const std::array<weight, stages>& weights, std::size_t count);
     };
 }
 

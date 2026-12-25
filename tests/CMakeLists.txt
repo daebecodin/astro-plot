@@ -10,6 +10,9 @@ add_executable(ode_tests
     ode/test_euler_cromer.cpp
     ode/test_leapfrog.cpp
     ode/test_rk_4.cpp
+    ode/test_rkf_45.cpp
+    ode/test_dopri_54.cpp
+    ode/test_high_order.cpp
     ode/test_adams_bashforth.cpp
     ode/test_whfast.cpp
     math/test_gravity.cpp

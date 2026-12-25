@@ -3,6 +3,7 @@
 #include "ode/core/ode_embedded.h"
 #include "ode/util/ode_rk.h"
 #include "ode/util/ode_erk.h"
+#include "ode/util/coefficients/rkf_78.h"
 
 namespace ode
 {
@@ -12,6 +13,14 @@ namespace ode
                      private OdeRK<real, 13>,
                      private OdeERK<real>
     {
+        using Base = OdeEmbedded<OdeRKF78<real>, real>;
+        friend Base;
+
+        public:
+            explicit OdeRKF78(real dt);
+
+        private:
+            using Coefficients = coefficients::RKF78<real>;
     };
 }
 

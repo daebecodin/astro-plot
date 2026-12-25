@@ -3,6 +3,7 @@
 #include "ode/ode.h"
 
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -122,6 +123,21 @@ namespace
                 EXPECT_EQ(system.initial_state().pos.x[1], 0.5);
             }
 
+            void check_adaptive_orbit(auto& solver, std::size_t stages)
+            {
+                const nbody::System<real> system(bodies, config);
+                const real period = 2 * std::numbers::pi_v<real>;
+                const real tolerance = std::max(real{1e-11}, 8 * std::numeric_limits<real>::epsilon());
+                solver.set_tolerances(tolerance, tolerance);
+                solver.initialize(0, system.initial_state());
+                solver.solve(system, period);
+                EXPECT_NEAR(solver.get_t(), period, 100 * period * std::numeric_limits<real>::epsilon());
+                EXPECT_GT(solver.get_nreject(), 0u);
+                EXPECT_EQ(solver.get_neval(), stages * (solver.get_nstep() + solver.get_nreject()));
+                expect_return(system, solver.get_sol(), 200 * tolerance);
+                expect_conservation(solver.get_sol(), 200 * tolerance);
+            }
+
             void expect_return(const nbody::System<real>& system, const ode::State<real>& state, double tolerance)
             {
                 const auto& [pos, vel] = state;
@@ -217,5 +233,29 @@ namespace
         const double tolerance = 1e-9 + 512 * std::numeric_limits<TypeParam>::epsilon();
         this->expect_return(system, solver.get_sol(), tolerance);
         this->expect_conservation(solver.get_sol(), tolerance);
+    }
+
+    TYPED_TEST(SystemTest, RKF45CircularBinaryReturnsAfterOneOrbit)
+    {
+        ode::OdeRKF45<TypeParam> solver(1);
+        this->check_adaptive_orbit(solver, 6);
+    }
+
+    TYPED_TEST(SystemTest, DoPri54CircularBinaryReturnsAfterOneOrbit)
+    {
+        ode::OdeDoPri54<TypeParam> solver(1);
+        this->check_adaptive_orbit(solver, 7);
+    }
+
+    TYPED_TEST(SystemTest, RKF78CircularBinaryReturnsAfterOneOrbit)
+    {
+        typename ode::Embedded<TypeParam>::RKF78 solver(2);
+        this->check_adaptive_orbit(solver, 13);
+    }
+
+    TYPED_TEST(SystemTest, Vern65CircularBinaryReturnsAfterOneOrbit)
+    {
+        typename ode::Embedded<TypeParam>::Vern65 solver(2);
+        this->check_adaptive_orbit(solver, 9);
     }
 }

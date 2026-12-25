@@ -9,6 +9,7 @@
 #include "core/ode_adaptive.h"
 #include "core/ode_embedded.h"
 
+#include "util/ode_tableau.h"
 #include "util/ode_rk.h"
 #include "util/ode_erk.h"
 
@@ -23,3 +24,28 @@
 #include "adaptive/ode_dopri_54.h"
 #include "adaptive/ode_rkf_78.h"
 #include "adaptive/ode_vern_65.h"
+
+namespace ode
+{
+    /** Group fixed methods by precision without adding storage or runtime dispatch. */
+    template<math::Real real = double>
+    struct Fixed
+    {
+        using Euler = OdeEuler<real>;
+        using EulerCromer = OdeEulerCromer<real>;
+        using Leapfrog = OdeLeapfrog<real>;
+        using RK4 = OdeRK4<real>;
+        using AdamsBashforth = OdeAdamsBashforth<real>;
+        using WHFast = OdeWHFast<real>;
+    };
+
+    /** These aliases construct the same independent solvers as the individual classes. */
+    template<math::Real real = double>
+    struct Embedded
+    {
+        using RKF45 = OdeRKF45<real>;
+        using DoPri54 = OdeDoPri54<real>;
+        using RKF78 = OdeRKF78<real>;
+        using Vern65 = OdeVern65<real>;
+    };
+}
