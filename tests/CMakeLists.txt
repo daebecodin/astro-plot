@@ -19,6 +19,7 @@ add_executable(ode_tests
     math/test_distribution.cpp
     math/test_gravity.cpp
     math/test_mechanics.cpp
+    analysis/test_conservation.cpp
     math/test_vec3_soa.cpp
     math/test_orbital_drift.cpp
     particle/test_particle_batch.cpp
