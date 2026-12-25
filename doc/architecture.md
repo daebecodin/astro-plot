@@ -112,20 +112,69 @@ Starting at zero, the first call saves 0.1 and 0.35. The second saves 1.0. The s
 
 The recorder and trajectory share immutable settings. These include the method, initial timestep proposal, adaptive tolerances and limits when applicable, GR15 controller, gravity configuration, sampling options, unit labels, total particle count and recorded particle properties in column order. Labels are supplied by the caller. Metadata describes a run and does not contain restartable solver state or the initial conditions of omitted bodies.
 
-After a successful simulation recording, use `history.metadata()` or `recorder.metadata()`. A manually populated trajectory can have no metadata. Resetting the recorder leaves existing history intact.
+After recording, use `history.metadata()` or `recorder.metadata()`. A manually populated trajectory can have no metadata. Resetting the recorder leaves existing history intact.
 
 ### Recording lifetime
 
 - The two-argument overloads start a fresh recording at the current simulation time. They reset the recorder's cadence and sample count.
 - The three-argument overloads append to caller-owned storage. Continue with the same recorder and destination. Only steps taken during recording count toward the cadence.
-- After resetting a simulation or switching systems, use a fresh trajectory. For caller-owned storage, also call `recorder.reset()` and start with a new destination.
+- Each simulation run has an internal identity. Copying or resetting a simulation starts an independent run, even when the system, solver and time match. Moving a simulation preserves its recording session.
+- To switch runs, call `recorder.reset()` and supply a fresh destination, or use the two-argument overload to start a new trajectory.
 - `sample_count()` counts successful writes. An output exception propagates after any already accepted step. The simulation stays at that accepted state.
 
 ### Custom storage
 
-A destination satisfies `RecordingStorage<Storage, real>` by providing `void append(real time, const ode::State<real>& state)`. Consume or copy the borrowed data before returning. Read velocities only when requested. A destination can provide `initialize(ids, velocities)` to receive the ordered particle IDs and velocity flag before the first frame, even for a zero-step call. Copy the IDs if the destination retains them. Continuing the same recording skips initialization. The recorder checks `ids()` and `has_velocities()` when the destination exposes them. Destinations may implement `set_metadata(const RunMetadata<real>&)` to receive a summary after each successful call.
+A destination satisfies `RecordingStorage<Storage, real>` by providing `void append(real time, const ode::State<real>& state)`. Consume or copy the borrowed data before returning. Read velocities only when requested. A destination can provide `initialize(ids, velocities)` to receive the ordered particle IDs and velocity flag before the first frame, even for a zero-step call. Copy the IDs if the destination retains them. Continuing the same recording skips initialization. Before advancing the solver, the recorder checks `is_open()`, `ids()` and `has_velocities()` when the destination exposes them. A closed, failed or moved-from HDF5 writer reports `false` from `is_open()` even when no sample is due. Destinations may implement `set_metadata(const RunMetadata<real>&)` to receive a summary after each successful call.
 
-The all-particle path forwards the live state. For selected particles the recorder resolves IDs once and reuses a buffer. Standalone callers can use `initialize(system)`, `initial(...)`, `sample(...)` after each accepted step and `final(...)` at the endpoint. The optional `astro_plot_hdf5` target supplies the HDF5 C library. File readers and writers remain future work.
+If stepping or final sampling throws, the simulation also attempts to publish the counts and samples collected up to that point. It skips any further sampling and rethrows the original exception. For deferred HDF5 output, call `flush()` or `close()` after catching the exception to publish the partial recording. Schema version 1 has no completion flag, so callers must track whether the requested run finished.
+
+The all-particle path forwards the live state. For selected particles the recorder resolves IDs once and reuses a buffer. Standalone callers can use `initialize(system)`, `initial(...)`, `sample(...)` after each accepted step and `final(...)` at the endpoint. The optional `astro_plot_hdf5` target links HighFive and its HDF5 backend.
+
+### HDF5 output
+
+[HDF5Writer](../io/hdf5_writer.h) creates one file per recording. It accepts the same ordered selection and optional velocities as `Trajectory`. Both use [Chunk::capacity](../simulation/chunk.h) to target 8 MiB per buffer, capped at 4,096 frames. A larger single frame occupies its own buffer. The writer copies borrowed coordinates before returning from `append()` and reuses the buffer after writing each batch. When exporting an existing trajectory, `write(history)` writes its chunks directly without allocating a second frame buffer. Storage backends use the internal `nbody::detail::TrajectoryAccess` helper to borrow or transfer chunks. Application code uses the frame, path and sample APIs.
+
+The reader and writer share [schema paths and dataset handles](../io/hdf5_schema.h). The root attribute `schema_version` is 1. Dataset dimensions below use F for saved frames and N for selected particles. Times and coordinates retain the simulation scalar type.
+
+| Path | Contents |
+|---|---|
+| `/particles/id` | N unsigned 64-bit IDs in column order |
+| `/trajectory/time` | F strictly increasing simulation times |
+| `/trajectory/position/{x,y,z}` | Three F × N coordinate arrays |
+| `/trajectory/velocity/{x,y,z}` | Three F × N arrays when velocities are enabled |
+| `/particles/{name,mass,radius}` | Selected particle properties in column order |
+| `/solver`, `/gravity`, `/units` | Attributes for the method, initial timestep, adaptive settings, gravity and labels |
+| `/recording` | Sampling attributes and optional `save_times` dataset |
+| `/statistics` | Start and end times, samples, accepted steps, rejections and evaluations |
+
+Manual trajectories without run metadata store only IDs and trajectory datasets. With the default `flush_on_record = true`, completing a recording call writes any partial chunk, stores settings once, updates cumulative statistics and flushes the file. Continuing with the same recorder and open writer extends the datasets. Reopening an existing file for append is unsupported. Enabling overwrite truncates the file at construction.
+
+With `flush_on_record = false`, full chunks still extend the datasets. The writer retains the partial chunk and the latest cumulative run summary until `flush()` or `close()`, even for calls that save no frames. A flush with no pending changes does nothing. A crash can leave dataset lengths ahead of the saved statistics. A flush does not make the file an atomic snapshot or save solver restart state.
+
+Use `flush()` for intermediate manual output and `close()` to report pending write errors. Destruction attempts a final flush but cannot propagate exceptions. After an I/O failure, treat the file as incomplete.
+
+### HDF5 input
+
+[HDF5Reader](../io/hdf5_reader.h) opens a completed file read-only. Construction checks schema version 1, unique particle IDs, dataset dimensions, axis types and metadata consistency. When present, metadata must satisfy the simulation’s gravity, particle, sampling and solver constraints. Run bounds must be finite and ordered. Coordinates and timestamps are loaded on demand. Use a reader matching the file precision or read float data into doubles. Reading doubles into floats is rejected to avoid silently merging distinct timestamps.
+
+`read()` transfers validated chunks into a trajectory without a second coordinate copy. `read(offset, count)` uses the same chunk budget for selected rows. The range overload always omits run metadata, even if the range covers every frame. The original counters remain available through `reader.metadata()`. Empty ranges at the end of the file are valid.
+
+`frame(index)` returns an owning snapshot. `path(id, offset, count)` selects the time range and one position column per axis. The reader resolves stable IDs through the same sorted slot index as the in-memory trajectory. Time ordering is checked over the rows loaded by trajectory and path reads. Use a full read to check the entire time sequence.
+
+### Concurrent output
+
+[HighFive documents thread-safety limitations](https://highfive-devs.github.io/highfive/) even when HDF5 itself is built with thread safety. Separate file names prevent overwrites but do not guarantee safe simultaneous calls within a process.
+
+For independent runs today, use one process per simulation with a unique output file. Open files inside the owning process. For several simulation threads in one process, keep all HighFive and HDF5 operations on one I/O thread, including creation, reads, writes, metadata updates, flushing and destruction. Never pass open handles between threads.
+
+If asynchronous output becomes necessary, use this design:
+
+1. Each simulation owns its recorder. Copy borrowed state into owned frame buffers before `append()` returns. Never enqueue spans into live solver or recorder memory.
+2. Move completed chunks into a bounded queue tagged by run and sequence number. Block producers when full to bound memory and preserve every sample.
+3. The I/O thread owns one file per run and writes chunks in order. Send final metadata after the last chunk, then flush and close. Report failures to the producer and wake blocked threads.
+4. Test simultaneous runs with distinct IDs and timestamps. Compare files against serial runs and cover queue saturation, write failures and shutdown.
+
+This is a design constraint for future I/O. The current build integration introduces no worker threads or synchronization.
 
 ## Current ODE class layout
 

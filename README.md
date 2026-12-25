@@ -17,9 +17,18 @@ conan build . --build=missing -s:h compiler.cppstd=20
 ctest --preset conan-release --output-on-failure
 ```
 
-Add `-o '&:with_hdf5=True'` to the build command to enable the `astro_plot_hdf5` target with the HDF5 C library and zlib. Add `-o '&:with_tests=False'` to omit GoogleTest. The HDF5 target provides dependencies only. Trajectory file operations are still planned.
+To enable the optional `astro_plot_hdf5` target and its file round-trip test, run
 
-With system packages, use CMake directly. Both `BUILD_TESTING` and `ASTRO_PLOT_HDF5` default to off in standalone CMake builds.
+```sh
+conan build . --build=missing -s:h compiler.cppstd=20 -o '&:with_hdf5=True'
+ctest --preset conan-release --output-on-failure
+```
+
+Conan supplies HighFive 3.1.1, HDF5 1.14.6 and zlib. Add `-o '&:with_tests=False'` to omit GoogleTest. The optional target supplies the [writer](io/hdf5_writer.h) and [reader](io/hdf5_reader.h). For `io/` and `tests/io/`, clangd uses the Conan Release compilation database in `build/Release`.
+
+**Concurrent simulations.** HighFive has [thread-safety limitations](https://highfive-devs.github.io/highfive/) even with a thread-safe HDF5 library. Keep all file operations on one thread per process. See [concurrent output](doc/architecture.md#concurrent-output) for the proposed design.
+
+With system packages, use CMake directly. Both `BUILD_TESTING` and `ASTRO_PLOT_HDF5` default to off in standalone CMake builds. Enabling HDF5 requires a discoverable HighFive 3 CMake package and its HDF5 dependencies.
 
 ```sh
 cmake -S . -B build -DBUILD_TESTING=ON
@@ -29,7 +38,9 @@ ctest --test-dir build --output-on-failure
 
 ## Current Development
 
-The project is currently in its mathematical foundation stage. The core calculations are organized into independent modules that will support particle dynamics, numerical integration, and scientific visualization.
+Astro Plot is a C++20 library for running and recording N-body simulations without a renderer. It supports fixed and adaptive integration, direct Newtonian gravity, in-memory trajectories and optional HDF5 storage. Plotting and system-wide diagnostics are planned.
+
+The mathematical modules provide the following operations.
 
 | Module | Current functionality |
 |---|---|
@@ -88,20 +99,13 @@ Both modes reuse the previous prediction error to improve the next initial guess
 
 ## Particle and System Management
 
-The planned system architecture will manage particle positions, velocities, masses, radii, identities, and names.
+Build the initial conditions with `particle::ParticleBatch`. Each particle has a stable ID, name, mass, radius, position and velocity. Removing a particle preserves the IDs of the remaining particles. A zero mass represents a tracer.
 
-The system will provide:
-
-- Particle creation and removal
-- Direct Newtonian gravitational interactions
-- Configurable gravitational softening
-- Simulation stepping and time management
-- Position snapshots and physical measurements
-- State access for analysis and plotting
+Use `nbody::make_system(bodies, config)` to validate the batch and transfer ownership to a shared system. The system evaluates [direct gravity](system/direct_gravity.tpp) at the positions supplied by each solver stage. Configure the gravitational constant and softening length through `SystemConfig`. Each simulation owns its solver and tracks its own time.
 
 ### Future gravity solver — Barnes–Hut
 
-Direct summation is the first priority for orbital simulations. For larger systems, we plan to add an optional Barnes–Hut octree that approximates the gravity of distant particle groups. We will compare its acceleration errors and runtime against direct summation across a range of opening angles. [barnes_hut.h](system/barnes_hut.h) and [barnes_hut.tpp](system/barnes_hut.tpp) are placeholders.
+Direct summation is the current gravity solver. For larger systems, we plan to add an optional Barnes–Hut octree that approximates the gravity of distant particle groups. We will compare its acceleration errors and runtime against direct summation across a range of opening angles. [barnes_hut.h](system/barnes_hut.h) and [barnes_hut.tpp](system/barnes_hut.tpp) are placeholders.
 
 ## Simulation Runner
 
@@ -140,6 +144,56 @@ auto observations = sim.record(1.0, requested);
 ```
 
 See [recording options and storage](doc/architecture.md#recording-trajectories) for interpolation limits, run metadata, particle selection and custom destinations.
+
+## Writing HDF5 trajectories
+
+Link your application to `astro_plot_hdf5` and include `io/hdf5_writer.h`. A writer owns one output file. Reuse the same recorder and writer to continue a run.
+
+```cpp
+nbody::Recorder<double> recorder({.save_interval = 0.1, .velocities = true});
+io::HDF5Writer<double> writer("run.h5", {.compression = 4});
+sim.record(10.0, recorder, writer);
+sim.record(5.0, recorder, writer);
+writer.close();
+```
+
+By default, each recording call flushes the file. For many short calls, use
+`io::HDF5Writer<double> writer("run.h5", {.flush_on_record = false});`.
+Full chunks still write automatically. Call `writer.flush()` to publish the partial chunk and
+latest statistics together, then `writer.close()` when finished. An interrupted process can
+leave unflushed samples missing or statistics out of date.
+
+To export an existing trajectory, use a fresh writer.
+
+```cpp
+io::HDF5Writer<double> output("history.h5");
+output.write(history);
+output.close();
+```
+
+The writer refuses to replace an existing file unless you pass `.overwrite = true`. Compression is off by default. Levels 1 through 9 enable lossless deflate. Call `close()` explicitly to catch delayed write errors. See the [file layout](doc/architecture.md#hdf5-output) for dataset names and metadata.
+
+## Reading HDF5 trajectories
+
+Include `io/hdf5_reader.h` and link `astro_plot_hdf5`. Open a completed file to inspect its metadata and particle IDs without loading the trajectory arrays.
+
+```cpp
+io::HDF5Reader<double> reader("run.h5");
+const auto id = reader.ids().front();
+const auto& run = reader.metadata();  /* Optional for manually assembled trajectories. */
+
+if (reader.frame_count() >= 100)
+{
+    auto frame = reader.frame(99);
+    auto position = reader.position(99, id);
+    auto track = reader.path(id, 0, 100);
+    auto subset = reader.read(0, 100);
+}
+```
+
+Ranges take a zero-based offset and a frame count. Use `reader.path(id)` for all timestamps and positions of one particle. Check `reader.has_velocities()` before calling `reader.velocity(index, id)`. Frames and paths own their data, so they remain valid after the reader closes.
+
+Use `reader.read()` to load the full trajectory with its run metadata. Range reads omit full-run statistics. See [reader behavior](doc/architecture.md#hdf5-input) for precision and validation details.
 
 ## Scientific Visualization
 
@@ -195,8 +249,11 @@ open build/docs/html/index.html
 
 - [x] Complete the core mathematical and numerical foundations
 - [x] Develop ODE solvers and numerical integrators
-- [ ] Implement particle batch, system management and gravitational stepping
+- [x] Manage particle batches and advance simulations with direct Newtonian gravity
 - [x] Record trajectories by accepted step or simulation time with run metadata
+- [x] Stream, export and read trajectories with optional HighFive/HDF5 support
+- [ ] Implement Barnes–Hut gravity and compare it with direct summation
+- [ ] Measure system-wide energy, momentum and center-of-mass drift
 - [ ] Benchmark integrators
 - [ ] Develop the 2D and 3D plotting system
 - [ ] Integrate astronomical data and reference frames
