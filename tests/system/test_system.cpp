@@ -258,4 +258,21 @@ namespace
         typename ode::Embedded<TypeParam>::Vern65 solver(2);
         this->check_adaptive_orbit(solver, 9);
     }
+
+    TYPED_TEST(SystemTest, GR15CircularBinaryReturnsAfterOneOrbit)
+    {
+        using real = TypeParam;
+        const nbody::System<real> system(this->bodies, this->config);
+        const real period = 2 * std::numbers::pi_v<real>;
+        ode::OdeGR15<real> solver(4);
+        /* Require the first PRS23 proposal to be less than a quarter orbit step. */
+        solver.set_tolerances(0, real{1e-9});
+        solver.initialize(0, system.initial_state());
+        solver.solve(system, period);
+        EXPECT_GT(solver.get_nreject(), 0u);
+        EXPECT_NEAR(solver.get_t(), period, 10 * std::numeric_limits<real>::epsilon());
+        const auto tolerance = 200 * std::numeric_limits<real>::epsilon();
+        this->expect_return(system, solver.get_sol(), tolerance);
+        this->expect_conservation(solver.get_sol(), tolerance);
+    }
 }

@@ -24,6 +24,7 @@
 #include "adaptive/ode_dopri_54.h"
 #include "adaptive/ode_rkf_78.h"
 #include "adaptive/ode_vern_65.h"
+#include "adaptive/ode_gr_15.h"
 
 namespace ode
 {
