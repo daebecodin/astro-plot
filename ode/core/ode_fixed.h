@@ -36,10 +36,10 @@ namespace ode
              * Nearest can take zero steps and breaks ties toward the earlier time.
              * Exact may shorten the final step. Counters accumulate across solves.
              */
-            void solve_fixed(OdeFunction<real> auto& function, real duration,
-                             EndpointPolicy policy = EndpointPolicy::FixedStepNearest);
+            void solve(OdeFunction<real> auto& function, real duration,
+                       EndpointPolicy policy = EndpointPolicy::FixedStepNearest);
 
-            /** Advance by full steps with the same checks as solve_fixed. Zero skips all checks. */
+            /** Advance by full steps with the same checks as solve. Zero skips all checks. */
             void solve_steps(OdeFunction<real> auto& function, std::size_t steps);
 
         protected:

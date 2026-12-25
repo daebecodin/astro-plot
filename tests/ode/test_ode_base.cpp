@@ -159,7 +159,7 @@ namespace
         this->initial.vel.z[1] = std::numeric_limits<TypeParam>::quiet_NaN();
         this->solver.initialize(0, this->initial);
         this->solver.set_icheck(0);
-        EXPECT_THROW(this->solver.solve_fixed(this->system, 1), std::runtime_error);
+        EXPECT_THROW(this->solver.solve(this->system, 1), std::runtime_error);
         EXPECT_THROW(this->solver.solve_steps(this->system, 1), std::runtime_error);
         EXPECT_EQ(this->solver.get_neval(), 0u);
     }
@@ -168,6 +168,6 @@ namespace
     {
         EXPECT_THROW(this->solver.step(this->system), std::logic_error);
         EXPECT_THROW(this->solver.solve_steps(this->system, 1), std::logic_error);
-        EXPECT_THROW(this->solver.solve_fixed(this->system, 1), std::logic_error);
+        EXPECT_THROW(this->solver.solve(this->system, 1), std::logic_error);
     }
 }

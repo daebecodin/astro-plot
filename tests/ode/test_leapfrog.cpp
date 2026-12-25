@@ -176,7 +176,7 @@ namespace
         this->solver.reset(2, this->initial);
         int calls = 0;
         auto rhs = this->endpoint_acceleration(calls);
-        this->solver.solve_fixed(rhs, 0.125, ode::EndpointPolicy::Exact);
+        this->solver.solve(rhs, 0.125, ode::EndpointPolicy::Exact);
         EXPECT_EQ(calls, 2);
         EXPECT_EQ(this->solver.get_sol().vel.x[0], 0.2578125);
         EXPECT_EQ(this->solver.get_dt(), 0.25);

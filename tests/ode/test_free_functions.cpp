@@ -58,7 +58,7 @@ namespace
             void initialize_solver(ode::OdeEuler<real>& solver, const ode::testing::TestSystem<real>& system)
             {
                 EXPECT_NO_THROW(solve_steps(solver, system, 0));
-                EXPECT_THROW(solve_fixed(solver, system, 1), std::logic_error);
+                EXPECT_THROW(solve(solver, system, 1), std::logic_error);
 
                 ode::State<real> initial;
                 initial.resize(1);
@@ -69,12 +69,12 @@ namespace
 
             void mix_solve_calls(ode::OdeEuler<real>& solver, const ode::testing::TestSystem<real>& system)
             {
-                solve_fixed(solver, system, 1);
+                solve(solver, system, 1);
                 EXPECT_TRUE(should_check_integrity(solver));
                 solve_steps(solver, system, 1);
                 EXPECT_FALSE(should_check_integrity(solver));
                 solver.solve_steps(system, 1);
-                ode::solve_fixed(solver, system, 0.125, ode::EndpointPolicy::Exact);
+                ode::solve(solver, system, 0.125, ode::EndpointPolicy::Exact);
             }
 
             void expect_final_state(const ode::OdeEuler<real>& solver)

@@ -91,7 +91,7 @@ namespace
 
     TYPED_TEST(AdamsBashforthTest, ShortenedEndpointAndReturnRestartHistory)
     {
-        this->solver.solve_fixed(this->oscillator, TypeParam{1.125}, ode::EndpointPolicy::Exact);
+        this->solver.solve(this->oscillator, TypeParam{1.125}, ode::EndpointPolicy::Exact);
         EXPECT_EQ(this->solver.get_t(), 1.125);
         EXPECT_EQ(this->solver.get_neval(), 17u);
         this->solver.solve_steps(this->oscillator, 4);

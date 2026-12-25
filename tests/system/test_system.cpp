@@ -189,7 +189,7 @@ namespace
         const auto system = this->tracer_system();
         ode::OdeLeapfrog<TypeParam> solver(0.25);
         solver.initialize(0, system.initial_state());
-        solver.solve_fixed(system, 1);
+        solver.solve(system, 1);
         EXPECT_EQ(solver.get_sol().pos.x[0], 1);
         EXPECT_EQ(solver.get_sol().pos.y[0], 2);
         EXPECT_EQ(solver.get_sol().vel.y[0], 2);

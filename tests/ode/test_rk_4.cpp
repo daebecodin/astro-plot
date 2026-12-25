@@ -101,7 +101,7 @@ namespace
     {
         int calls = 0;
         auto rhs = this->checked_stages(calls);
-        this->solver.solve_fixed(rhs, TypeParam{0.5}, ode::EndpointPolicy::Exact);
+        this->solver.solve(rhs, TypeParam{0.5}, ode::EndpointPolicy::Exact);
         EXPECT_EQ(calls, 4);
         EXPECT_EQ(this->solver.get_t(), 2.5);
         EXPECT_EQ(this->solver.get_nstep(), 1u);
