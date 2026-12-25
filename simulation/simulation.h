@@ -5,13 +5,49 @@
 #include "ode/core/ode_fixed.h"
 #include "system/system.h"
 
+#include <atomic>
 #include <concepts>
+#include <cstdint>
 #include <cstddef>
 #include <memory>
 #include <type_traits>
+#include <utility>
 
 namespace nbody
 {
+    namespace detail
+    {
+        /** Copies start independent runs. Moves transfer the active recording identity. */
+        struct RunId
+        {
+            static std::uint64_t next() noexcept
+            {
+                static std::atomic<std::uint64_t> counter{1};
+                return counter.fetch_add(1, std::memory_order_relaxed);
+            }
+
+            std::uint64_t value = next();
+
+            RunId() = default;
+            RunId(const RunId&) noexcept : RunId() {}
+            RunId(RunId&& other) noexcept : value(std::exchange(other.value, 0)) {}
+
+            RunId& operator=(const RunId& other) noexcept
+            {
+                if (this != &other)
+                    value = next();
+                return *this;
+            }
+
+            RunId& operator=(RunId&& other) noexcept
+            {
+                if (this != &other)
+                    value = std::exchange(other.value, 0);
+                return *this;
+            }
+        };
+    }
+
     /** Share initial conditions and gravity settings. Each run owns its solver and clock. */
     template<math::Real real, typename Solver>
         requires std::derived_from<Solver, ode::OdeBase<Solver, real>>
@@ -62,6 +98,7 @@ namespace nbody
             Solver solver_;
             real initial_time_;
             real initial_dt_;
+            detail::RunId run_id_;
 
             Trajectory<real> start_recording(Recorder<real>& recorder) const;
             void record_run(Recorder<real>& recorder, RecordingStorage<real> auto& storage,

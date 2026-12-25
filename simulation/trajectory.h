@@ -9,9 +9,12 @@
 #include <optional>
 #include <span>
 #include <vector>
+#include <utility>
 
 namespace nbody
 {
+    namespace detail { struct TrajectoryAccess; }
+
     /** Own sampled states in frame-major order. All frames share one particle order. */
     template<math::Real real = double>
     class Trajectory
@@ -54,10 +57,10 @@ namespace nbody
             auto path(particle::ParticleId) const && = delete;
 
         private:
+            friend struct detail::TrajectoryAccess;
             using Chunk = detail::Chunk<real>;
 
-            static constexpr std::size_t chunk_bytes_ = 8 * 1024 * 1024;
-            static constexpr std::size_t max_frames_ = 4096;
+            void append(Chunk&& chunk);
 
             std::optional<RunMetadata<real>> metadata_;
             std::vector<Chunk> chunks_;
@@ -67,10 +70,25 @@ namespace nbody
             std::size_t frames_per_chunk_{};
             bool record_velocities_;
 
-            [[nodiscard]] std::size_t chunk_capacity() const noexcept;
             [[nodiscard]] std::size_t slot_for(particle::ParticleId id) const;
             void check_sample(real time, const ode::State<real>& state) const;
             [[nodiscard]] Chunk& writable_chunk();
+    };
+
+    /** Storage backends transfer whole chunks without exposing them on Trajectory. */
+    struct detail::TrajectoryAccess
+    {
+        template<math::Real real>
+        static std::span<const detail::Chunk<real>> chunks(const Trajectory<real>& history)
+        {
+            return history.chunks_;
+        }
+
+        template<math::Real real>
+        static void append(Trajectory<real>& history, Chunk<real>&& chunk)
+        {
+            history.append(std::move(chunk));
+        }
     };
 }
 

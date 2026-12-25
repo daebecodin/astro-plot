@@ -1,5 +1,6 @@
 #pragma once
 
+#include "record_validation.h"
 #include "ode/core/ode_state.h"
 #include "ode/core/ode_validation.h"
 
@@ -64,12 +65,7 @@ namespace nbody::detail
             {
                 if (times_.empty())
                     throw std::invalid_argument("Empty recording schedule");
-                for (std::size_t i = 0; i < times_.size(); ++i)
-                {
-                    const bool ordered = i == 0 || times_[i] > times_[i - 1];
-                    if (!ordered || !math::numeric::finite(times_[i]))
-                        throw std::invalid_argument("Expected finite, increasing times");
-                }
+                check_times<real>(times_);
             }
 
             [[nodiscard]] const auto& times() const noexcept { return times_; }

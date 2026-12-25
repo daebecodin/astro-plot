@@ -13,6 +13,8 @@ namespace nbody
     struct UnitLabels
     {
         std::string length, mass, time;
+
+        bool operator==(const UnitLabels&) const = default;
     };
 
     template<math::Real real>
@@ -29,6 +31,8 @@ namespace nbody
         real atol, rtol, min_dt, max_dt;
         std::size_t max_retries;
         std::string controller;
+
+        bool operator==(const AdaptiveSettings&) const = default;
     };
 
     /** Immutable settings shared by a recorder and its output without retaining the system. */
@@ -51,6 +55,8 @@ namespace nbody
     struct RunCounts
     {
         std::size_t accepted{}, rejected{}, evaluations{};
+
+        bool operator==(const RunCounts&) const = default;
     };
 
     /** Times bound the recorded run, even if boundary samples are disabled. */
@@ -88,9 +94,13 @@ namespace nbody
         {
             if constexpr (requires { solver.get_atol(); })
             {
-                return AdaptiveSettings<real>{solver.get_atol(), solver.get_rtol(),
-                    solver.get_dt_min(), solver.get_dt_max(), solver.get_max_retries(),
-                    controller_name(solver)};
+                return AdaptiveSettings<real>{
+                    .atol = solver.get_atol(),
+                    .rtol = solver.get_rtol(),
+                    .min_dt = solver.get_dt_min(),
+                    .max_dt = solver.get_dt_max(),
+                    .max_retries = solver.get_max_retries(),
+                    .controller = controller_name(solver)};
             }
             return std::nullopt;
         }
@@ -115,12 +125,20 @@ namespace nbody
             const auto& options = recorder.options();
             const auto& bodies = system.particles();
             return RunSettings<real>{
-                solver.get_name(), solver.get_method(), solver.get_dt(),
-                adaptive_settings<real>(solver),
-                system.config(), options.units, bodies.size(),
-                recorded_particles(bodies, recorder.ids()),
-                options.save_every, options.save_interval, recorder.save_times(),
-                options.velocities, options.initial, options.final};
+                .name = solver.get_name(),
+                .method = solver.get_method(),
+                .initial_dt = solver.get_dt(),
+                .adaptive = adaptive_settings<real>(solver),
+                .gravity = system.config(),
+                .units = options.units,
+                .system_size = bodies.size(),
+                .particles = recorded_particles(bodies, recorder.ids()),
+                .save_every = options.save_every,
+                .save_interval = options.save_interval,
+                .save_times = recorder.save_times(),
+                .velocities = options.velocities,
+                .initial = options.initial,
+                .final = options.final};
         }
     }
 }

@@ -2,6 +2,10 @@
 
 #include "math/vec3_soa.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <vector>
+
 namespace nbody::detail
 {
     /** Consecutive frames share coordinate buffers in the trajectory's particle order. */
@@ -12,6 +16,18 @@ namespace nbody::detail
         Vec3SoA<real> positions;
         Vec3SoA<real> velocities;
 
+        /** Budget one timestamp and three or six coordinates per particle per frame. */
+        [[nodiscard]] static constexpr std::size_t capacity(std::size_t particles,
+                                                           bool velocities) noexcept
+        {
+            constexpr std::size_t available = 8 * 1024 * 1024 / sizeof(real);
+            constexpr std::size_t max_frames = 4096;
+            const std::size_t components = velocities ? 6 : 3;
+            if (particles > (available - 1) / components)
+                return 1;
+            return std::min(available / (1 + particles * components), max_frames);
+        }
+
         /** Reserve timestamps last so their capacity signals that all fields are ready. */
         void reserve(std::size_t frames, std::size_t particles, bool record_velocities)
         {
@@ -20,6 +36,23 @@ namespace nbody::detail
             if (record_velocities)
                 velocities.reserve(entries);
             times.reserve(frames);
+        }
+
+        /** Both storage destinations copy a borrowed sample into a reserved batch. */
+        void append(real time, const auto& state, bool record_velocities)
+        {
+            positions.append(state.pos);
+            if (record_velocities)
+                velocities.append(state.vel);
+            times.push_back(time);
+        }
+
+        /** Retain allocated storage for the next batch of output. */
+        void clear()
+        {
+            times.clear();
+            positions.resize(0);
+            velocities.resize(0);
         }
     };
 }

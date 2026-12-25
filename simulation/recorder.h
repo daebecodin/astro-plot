@@ -6,6 +6,7 @@
 
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -22,6 +23,8 @@ namespace nbody
         bool initial = true;
         bool final = true;
         UnitLabels units{};
+
+        bool operator==(const RecordOptions&) const = default;
     };
 
     /** A destination consumes each borrowed sample before append returns. */
@@ -54,7 +57,8 @@ namespace nbody
             [[nodiscard]] const auto& metadata() const noexcept { return metadata_; }
 
             /** Simulation supplies solver statistics around each recorded segment. */
-            void begin_run(const std::shared_ptr<const System<real>>& system, const auto& solver);
+            void begin_run(const std::shared_ptr<const System<real>>& system, const auto& solver,
+                           std::uint64_t run_id = 0);
             void end_run(const auto& solver, RecordingStorage<real> auto& storage);
 
             void initial(real time, const ode::State<real>& state,
@@ -74,6 +78,7 @@ namespace nbody
             std::size_t samples_{};
             std::optional<RunMetadata<real>> metadata_;
             std::weak_ptr<const System<real>> source_;
+            std::uint64_t run_id_{};  /**< Zero for standalone recorder calls. */
             RunCounts baseline_;
             std::optional<real> last_time_;
             std::optional<real> observed_time_;

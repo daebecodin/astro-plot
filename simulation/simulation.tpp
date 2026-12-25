@@ -25,6 +25,7 @@ namespace nbody
     {
         solver_.reset(initial_time_, system_->initial_state());
         solver_.set_dt(initial_dt_);
+        run_id_ = detail::RunId{};
     }
 
     template<math::Real real, typename Solver>
@@ -85,11 +86,21 @@ namespace nbody
     void Simulation<real, Solver>::record_run(Recorder<real>& recorder,
                                               RecordingStorage<real> auto& storage, auto&& run)
     {
-        recorder.begin_run(system_, solver_);
+        recorder.begin_run(system_, solver_, run_id_.value);
         recorder.initial(time(), state(), storage);
         auto accepted = [&] { recorder.sample(time(), state(), storage); };
-        run(accepted);
-        recorder.final(time(), state(), storage);
+        try
+        {
+            run(accepted);
+            recorder.final(time(), state(), storage);
+        }
+        catch (...)
+        {
+            /* Keep accepted samples, without publishing a failed step as a final frame. */
+            try { recorder.end_run(solver_, storage); }
+            catch (...) { /* Preserve the original solver or storage exception. */ }
+            throw;
+        }
         recorder.end_run(solver_, storage);
     }
 }

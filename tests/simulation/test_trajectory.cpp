@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <array>
 #include <limits>
+#include <utility>
 
 namespace
 {
@@ -44,6 +45,26 @@ namespace
         EXPECT_THROW((void)history.velocity(0, Id{3}), std::logic_error);
         EXPECT_THROW((void)history.position(0, Id{5}), std::out_of_range);
         EXPECT_THROW((void)history.frame(1), std::out_of_range);
+    }
+
+    TYPED_TEST(TrajectoryTest, TransferredChunksPreserveFrameAlignment)
+    {
+        nbody::Trajectory<TypeParam> history(this->ids);
+        using Access = nbody::detail::TrajectoryAccess;
+        nbody::detail::Chunk<TypeParam> chunk;
+        chunk.times = {1};
+        EXPECT_THROW(Access::append(history, std::move(chunk)), std::invalid_argument);
+        chunk.positions = this->state.pos;
+        const auto* coordinates = chunk.positions.x.data();
+        Access::append(history, std::move(chunk));
+        EXPECT_EQ(history.frame(0).positions.x.data(), coordinates);
+
+        nbody::detail::Chunk<TypeParam> next;
+        next.times = {2};
+        next.positions = this->state.pos;
+        EXPECT_THROW(Access::append(history, std::move(next)), std::invalid_argument);
+        history.append(2, this->state);
+        EXPECT_EQ(history.frame_count(), 2u);
     }
 
     TYPED_TEST(TrajectoryTest, FramesAndPathsCrossChunkBoundaries)

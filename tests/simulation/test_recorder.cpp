@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include <array>
 #include <limits>
+#include <utility>
 
 namespace
 {
@@ -160,6 +161,24 @@ namespace
         EXPECT_THROW(sim.record(0, recorder, wrong_order), std::invalid_argument);
         EXPECT_EQ(recorder.sample_count(), 0u);
         EXPECT_EQ(sim.time(), 0);
+    }
+
+    TYPED_TEST(RecorderTest, CleanupFailurePreservesOriginalException)
+    {
+        struct BrokenSink : Sink<TypeParam>
+        {
+            void set_metadata(const nbody::RunMetadata<TypeParam>&)
+            {
+                throw std::logic_error("Metadata unavailable");
+            }
+        };
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder({.initial = false});
+        BrokenSink sink;
+        sink.fail = true;
+        EXPECT_THROW(sim.record_steps(1, recorder, sink), std::runtime_error);
+        EXPECT_EQ(recorder.metadata()->counts.accepted, 1u);
+        EXPECT_EQ(recorder.metadata()->samples, 0u);
     }
 
     TYPED_TEST(RecorderTest, FailedWriteDoesNotPublishSample)
@@ -319,6 +338,54 @@ namespace
         EXPECT_EQ(data.metadata()->settings->adaptive->controller, "PRS23");
         EXPECT_EQ(data.metadata()->counts.evaluations, reference.solver().get_neval());
         EXPECT_EQ(data.metadata()->counts.accepted, reference.solver().get_nstep());
+    }
+
+    TYPED_TEST(RecorderTest, IndependentRunsCannotContinueAtMatchingTime)
+    {
+        auto original = this->fixed();
+        nbody::Recorder<TypeParam> recorder;
+        auto data = original.record_steps(1, recorder);
+        nbody::Simulation other(this->system, ode::OdeEuler<TypeParam>(0.25), 0.25);
+        EXPECT_THROW(other.record(1, recorder, data), std::invalid_argument);
+        EXPECT_EQ(other.time(), 0.25);
+        EXPECT_EQ(other.solver().get_nstep(), 0u);
+        EXPECT_EQ(data.frame_count(), 2u);
+        original.record_steps(1, recorder, data);
+        EXPECT_EQ(data.frame_count(), 3u);
+    }
+
+    TYPED_TEST(RecorderTest, CopiesStartNewRunsAndMovesTransferRecording)
+    {
+        auto original = this->fixed();
+        nbody::Recorder<TypeParam> recorder;
+        auto data = original.record_steps(1, recorder);
+        auto copy = original;
+        EXPECT_THROW(copy.record_steps(1, recorder, data), std::invalid_argument);
+        auto assigned = this->fixed();
+        assigned = original;
+        EXPECT_THROW(assigned.record_steps(1, recorder, data), std::invalid_argument);
+
+        auto moved = std::move(original);
+        moved.record_steps(1, recorder, data);
+        assigned = std::move(moved);
+        assigned.record(0.25, recorder, data);
+        EXPECT_EQ(assigned.time(), 0.75);
+        EXPECT_EQ(data.frame_count(), 4u);
+        EXPECT_EQ(data.metadata()->counts.accepted, 3u);
+    }
+
+    TYPED_TEST(RecorderTest, ResetAtSameTimeRequiresFreshRecording)
+    {
+        auto sim = this->fixed();
+        nbody::Recorder<TypeParam> recorder;
+        auto history = sim.record_steps(0, recorder);
+        sim.reset();
+        EXPECT_THROW(sim.record_steps(1, recorder, history), std::invalid_argument);
+        EXPECT_EQ(sim.time(), 0);
+        recorder.reset();
+        Sink<TypeParam> sink;
+        sim.record_steps(1, recorder, sink);
+        EXPECT_EQ(sink.times, (std::vector<TypeParam>{0, 0.25}));
     }
 
     TYPED_TEST(RecorderTest, RefusesDifferentSystemWithMatchingIds)

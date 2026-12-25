@@ -2,6 +2,7 @@
 
 #include "recorder.h"
 #include "math/numerical.h"
+#include "record_validation.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -14,8 +15,7 @@ namespace nbody
         /** Validate a sorted copy so the requested output order stays intact. */
         inline void check_record_options(const RecordOptions& options)
         {
-            if (math::numeric::zero(options.save_every))
-                throw std::invalid_argument("Recording interval must be positive");
+            check_cadence(options.save_every, options.save_interval, false);
 
             auto sorted = options.particles;
             std::ranges::sort(sorted);
@@ -28,9 +28,7 @@ namespace nbody
         real record_interval(const RecordOptions& options)
         {
             const double value = *options.save_interval;
-            if (options.save_every != 1)
-                throw std::invalid_argument("Select either step or time sampling");
-            if (!math::numeric::positive_finite(value) || value > std::numeric_limits<real>::max())
+            if (value > std::numeric_limits<real>::max())
                 throw std::invalid_argument("Invalid recording time interval");
             if (math::numeric::zero(static_cast<real>(value)))
                 throw std::invalid_argument("Recording interval below solver precision");
@@ -41,6 +39,9 @@ namespace nbody
         void check_destination(const auto& storage, std::span<const particle::ParticleId> ids,
                                bool velocities)
         {
+            if constexpr (requires { { storage.is_open() } -> std::convertible_to<bool>; })
+                if (!storage.is_open())
+                    throw std::logic_error("Recording storage is unavailable");
             if constexpr (requires { storage.ids(); })
                 if (!std::ranges::equal(storage.ids(), ids))
                     throw std::invalid_argument("Recording particle order differs from storage");
@@ -62,8 +63,7 @@ namespace nbody
     Recorder<real>::Recorder(RecordOptions options, std::vector<real> save_times)
         : Recorder(std::move(options))
     {
-        if (options_.save_interval || options_.save_every != 1)
-            throw std::invalid_argument("Explicit recording times cannot use another cadence");
+        detail::check_cadence(options_.save_every, options_.save_interval, true);
         sampler_.emplace(std::move(save_times));
     }
 
@@ -86,6 +86,7 @@ namespace nbody
         source_size_ = steps_ = samples_ = 0;
         metadata_.reset();
         source_.reset();
+        run_id_ = 0;
         last_time_.reset();
         observed_time_.reset();
         if (sampler_)
@@ -96,15 +97,20 @@ namespace nbody
 
     template<math::Real real>
     void Recorder<real>::begin_run(const std::shared_ptr<const System<real>>& system,
-                                    const auto& solver)
+                                    const auto& solver, std::uint64_t run_id)
     {
+        if (metadata_ && run_id_ != run_id)
+            throw std::invalid_argument("Reset recorder before changing simulation runs");
         const bool changed = metadata_ && (source_.lock() != system ||
                                           metadata_->settings->method != solver.get_method());
         if (!system || changed)
             throw std::invalid_argument("Reset recorder before changing system or solver");
         baseline_ = detail::solver_counts(solver);
         if (!metadata_)
+        {
             start_session(system, solver);
+            run_id_ = run_id;
+        }
     }
 
     template<math::Real real>
@@ -114,7 +120,8 @@ namespace nbody
         initialize(*system);
         auto settings = std::make_shared<const RunSettings<real>>(
             detail::run_settings(*system, solver, *this));
-        metadata_.emplace(RunMetadata<real>{settings, solver.get_t(), solver.get_t()});
+        metadata_.emplace(RunMetadata<real>{
+            .settings = settings, .start_time = solver.get_t(), .end_time = solver.get_t()});
         source_ = system;
     }
 

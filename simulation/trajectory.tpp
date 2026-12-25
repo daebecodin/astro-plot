@@ -1,9 +1,9 @@
 #pragma once
 
 #include "trajectory.h"
+#include "record_validation.h"
 
 #include <algorithm>
-#include <cmath>
 #include <numeric>
 #include <ranges>
 #include <stdexcept>
@@ -25,6 +25,18 @@ namespace nbody
                 throw std::invalid_argument("Duplicate trajectory particle ID");
             return slots;
         }
+
+        inline std::size_t particle_slot(std::span<const particle::ParticleId> ids,
+                                         std::span<const std::size_t> slots,
+                                         particle::ParticleId id)
+        {
+            const auto it = std::ranges::lower_bound(slots, id, {},
+                [ids](std::size_t slot) { return ids[slot]; });
+            const bool found = it != slots.end() && ids[*it] == id;
+            if (!found)
+                throw std::out_of_range("Particle not recorded in trajectory");
+            return *it;
+        }
     }
 
     template<math::Real real>
@@ -34,21 +46,7 @@ namespace nbody
     {
         if (ids_.empty())
             throw std::invalid_argument("Empty trajectory selection");
-        frames_per_chunk_ = chunk_capacity();
-    }
-
-    /** Count scalar entries, including one timestamp. A large frame gets its own chunk. */
-    template<math::Real real>
-    std::size_t Trajectory<real>::chunk_capacity() const noexcept
-    {
-        const std::size_t components = record_velocities_ ? 6 : 3;
-        constexpr std::size_t available = chunk_bytes_ / sizeof(real);
-        const bool oversized = particle_count() > (available - 1) / components;
-        if (oversized)
-            return 1;
-
-        const auto frame_size = 1 + particle_count() * components;
-        return std::min(available / frame_size, max_frames_);
+        frames_per_chunk_ = Chunk::capacity(particle_count(), record_velocities_);
     }
 
     /** A copied partial chunk may need its spare capacity restored before appending. */
@@ -74,21 +72,39 @@ namespace nbody
         if (!compatible)
             throw std::invalid_argument("Trajectory state dimensions do not match the selection");
 
-        const bool advances = frame_count_ == 0 || time > chunks_.back().times.back();
-        if (!std::isfinite(time) || !advances)
-            throw std::invalid_argument("Trajectory times must be finite and strictly increasing");
+        const auto* previous = frame_count_ ? &chunks_.back().times.back() : nullptr;
+        detail::check_times<real>({&time, 1}, previous);
     }
 
     template<math::Real real>
     void Trajectory<real>::append(real time, const ode::State<real>& state)
     {
         check_sample(time, state);
-        auto& chunk = writable_chunk();
-        chunk.positions.append(state.pos);
-        if (record_velocities_)
-            chunk.velocities.append(state.vel);
-        chunk.times.push_back(time);
+        writable_chunk().append(time, state, record_velocities_);
         ++frame_count_;
+    }
+
+    template<math::Real real>
+    void Trajectory<real>::append(detail::Chunk<real>&& chunk)
+    {
+        const auto count = chunk.times.size();
+        const bool aligned = frame_count_ % frames_per_chunk_ == 0;
+        if (!aligned || !count || count > frames_per_chunk_)
+            throw std::invalid_argument("Invalid trajectory chunk boundary");
+
+        const auto entries = count * particle_count();
+        const auto valid = [](const auto& field, std::size_t size)
+        {
+            return field.equal_dimensions() && field.size() == size;
+        };
+        if (!valid(chunk.positions, entries) ||
+            !valid(chunk.velocities, record_velocities_ ? entries : 0))
+            throw std::invalid_argument("Invalid trajectory chunk dimensions");
+
+        const auto* previous = frame_count_ ? &chunks_.back().times.back() : nullptr;
+        detail::check_times<real>(chunk.times, previous);
+        chunks_.push_back(std::move(chunk));
+        frame_count_ += count;
     }
 
     template<math::Real real>
@@ -109,12 +125,7 @@ namespace nbody
     template<math::Real real>
     std::size_t Trajectory<real>::slot_for(particle::ParticleId id) const
     {
-        const auto it = std::ranges::lower_bound(slots_by_id_, id, {},
-            [this](std::size_t slot) { return ids_[slot]; });
-        const bool found = it != slots_by_id_.end() && ids_[*it] == id;
-        if (!found)
-            throw std::out_of_range("Particle not recorded in trajectory");
-        return *it;
+        return detail::particle_slot(ids_, slots_by_id_, id);
     }
 
     template<math::Real real>
