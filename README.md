@@ -61,6 +61,10 @@ The system will provide:
 - Position snapshots and physical measurements
 - State access for analysis and plotting
 
+### Future gravity solver — Barnes–Hut
+
+Direct summation is the first priority for orbital simulations. For larger systems, we plan to add an optional Barnes–Hut octree that approximates the gravity of distant particle groups. We will compare its acceleration errors and runtime against direct summation across a range of opening angles. [barnes_hut.h](system/barnes_hut.h) and [barnes_hut.tpp](system/barnes_hut.tpp) are placeholders.
+
 ## Simulation Runner
 
 The simulation runner will provide a configurable workflow for conducting numerical experiments.
