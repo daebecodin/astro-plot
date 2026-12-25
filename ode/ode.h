@@ -49,4 +49,11 @@ namespace ode
         using RKF78 = OdeRKF78<real>;
         using Vern65 = OdeVern65<real>;
     };
+
+    /** All adaptive methods, including the second-order Gauss–Radau solver. */
+    template<math::Real real = double>
+    struct Adaptive : Embedded<real>
+    {
+        using GR15 = OdeGR15<real>;
+    };
 }

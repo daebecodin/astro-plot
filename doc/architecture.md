@@ -4,7 +4,6 @@ These decisions can evolve. Ask the project owner for approval before changing t
 
 ## Simulation ownership
 
-**Agreed design · planned**  
 Two simulations can share one physical system while advancing independently.
 
 ```mermaid
@@ -19,7 +18,24 @@ flowchart TD
 
 Each simulation holds a `std::shared_ptr<const System<real>>` and selects its integrator at compile time. The system stays alive until the last shared owner releases it. Keep any mutable aliases read-only during runs.
 
-Each integrator starts with a copy of the initial state. The simulation passes the system to the integrator for derivative evaluations and controls what gets recorded.
+Each integrator starts with a copy of the initial state. The [simulation](../simulation/simulation.h) passes the system to the integrator for derivative evaluations. It requires no plotting backend and stores no trajectory history.
+
+```cpp
+#include "ode/ode.h"
+#include "simulation/simulation.h"
+
+/* Inside a function with a populated double-precision batch and configuration. */
+auto system = nbody::make_system(bodies, config);
+nbody::Simulation fixed(system, ode::Fixed<double>::RK4(0.01));
+nbody::Simulation adaptive(system, ode::Adaptive<double>::GR15(0.01));
+fixed.solve(10.0, ode::EndpointPolicy::Exact);
+adaptive.solve(10.0);
+const auto& live = adaptive.state();
+```
+
+`make_system` consumes the batch on success. Configure each solver before construction. The optional third argument to `Simulation` sets the starting time, which defaults to zero. Use `step()`, `step(dt)`, or `solve_steps(count)` for step-based control. Read statistics through `solver()`. The live state changes as the simulation advances. Copy it to keep a snapshot.
+
+`reset()` restores the initial state, time and starting timestep, clears integration counters and preserves solver settings. The `ode::Adaptive` group includes all four `ode::Embedded` pairs and GR15.
 
 ## Current ODE class layout
 

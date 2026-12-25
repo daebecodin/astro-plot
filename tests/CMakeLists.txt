@@ -21,6 +21,7 @@ add_executable(ode_tests
     particle/test_particle_batch.cpp
     system/test_direct_gravity.cpp
     system/test_system.cpp
+    simulation/test_simulation.cpp
 )
 target_link_libraries(ode_tests PRIVATE astro_plot GTest::gtest_main)
 gtest_discover_tests(ode_tests)
