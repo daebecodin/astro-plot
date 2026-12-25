@@ -20,11 +20,21 @@ The project is currently in its mathematical foundation stage. The core calculat
 | `error.h` | Absolute, relative and scaled numerical errors |
 | `distribution.h` | Probability sampling and descriptive statistics |
 
-The core mathematical foundation is ready for development of ODE solvers and numerical integration methods.
-
 ## Numerical Integration
 
-The application will support several numerical integration methods for evolving gravitational systems over time.
+Include `ode/ode.h` to select a solver by family or use its class directly.
+
+```cpp
+ode::Fixed<double>::RK4 fixed(0.01);
+ode::Embedded<double>::RKF78 solver(0.01);  /* Same type as ode::OdeRKF78<double>. */
+
+solver.initialize(0.0, system.initial_state());
+solver.set_tolerances(1e-11, 1e-11);
+solver.solve(system, 10.0);
+```
+
+The constructor sets the initial timestep. The first argument to `initialize` is the starting time.
+`solve` advances by the requested duration and `get_sol()` returns the last accepted state.
 
 ### Fixed-Step Methods
 
@@ -33,20 +43,27 @@ The application will support several numerical integration methods for evolving 
 - Leapfrog
 - Runge-Kutta 4
 - Adams-Bashforth
+- WHFast, a Wisdom–Holman symplectic integrator
 
 ### Adaptive-Step Methods
 
 - Runge-Kutta-Fehlberg 4(5)
 - Dormand-Prince 5(4)
 - Runge-Kutta-Fehlberg 7(8)
-- Verner DVERK 6(5)
+- Verner 6(5) (nine-stage efficient pair)
+- [Gauss–Radau 15](doc/architecture.md#gaussradau-15) for second-order dynamics
 
-### Advanced Integration Methods
+### Choosing a GR15 timestep controller
 
-- IAS15, a 15th-order Gauss-Radau integrator
-- WHFast, a Wisdom-Holman symplectic integrator
+`OdeGR15` defaults to PRS23, the per-body controller used by [REBOUND's IAS15](https://rebound.hanno-rein.de/integrators/ias15/). Choose it for systems with different orbital timescales. Choose `Global` to compare against earlier Astro Plot runs using the highest acceleration coefficient.
 
-A common integration interface will support derivative evaluation, timestep management, error tolerances, and integration state.
+```cpp
+using GR15 = ode::OdeGR15<double>;
+GR15 solver(0.01);                           /* PRS23 */
+GR15 baseline(0.01, GR15::Controller::Global);
+```
+
+Both modes reuse the previous prediction error to improve the next initial guess. See [GR15 usage and settings](doc/architecture.md#gaussradau-15) for tolerance units, retry rules and comparison guidance.
 
 ## Particle and System Management
 
@@ -128,7 +145,7 @@ open build/docs/html/index.html
 ## Development Roadmap
 
 - [x] Complete the core mathematical and numerical foundations
-- [ ] Develop ODE solvers and numerical integrators
+- [x] Develop ODE solvers and numerical integrators
 - [ ] Implement particle batch, system management and gravitational stepping
 - [ ] Implement simulation recording and benchmarking
 - [ ] Develop the 2D and 3D plotting system

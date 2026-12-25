@@ -31,6 +31,7 @@ flowchart TD
     B[OdeBase] --> F[OdeFixed]
     B --> A[OdeAdaptive]
     A --> E[OdeEmbedded]
+    A --> G[OdeGR15]
     F --> M["OdeEuler · OdeEulerCromer<br/>OdeLeapfrog · OdeRK4<br/>OdeAdamsBashforth · OdeWHFast"]
     E --> N["OdeRKF45 · OdeRKF78<br/>OdeDoPri54 · OdeVern65"]
 ```
@@ -40,18 +41,82 @@ flowchart TD
 - The base supports initialization and validation. Each method fixes its stage count internally. [OdeRK](../ode/util/ode_rk.h) reuses one derivative buffer per stage and resizes it when the particle count changes. Forward Euler and Euler–Cromer each evaluate the derivatives once per step. Forward Euler advances position with the initial velocity. Euler–Cromer uses the updated velocity.
 - [Leapfrog](../ode/fixed/ode_leapfrog.h) uses two acceleration evaluations and one derivative buffer. It applies a half kick, a full drift and a second half kick to a trial state. The solver swaps in that state only after both evaluations succeed. Use this method for accelerations independent of velocity.
 
+## Adaptive integration
+
+[OdeAdaptive](../ode/core/ode_adaptive.h) owns timestep bounds, tolerances and retry limits. The [coefficient headers](../ode/util/coefficients/) contain the immutable method tables. Each solver owns its working storage.
+
+### Gauss–Radau 15
+
+[OdeGR15](../ode/adaptive/ode_gr_15.tpp) solves $r'=v$ and $v'=a(t,r,v)$. Supply the usual system callback. GR15 uses its `dvdt` field and integrates the acceleration polynomial once for velocity and twice for position. Forces may depend on velocity.
+
+```cpp
+ode::OdeGR15<double> solver(0.01);
+solver.initialize(0.0, system.initial_state());
+solver.set_tolerances(1e-14, 1e-9);
+solver.solve(system, 10.0);
+```
+
+The solver samples the initial acceleration once per attempt. Each correction sweep visits the seven remaining [Radau nodes](../ode/util/coefficients/gr_15.h). A Newton correction changes the polynomial at the current node while preserving its values at earlier nodes. The sweep converges when all acceleration residuals reach the rounding scale of the polynomial evaluation. After 12 unsuccessful sweeps the solver requests half the timestep.
+
+#### Choosing a controller
+
+`OdeGR15` defaults to `Controller::PRS23`, also the default in [REBOUND's IAS15](https://rebound.hanno-rein.de/integrators/ias15/). To compare controllers on the same initial conditions, use independent solvers and the same physical duration.
+
+```cpp
+using GR15 = ode::OdeGR15<double>;
+GR15 adaptive(0.01);
+GR15 baseline(0.01, GR15::Controller::Global);
+
+for (auto* run : {&adaptive, &baseline})
+{
+    run->initialize(0.0, system.initial_state());
+    run->set_tolerances(0.0, 1e-9);
+    run->solve(system, 10.0);
+}
+```
+
+Compare energy drift and trajectory error at the same time alongside `get_neval()`, `get_nstep()` and `get_nreject()`. Equal tolerances can give different accuracy. Use `get_controller()` to inspect the selection. Calling `set_controller(GR15::Controller::Global)` changes the rule for the next proposal and preserves the current timestep, state and history.
+
+**PRS23** is useful when a small subsystem changes rapidly while a different body dominates the acceleration. GR15 differentiates each body's acceleration polynomial at the endpoint to estimate jerk $j$ and snap $s$. The shortest valid timescale sets one shared timestep.
+
+$$
+\tau_i = \sqrt{\frac{2\|a_i\|^2}{\|j_i\|^2+\|a_i\|\|s_i\|}},
+\qquad
+h_{\rm next}=\min_i \tau_i (5040\,\epsilon_i)^{1/7}.
+$$
+
+Use zero absolute tolerance for the standard relative rule. Astro Plot also supports an acceleration floor through $\epsilon_i=\mathrm{rtol}+\mathrm{atol}/\|a_i\|$. A positive absolute tolerance loosens the restriction for weak accelerations. Bodies with zero initial or endpoint acceleration or constant acceleration supply no timescale. If none apply, the controller proposes fourfold growth. PRS23 retries a converged step when the proposal is below one quarter of the attempted step. It caps growth at fourfold.
+
+**Global** retains the earlier coefficient criterion. Choose it for comparisons with prior runs or to control the highest polynomial coefficient directly. With normalized time $u$ and $a(u)=a_0+b_0u+\dots+b_6u^7$, the error estimate is
+
+$$
+E = \frac{\max |b_6|}{\mathrm{atol} + \mathrm{rtol}\max |a_{\mathrm{end}}|}.
+$$
+
+Both maxima cover all bodies and axes. Global accepts $E \le 1$ and proposes a step factor of $0.9 E^{-1/7}$ limited to $[0.25,4]$. A zero seventh coefficient allows fourfold growth. Use positive absolute tolerance if acceleration can vanish.
+
+Both modes default to zero absolute tolerance and relative tolerance `1e-9` for double or `1e-3` for float. Both obey the configured timestep bounds and retry limit. Prefer double for orbital accuracy studies.
+
+#### Prediction error correction
+
+For each trial, GR15 translates the last accepted polynomial using the actual timestep ratio. Let $E_n$ be the translated coefficients before correction and $B_n$ the coefficients after convergence. The next sweep starts from $E_{n+1} + (B_n - E_n)$. This can save force evaluations when extrapolation errors repeat. It can also cost extra sweeps when errors change rapidly. The correction affects only the starting guess.
+
+Rejected attempts and failed callbacks leave the accepted history intact. A reset or timestep increase above fourfold starts with constant acceleration and clears the correction on acceptance. Reset after changing the force law.
+
+**Future work** — Measure long-term energy drift before adding compensated accumulation. Profile correction sweeps before adding stagnation detection.
+
 ## Fixed-step integration
 
 [OdeFixed](../ode/core/ode_fixed.h) continues from the current state. Each call preserves the configured timestep and accumulates step and evaluation counts.
 
-**The default can take zero steps.** `solve_fixed` uses `FixedStepNearest`. A duration shorter than half the configured timestep can leave the clock and state unchanged. Ties favor the earlier time. Select `EndpointPolicy::Exact` when reaching the requested time matters.
+**The default can take zero steps.** `solve` uses `FixedStepNearest`. A duration shorter than half the configured timestep can leave the clock and state unchanged. Ties favor the earlier time. Select `EndpointPolicy::Exact` when reaching the requested time matters.
 
 With a timestep of 1.0, each example below starts at time zero.
 
 | Call | Final time |
 |---|---:|
-| `solver.solve_fixed(system, 0.4)` | 0.0 |
-| `solver.solve_fixed(system, 0.4, ode::EndpointPolicy::Exact)` | 0.4 |
+| `solver.solve(system, 0.4)` | 0.0 |
+| `solver.solve(system, 0.4, ode::EndpointPolicy::Exact)` | 0.4 |
 | `solver.solve_steps(system, 3)` | 3.0 |
 
 Only `Exact` can shorten the last step. Use `FixedStepBefore` to stay at or before the target, or `FixedStepAfter` to reach or pass it.
