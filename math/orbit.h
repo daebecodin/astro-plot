@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include "physical_validation.h"
+
 #include "concepts.h"
 
 #include "numerical.h"
@@ -43,6 +45,13 @@ namespace math::orbit
 
     namespace detail
     {
+        template<Real real>
+        constexpr void check_orbital_parameters(real radius, real mu)
+        {
+            if (!math::physical::valid_orbital_parameters(radius, mu))
+                throw std::domain_error("Orbital radius and gravitational parameter must be finite and positive");
+        }
+
         /** @brief Check that a relative Cartesian state and gravitational parameter are finite. */
         template<typename real>
             requires math::Real<real>
@@ -109,7 +118,7 @@ namespace math::orbit
             constexpr bool valid_perifocal_state_inputs(real p, real radius, real e, real true_anomaly, real mu)
             {
                 return valid_orbital_radius_inputs(p, e, true_anomaly) &&
-                    math::numeric::all_positive_finite(radius, mu);
+                    math::physical::valid_orbital_parameters(radius, mu);
             }
 
         /** @brief Validate the orientation of the orbital plane. */
@@ -160,8 +169,7 @@ namespace math::orbit
                 real vx, real vy, real vz, real mu)
         {
             real radius { math::vec::magnitude(rx, ry, rz) };
-            if (!math::numeric::all_positive_finite(radius, mu))
-                throw std::domain_error("Orbital radius and gravitational parameter must be finite and positive");
+            detail::check_orbital_parameters(radius, mu);
 
             auto [hx, hy, hz] = math::vec::cross(rx, ry, rz, vx, vy, vz);
             auto [cx, cy, cz] = math::vec::cross(vx, vy, vz, hx, hy, hz);
@@ -199,8 +207,7 @@ namespace math::orbit
                 real vx, real vy, real vz, real mu)
         {
             real radius { math::vec::magnitude(rx, ry, rz) };
-            if (!math::numeric::all_positive_finite(radius, mu))
-                throw std::domain_error("Orbital radius and gravitational parameter must be finite and positive");
+            detail::check_orbital_parameters(radius, mu);
 
             real speed_squared { math::vec::squared_magnitude(vx, vy, vz) };
             return speed_squared / real{2} - mu / radius;
@@ -337,6 +344,23 @@ namespace math::orbit
             return {position, velocity};
         }
 
+    namespace detail
+    {
+        template<math::Real real>
+        constexpr Vec3<real> perifocal_axis(real cos_node, real sin_node, real cos_inc, real sin_inc,
+                                             real cos_peri, real sin_peri)
+        {
+            return {cos_node * cos_peri - sin_node * sin_peri * cos_inc,
+                    sin_node * cos_peri + cos_node * sin_peri * cos_inc,
+                    sin_peri * sin_inc};
+        }
+
+        template<math::Real real>
+        constexpr std::pair<real, real> cosine_sine(real angle)
+        {
+            return {std::cos(angle), std::sin(angle)};
+        }
+    }
     /**
      * @brief Compute the Cartesian basis vectors of the perifocal plane.
      * @param inclination Inclination i in radians.
@@ -358,26 +382,11 @@ namespace math::orbit
             if (!detail::valid_perifocal_basis_inputs(inclination, ascending_node, periapsis))
                 throw std::domain_error("Invalid orbital orientation angles");
 
-            real cos_node { std::cos(ascending_node) };
-            real sin_node { std::sin(ascending_node) };
-            real cos_inc { std::cos(inclination) };
-            real sin_inc { std::sin(inclination) };
-            real cos_peri { std::cos(periapsis) };
-            real sin_peri { std::sin(periapsis) };
-
-            // The first two columns of the perifocal-to-Cartesian rotation matrix.
-            Vec3<real> p_axis {
-                cos_node * cos_peri - sin_node * sin_peri * cos_inc,
-                         sin_node * cos_peri + cos_node * sin_peri * cos_inc,
-                         sin_peri * sin_inc
-            };
-            Vec3<real> q_axis {
-                -cos_node * sin_peri - sin_node * cos_peri * cos_inc,
-                    -sin_node * sin_peri + cos_node * cos_peri * cos_inc,
-                    cos_peri * sin_inc
-            };
-
-            return {p_axis, q_axis};
+            const auto [cn, sn] = detail::cosine_sine(ascending_node);
+            const auto [ci, si] = detail::cosine_sine(inclination);
+            const auto [cp, sp] = detail::cosine_sine(periapsis);
+            return {detail::perifocal_axis(cn, sn, ci, si, cp, sp),
+                    detail::perifocal_axis(cn, sn, ci, si, -sp, cp)};
         }
 
     /**
@@ -392,9 +401,12 @@ namespace math::orbit
         constexpr Vec3<real> perifocal_to_cartesian(const Vec2<real>& vector,
                 const Vec3<real>& p_axis, const Vec3<real>& q_axis)
         {
-            return {vector.x * p_axis.x + vector.y * q_axis.x,
-                vector.x * p_axis.y + vector.y * q_axis.y,
-                vector.x * p_axis.z + vector.y * q_axis.z};
+            const auto& [x, y] = vector;
+            const auto& [px, py, pz] = p_axis;
+            const auto& [qx, qy, qz] = q_axis;
+            return {x * px + y * qx,
+                x * py + y * qy,
+                x * pz + y * qz};
         }
 
     /**
@@ -451,7 +463,9 @@ namespace math::orbit
         requires math::Real<real>
         constexpr real radial_velocity(const Vec2<real>& position, const Vec2<real>& velocity)
         {
-            return radial_velocity(position.x, position.y, real{0}, velocity.x, velocity.y, real{0});
+            const auto& [rx, ry] = position;
+            const auto& [vx, vy] = velocity;
+            return radial_velocity(rx, ry, real{0}, vx, vy, real{0});
         }
 
     /** @brief Compute radial velocity from 3D relative position and velocity.
@@ -461,7 +475,9 @@ namespace math::orbit
         requires math::Real<real>
         constexpr real radial_velocity(const Vec3<real>& position, const Vec3<real>& velocity)
         {
-            return radial_velocity(position.x, position.y, position.z, velocity.x, velocity.y, velocity.z);
+            const auto& [rx, ry, rz] = position;
+            const auto& [vx, vy, vz] = velocity;
+            return radial_velocity(rx, ry, rz, vx, vy, vz);
         }
 
     /** @brief Compute the eccentricity vector of a planar orbit.
@@ -471,9 +487,10 @@ namespace math::orbit
         requires math::Real<real>
         constexpr Vec2<real> eccentricity_vector(const Vec2<real>& position, const Vec2<real>& velocity, real mu)
         {
-            Vec3<real> e { eccentricity_vector(position.x, position.y, real{0},
-                    velocity.x, velocity.y, real{0}, mu) };
-            return {e.x, e.y};
+            const auto& [rx, ry] = position;
+            const auto& [vx, vy] = velocity;
+            const auto [ex, ey, ez] = eccentricity_vector(rx, ry, real{0}, vx, vy, real{0}, mu);
+            return {ex, ey};
         }
 
     /** @brief Compute the eccentricity vector of a 3D orbit.
@@ -483,7 +500,9 @@ namespace math::orbit
         requires math::Real<real>
         constexpr Vec3<real> eccentricity_vector(const Vec3<real>& position, const Vec3<real>& velocity, real mu)
         {
-            return eccentricity_vector(position.x, position.y, position.z, velocity.x, velocity.y, velocity.z, mu);
+            const auto& [rx, ry, rz] = position;
+            const auto& [vx, vy, vz] = velocity;
+            return eccentricity_vector(rx, ry, rz, vx, vy, vz, mu);
         }
 
     /** @brief Compute scalar eccentricity from a 2D eccentricity vector.
@@ -493,7 +512,8 @@ namespace math::orbit
         requires math::Real<real>
         constexpr real eccentricity(const Vec2<real>& e)
         {
-            return eccentricity(e.x, e.y, real{0});
+            const auto& [ex, ey] = e;
+            return eccentricity(ex, ey, real{0});
         }
 
     /** @brief Compute scalar eccentricity from a 3D eccentricity vector.
@@ -503,7 +523,8 @@ namespace math::orbit
         requires math::Real<real>
         constexpr real eccentricity(const Vec3<real>& e)
         {
-            return eccentricity(e.x, e.y, e.z);
+            const auto& [ex, ey, ez] = e;
+            return eccentricity(ex, ey, ez);
         }
 
     /** @brief Compute specific orbital energy from a 2D relative state.
@@ -513,7 +534,9 @@ namespace math::orbit
         requires math::Real<real>
         constexpr real specific_orbital_energy(const Vec2<real>& position, const Vec2<real>& velocity, real mu)
         {
-            return specific_orbital_energy(position.x, position.y, real{0}, velocity.x, velocity.y, real{0}, mu);
+            const auto& [rx, ry] = position;
+            const auto& [vx, vy] = velocity;
+            return specific_orbital_energy(rx, ry, real{0}, vx, vy, real{0}, mu);
         }
 
     /** @brief Compute specific orbital energy from a 3D relative state.
@@ -523,7 +546,9 @@ namespace math::orbit
         requires math::Real<real>
         constexpr real specific_orbital_energy(const Vec3<real>& position, const Vec3<real>& velocity, real mu)
         {
-            return specific_orbital_energy(position.x, position.y, position.z, velocity.x, velocity.y, velocity.z, mu);
+            const auto& [rx, ry, rz] = position;
+            const auto& [vx, vy, vz] = velocity;
+            return specific_orbital_energy(rx, ry, rz, vx, vy, vz, mu);
         }
 
     /**
@@ -542,9 +567,78 @@ namespace math::orbit
                 real a, real e, real periapsis, real true_anomaly, real mu)
         {
             auto [position, velocity] = keplerian_to_cartesian(a, e, real{0}, real{0}, periapsis, true_anomaly, mu);
-            return {Vec2<real>{position.x, position.y}, Vec2<real>{velocity.x, velocity.y}};
+            const auto& [rx, ry, rz] = position;
+            const auto& [vx, vy, vz] = velocity;
+            return {Vec2<real>{rx, ry}, Vec2<real>{vx, vy}};
         }
 
+    namespace detail
+    {
+        template<math::Real real>
+        constexpr Vec3<real> orbital_normal(const Vec3<real>& position, const Vec3<real>& velocity, real mu)
+        {
+            if (!detail::valid_cartesian_state(position, velocity, mu))
+                throw std::domain_error("Invalid relative Cartesian state");
+
+            Vec3<real> h { math::vec::cross(position, velocity) };
+            real h_magnitude { math::vec::magnitude(h) };
+            if (!math::numeric::positive_finite(h_magnitude))
+                throw std::domain_error("Orbital elements require nonzero, finite angular momentum");
+            return math::vec::normalize(h);
+        }
+
+        template<math::Real real>
+        constexpr real checked_eccentricity(real e, real energy)
+        {
+            if (!math::numeric::finite(e))
+                throw std::domain_error("Orbital eccentricity must be finite");
+            if (!math::numeric::finite(energy))
+                throw std::domain_error("Specific orbital energy must be finite");
+            return e;
+        }
+
+        template<math::Real real>
+        constexpr Vec3<real> set_reference_axis(OrbitalElements<real>& elements, const Vec3<real>& normal, real tolerance)
+        {
+            const auto& [nx, ny, nz] = normal;
+            Vec3<real> node {-ny, nx, real{0}};
+            real node_magnitude { math::vec::magnitude(node) };
+            elements.inclination = std::atan2(node_magnitude, nz);
+            if (!math::numeric::greater_than(node_magnitude, tolerance))
+                return {real{1}, real{0}, real{0}};
+            elements.longitude_of_ascending_node = math::numeric::wrap_angle(std::atan2(nx, -ny));
+            return node;
+        }
+
+        template<math::Real real>
+        constexpr void set_angles(OrbitalElements<real>& elements, const Vec3<real>& normal,
+                                const Vec3<real>& position, const Vec3<real>& e_vector)
+        {
+            constexpr real tolerance { real{32} * std::numeric_limits<real>::epsilon() };
+            const auto axis = set_reference_axis(elements, normal, tolerance);
+            const bool circular = !math::numeric::greater_than(elements.eccentricity, tolerance);
+            if (circular)
+                elements.eccentricity = real{0};
+            else
+                elements.argument_of_periapsis = math::numeric::wrap_angle(oriented_angle(axis, e_vector, normal));
+            elements.true_anomaly = oriented_angle(circular ? axis : e_vector, position, normal);
+        }
+
+        template<math::Real real>
+        constexpr void set_orbit_size(OrbitalElements<real>& elements, real energy, real mu)
+        {
+            elements.semi_major_axis = std::numeric_limits<real>::infinity();
+            if (math::numeric::nonzero(energy))
+                elements.semi_major_axis = semi_major_axis(mu, energy);
+            else
+                elements.eccentricity = real{1};
+            if (math::numeric::less_than(energy, real{0}))
+            {
+                elements.orbital_period = orbital_period(elements.semi_major_axis, mu);
+                elements.true_anomaly = math::numeric::wrap_angle(elements.true_anomaly);
+            }
+        }
+    }
     /**
      * @brief Convert a 3D relative Cartesian state into classical orbital elements.
      * @param position Relative position vector.
@@ -572,63 +666,14 @@ namespace math::orbit
         constexpr OrbitalElements<real> cartesian_to_keplerian(const Vec3<real>& position,
                                                               const Vec3<real>& velocity, real mu)
         {
-            if (!detail::valid_cartesian_state(position, velocity, mu))
-                throw std::domain_error("Invalid relative Cartesian state");
-
-            Vec3<real> h { math::vec::cross(position, velocity) };
-            real h_magnitude { math::vec::magnitude(h) };
-            if (!math::numeric::positive_finite(h_magnitude))
-                throw std::domain_error("Orbital elements require nonzero, finite angular momentum");
-
-            Vec3<real> normal { math::vec::normalize(h) };
-            Vec3<real> e_vector { eccentricity_vector(position, velocity, mu) };
-            real e { eccentricity(e_vector) };
-            real energy { specific_orbital_energy(position, velocity, mu) };
-            if (!math::numeric::finite(e))
-                throw std::domain_error("Orbital eccentricity must be finite");
-            if (!math::numeric::finite(energy))
-                throw std::domain_error("Specific orbital energy must be finite");
-
-            constexpr real tolerance { real{32} * std::numeric_limits<real>::epsilon() };
-            Vec3<real> node {-normal.y, normal.x, real{0}};
-            real node_magnitude { math::vec::magnitude(node) };
-            real inclination { std::atan2(node_magnitude, normal.z) };
-
-            Vec3<real> reference_axis {real{1}, real{0}, real{0}};
-            real ascending_node {};
-            if (math::numeric::greater_than(node_magnitude, tolerance))
-            {
-                reference_axis = node;
-                ascending_node = math::numeric::wrap_angle(std::atan2(node.y, node.x));
-            }
-
-            real periapsis {};
-            real anomaly {};
-            if (math::numeric::greater_than(e, tolerance))
-            {
-                periapsis = math::numeric::wrap_angle(detail::oriented_angle(reference_axis, e_vector, normal));
-                anomaly = detail::oriented_angle(e_vector, position, normal);
-            }
-            else
-            {
-                e = real{0};
-                anomaly = detail::oriented_angle(reference_axis, position, normal);
-            }
-
-            real a { std::numeric_limits<real>::infinity() };
-            std::optional<real> period;
-            if (math::numeric::nonzero(energy))
-                a = semi_major_axis(mu, energy);
-            else
-                e = real{1};
-
-            if (math::numeric::less_than(energy, real{0}))
-            {
-                period = orbital_period(a, mu);
-                anomaly = math::numeric::wrap_angle(anomaly);
-            }
-
-            return {a, e, inclination, ascending_node, periapsis, anomaly, period};
+            const auto normal = detail::orbital_normal(position, velocity, mu);
+            const auto e_vector = eccentricity_vector(position, velocity, mu);
+            OrbitalElements<real> elements{};
+            const real energy = specific_orbital_energy(position, velocity, mu);
+            elements.eccentricity = detail::checked_eccentricity(eccentricity(e_vector), energy);
+            detail::set_angles(elements, normal, position, e_vector);
+            detail::set_orbit_size(elements, energy, mu);
+            return elements;
         }
 
     /** @brief Convert a planar relative Cartesian state into orbital elements.
@@ -639,8 +684,10 @@ namespace math::orbit
         constexpr OrbitalElements<real> cartesian_to_keplerian(const Vec2<real>& position,
                                                               const Vec2<real>& velocity, real mu)
         {
-            return cartesian_to_keplerian(Vec3<real>{position.x, position.y, real{0}},
-                                          Vec3<real>{velocity.x, velocity.y, real{0}}, mu);
+            const auto& [rx, ry] = position;
+            const auto& [vx, vy] = velocity;
+            return cartesian_to_keplerian(Vec3<real>{rx, ry, real{0}},
+                                          Vec3<real>{vx, vy, real{0}}, mu);
         }
 
     /** @brief Convert 3D Cartesian components into orbital elements. */

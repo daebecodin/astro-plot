@@ -16,6 +16,16 @@
 
 namespace math::vec 
 {
+    namespace detail
+    {
+        template<Real real>
+        constexpr void check_normalization_length(real length)
+        {
+            if (math::numeric::zero(length))
+                throw std::domain_error("Cannot normalize a zero vector");
+        }
+    }
+
 
     /**
      * @brief Compute the dot product of two 2D vectors.
@@ -154,8 +164,7 @@ namespace math::vec
         constexpr Vec2<real> normalize(real x, real y)
         {
             real length { magnitude(x, y) };
-            if (math::numeric::zero(length))
-                throw std::domain_error("Cannot normalize a zero vector");
+            detail::check_normalization_length(length);
 
             return {x / length, y / length};
         }
@@ -172,8 +181,7 @@ namespace math::vec
         constexpr Vec3<real> normalize(real x, real y, real z)
         {
             real length { magnitude(x, y, z) };
-            if (math::numeric::zero(length))
-                throw std::domain_error("Cannot normalize a zero vector");
+            detail::check_normalization_length(length);
 
             return {x / length, y / length, z / length};
         }
@@ -227,10 +235,10 @@ namespace math::vec
         requires math::Real<real>
         constexpr Vec2<real> project(real ax, real ay, real bx, real by)
         {
-            Vec2<real> direction { normalize(bx, by) };
-            real scale { dot(ax, ay, direction.x, direction.y) };
+            const auto [dx, dy] = normalize(bx, by);
+            real scale { dot(ax, ay, dx, dy) };
 
-            return {scale * direction.x, scale * direction.y};
+            return {scale * dx, scale * dy};
         }
 
     /**
@@ -249,10 +257,10 @@ namespace math::vec
         requires math::Real<real>
         constexpr Vec3<real> project(real ax, real ay, real az, real bx, real by, real bz)
         {
-            Vec3<real> direction { normalize(bx, by, bz) };
-            real scale { dot(ax, ay, az, direction.x, direction.y, direction.z) };
+            const auto [dx, dy, dz] = normalize(bx, by, bz);
+            real scale { dot(ax, ay, az, dx, dy, dz) };
 
-            return {scale * direction.x, scale * direction.y, scale * direction.z};
+            return {scale * dx, scale * dy, scale * dz};
         }
 
     /**
@@ -297,18 +305,14 @@ namespace math::vec
         requires math::Real<real>
         constexpr  Vec3<real> rotate(real x, real y, real z, real kx, real ky, real kz, real angle)
         {
-            Vec3<real> axis { normalize(kx, ky, kz) };
+            const auto [ux, uy, uz] = normalize(kx, ky, kz);
             real cos_angle { std::cos(angle) };
             real sin_angle { std::sin(angle) };
-            Vec3<real> cross_prod { cross(axis.x, axis.y, axis.z, x, y, z) };
-            real dot_prod { dot(axis.x, axis.y, axis.z, x, y, z) };
-            real scale { dot_prod * (real{1} - cos_angle) };
-
-            real x_comp { x * cos_angle + cross_prod.x * sin_angle + axis.x * scale };
-            real y_comp { y * cos_angle + cross_prod.y * sin_angle + axis.y * scale };
-            real z_comp { z * cos_angle + cross_prod.z * sin_angle + axis.z * scale };
-
-            return {x_comp, y_comp, z_comp};
+            const auto [cx, cy, cz] = cross(ux, uy, uz, x, y, z);
+            const real scale = dot(ux, uy, uz, x, y, z) * (real{1} - cos_angle);
+            return {x * cos_angle + cx * sin_angle + ux * scale,
+                    y * cos_angle + cy * sin_angle + uy * scale,
+                    z * cos_angle + cz * sin_angle + uz * scale};
         }
 
     /** @brief Compute the dot product of two 2D vectors.
@@ -318,7 +322,9 @@ namespace math::vec
         requires math::Real<real>
         constexpr real dot(const Vec2<real>& a, const Vec2<real>& b)
         {
-            return dot(a.x, a.y, b.x, b.y);
+            const auto& [ax, ay] = a;
+            const auto& [bx, by] = b;
+            return dot(ax, ay, bx, by);
         }
 
     /** @brief Compute the dot product of two 3D vectors.
@@ -328,7 +334,9 @@ namespace math::vec
         requires math::Real<real>
         constexpr real dot(const Vec3<real>& a, const Vec3<real>& b)
         {
-            return dot(a.x, a.y, a.z, b.x, b.y, b.z);
+            const auto& [ax, ay, az] = a;
+            const auto& [bx, by, bz] = b;
+            return dot(ax, ay, az, bx, by, bz);
         }
 
     /** @brief Compute the signed 2D cross product.
@@ -338,7 +346,9 @@ namespace math::vec
         requires math::Real<real>
         constexpr real cross(const Vec2<real>& a, const Vec2<real>& b)
         {
-            return cross(a.x, a.y, b.x, b.y);
+            const auto& [ax, ay] = a;
+            const auto& [bx, by] = b;
+            return cross(ax, ay, bx, by);
         }
 
     /** @brief Compute the cross product of two 3D vectors.
@@ -348,7 +358,9 @@ namespace math::vec
         requires math::Real<real>
         constexpr Vec3<real> cross(const Vec3<real>& a, const Vec3<real>& b)
         {
-            return cross(a.x, a.y, a.z, b.x, b.y, b.z);
+            const auto& [ax, ay, az] = a;
+            const auto& [bx, by, bz] = b;
+            return cross(ax, ay, az, bx, by, bz);
         }
 
     /** @brief Compute the squared magnitude of a 2D vector.
@@ -358,7 +370,8 @@ namespace math::vec
         requires math::Real<real>
         constexpr real squared_magnitude(const Vec2<real>& v)
         {
-            return squared_magnitude(v.x, v.y);
+            const auto& [x, y] = v;
+            return squared_magnitude(x, y);
         }
 
     /** @brief Compute the squared magnitude of a 3D vector.
@@ -368,7 +381,8 @@ namespace math::vec
         requires math::Real<real>
         constexpr real squared_magnitude(const Vec3<real>& v)
         {
-            return squared_magnitude(v.x, v.y, v.z);
+            const auto& [x, y, z] = v;
+            return squared_magnitude(x, y, z);
         }
 
     /** @brief Compute the magnitude of a 2D vector.
@@ -378,7 +392,8 @@ namespace math::vec
         requires math::Real<real>
         constexpr real magnitude(const Vec2<real>& v)
         {
-            return magnitude(v.x, v.y);
+            const auto& [x, y] = v;
+            return magnitude(x, y);
         }
 
     /** @brief Compute the magnitude of a 3D vector.
@@ -388,7 +403,8 @@ namespace math::vec
         requires math::Real<real>
         constexpr real magnitude(const Vec3<real>& v)
         {
-            return magnitude(v.x, v.y, v.z);
+            const auto& [x, y, z] = v;
+            return magnitude(x, y, z);
         }
 
     /** @brief Normalize a 2D vector.
@@ -398,7 +414,8 @@ namespace math::vec
         requires math::Real<real>
         constexpr Vec2<real> normalize(const Vec2<real>& v)
         {
-            return normalize(v.x, v.y);
+            const auto& [x, y] = v;
+            return normalize(x, y);
         }
 
     /** @brief Normalize a 3D vector.
@@ -408,7 +425,8 @@ namespace math::vec
         requires math::Real<real>
         constexpr Vec3<real> normalize(const Vec3<real>& v)
         {
-            return normalize(v.x, v.y, v.z);
+            const auto& [x, y, z] = v;
+            return normalize(x, y, z);
         }
 
     /** @brief Compute the distance between two 2D points.
@@ -418,7 +436,9 @@ namespace math::vec
         requires math::Real<real>
         constexpr real distance(const Vec2<real>& a, const Vec2<real>& b)
         {
-            return distance(a.x, a.y, b.x, b.y);
+            const auto& [ax, ay] = a;
+            const auto& [bx, by] = b;
+            return distance(ax, ay, bx, by);
         }
 
     /** @brief Compute the distance between two 3D points.
@@ -428,7 +448,9 @@ namespace math::vec
         requires math::Real<real>
         constexpr real distance(const Vec3<real>& a, const Vec3<real>& b)
         {
-            return distance(a.x, a.y, a.z, b.x, b.y, b.z);
+            const auto& [ax, ay, az] = a;
+            const auto& [bx, by, bz] = b;
+            return distance(ax, ay, az, bx, by, bz);
         }
 
     /** @brief Project a 2D vector a onto vector b.
@@ -438,7 +460,9 @@ namespace math::vec
         requires math::Real<real>
         constexpr Vec2<real> project(const Vec2<real>& a, const Vec2<real>& b)
         {
-            return project(a.x, a.y, b.x, b.y);
+            const auto& [ax, ay] = a;
+            const auto& [bx, by] = b;
+            return project(ax, ay, bx, by);
         }
 
     /** @brief Project a 3D vector a onto vector b.
@@ -448,7 +472,9 @@ namespace math::vec
         requires math::Real<real>
         constexpr Vec3<real> project(const Vec3<real>& a, const Vec3<real>& b)
         {
-            return project(a.x, a.y, a.z, b.x, b.y, b.z);
+            const auto& [ax, ay, az] = a;
+            const auto& [bx, by, bz] = b;
+            return project(ax, ay, az, bx, by, bz);
         }
 
     /** @brief Rotate a 2D vector by an angle in radians.
@@ -458,7 +484,8 @@ namespace math::vec
         requires math::Real<real>
         constexpr Vec2<real> rotate(const Vec2<real>& v, real angle)
         {
-            return rotate(v.x, v.y, angle);
+            const auto& [x, y] = v;
+            return rotate(x, y, angle);
         }
 
     /** @brief Rotate a 3D vector about an arbitrary axis by an angle in radians.
@@ -468,6 +495,8 @@ namespace math::vec
         requires math::Real<real>
         constexpr Vec3<real> rotate(const Vec3<real>& v, const Vec3<real>& axis, real angle)
         {
-            return rotate(v.x, v.y, v.z, axis.x, axis.y, axis.z, angle);
+            const auto& [x, y, z] = v;
+            const auto& [axis_x, axis_y, axis_z] = axis;
+            return rotate(x, y, z, axis_x, axis_y, axis_z, angle);
         }
 }

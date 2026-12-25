@@ -3,6 +3,8 @@
  */
 #pragma once
 
+#include "physical_validation.h"
+
 #include "concepts.h"
 
 #include "numerical.h"
@@ -11,22 +13,40 @@
 #include <cassert>
 #include <cmath>
 #include <stdexcept>
+#include <type_traits>
 
 namespace math::grav
 {
+    namespace detail
+    {
+        template<Real real>
+        constexpr void check_separation(real r_epsilon)
+        {
+            if (!math::numeric::positive(r_epsilon))
+                throw std::domain_error("Softened distance must be positive");
+        }
+    }
+
     // universal gravitational constant
     constexpr double G { 6.67430e-11 };
 
-    /*
-     * 
+    /// Keep the SI constant at its original precision or the wider simulation precision.
+    template<math::Real real>
+    using constant_type = std::common_type_t<real, double>;
+
+    /**
+     * @brief Compute the acceleration magnitude due to a point mass.
+     * @param m Source mass.
+     * @param r Positive separation.
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr real accel_mag(real m, real r)
+        [[nodiscard]] constexpr real accel_mag(real m, real r, constant_type<real> g = G)
         {
             assert(math::numeric::positive(r));
             real inv_r_squared = math::numeric::inv_square(r);
-            return G * m * inv_r_squared;
+            return static_cast<real>(g * m * inv_r_squared);
         }
 
     /**
@@ -40,7 +60,7 @@ namespace math::grav
         requires math::Real<real>
         constexpr real checked_softening_squared(real softening)
         {
-            if (!math::numeric::nonnegative_finite(softening))
+            if (!math::physical::valid_softening(softening))
                 throw std::invalid_argument("Softening must be finite and nonnegative");
 
             return softening * softening;
@@ -84,12 +104,13 @@ namespace math::grav
      * @param m Mass of the body.
      * @return Gravitational parameter.
      * \f[ \mu = Gm \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr real gravitational_parameter(real m)
+        [[nodiscard]] constexpr real gravitational_parameter(real m, constant_type<real> g = G)
         {
-            return G * m;
+            return static_cast<real>(g * m);
         }
 
     /**
@@ -106,11 +127,12 @@ namespace math::grav
      * s = \sqrt{\mathbf{d}\cdot\mathbf{d} + \epsilon^2}, \qquad
      * \mathbf{a}_i = \frac{Gm_j}{s^3}\mathbf{d}
      * \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr Vec3<real> softened_accel(real m, real ix, real iy, real iz,
-                real jx, real jy, real jz, real softening)
+        [[nodiscard]] constexpr Vec3<real> softened_accel(real m, real ix, real iy, real iz,
+                real jx, real jy, real jz, real softening, constant_type<real> g = G)
         {
             real dx { jx - ix };
             real dy { jy - iy };
@@ -120,8 +142,7 @@ namespace math::grav
             if (math::numeric::zero(s))
                 throw std::domain_error("Softened distance must be nonzero");
 
-            real mu { gravitational_parameter(m) };
-            real scale { mu / (s * s * s) };
+            const real scale = gravitational_parameter(m, g) / (s * s * s);
 
             return {scale * dx, scale * dy, scale * dz};
         }
@@ -133,15 +154,16 @@ namespace math::grav
      * @return Gravitational potential energy.
      * @throws std::domain_error If the softened distance is not positive.
      * \f[ U = -\frac{Gm_i m_j}{r_\epsilon} \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr real gravitational_potential_energy(real mi, real mj, real r_epsilon)
+        [[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj, real r_epsilon,
+                constant_type<real> g = G)
         {
-            if (!math::numeric::positive(r_epsilon))
-                throw std::domain_error("Softened distance must be positive");
+            detail::check_separation(r_epsilon);
 
-            real mu { gravitational_parameter(mj) };
+            real mu { gravitational_parameter(mj, g) };
             return -mi * (mu / r_epsilon);
         }
 
@@ -152,36 +174,41 @@ namespace math::grav
      * @return Squared escape velocity.
      * @throws std::domain_error If the softened distance is not positive.
      * \f[ v_{\rm esc}^2 = \frac{2\mu}{r_\epsilon}, \quad \mu = Gm \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr real escape_velocity_squared(real m, real r_epsilon)
+        [[nodiscard]] constexpr real escape_velocity_squared(real m, real r_epsilon,
+                constant_type<real> g = G)
         {
-            if (!math::numeric::positive(r_epsilon))
-                throw std::domain_error("Softened distance must be positive");
+            detail::check_separation(r_epsilon);
 
-            real mu { gravitational_parameter(m) };
+            real mu { gravitational_parameter(m, g) };
             return real{2} * (mu / r_epsilon);
         }
 
     /** @brief Compute acceleration magnitude from a 2D displacement.
      * \f[ a=\frac{Gm}{\|\mathbf{d}\|^2} \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr real accel_mag(real m, const Vec2<real>& displacement)
+        [[nodiscard]] constexpr real accel_mag(real m, const Vec2<real>& displacement,
+                constant_type<real> g = G)
         {
-            return accel_mag(m, math::vec::magnitude(displacement));
+            return accel_mag(m, math::vec::magnitude(displacement), g);
         }
 
     /** @brief Compute acceleration magnitude from a 3D displacement.
      * \f[ a=\frac{Gm}{\|\mathbf{d}\|^2} \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr real accel_mag(real m, const Vec3<real>& displacement)
+        [[nodiscard]] constexpr real accel_mag(real m, const Vec3<real>& displacement,
+                constant_type<real> g = G)
         {
-            return accel_mag(m, math::vec::magnitude(displacement));
+            return accel_mag(m, math::vec::magnitude(displacement), g);
         }
 
     /** @brief Compute squared softened distance from a 2D displacement.
@@ -191,7 +218,8 @@ namespace math::grav
         requires math::Real<real>
         constexpr real softened_distance_squared(const Vec2<real>& displacement, real softening)
         {
-            return softened_distance_squared(displacement.x, displacement.y, real{0}, softening);
+            const auto& [dx, dy] = displacement;
+            return softened_distance_squared(dx, dy, real{0}, softening);
         }
 
     /** @brief Compute squared softened distance from a 3D displacement.
@@ -201,7 +229,8 @@ namespace math::grav
         requires math::Real<real>
         constexpr real softened_distance_squared(const Vec3<real>& displacement, real softening)
         {
-            return softened_distance_squared(displacement.x, displacement.y, displacement.z, softening);
+            const auto& [dx, dy, dz] = displacement;
+            return softened_distance_squared(dx, dy, dz, softening);
         }
 
     /** @brief Compute softened distance from a 2D displacement.
@@ -211,7 +240,8 @@ namespace math::grav
         requires math::Real<real>
         constexpr real softened_distance(const Vec2<real>& displacement, real softening)
         {
-            return softened_distance(displacement.x, displacement.y, real{0}, softening);
+            const auto& [dx, dy] = displacement;
+            return softened_distance(dx, dy, real{0}, softening);
         }
 
     /** @brief Compute softened distance from a 3D displacement.
@@ -221,7 +251,8 @@ namespace math::grav
         requires math::Real<real>
         constexpr real softened_distance(const Vec3<real>& displacement, real softening)
         {
-            return softened_distance(displacement.x, displacement.y, displacement.z, softening);
+            const auto& [dx, dy, dz] = displacement;
+            return softened_distance(dx, dy, dz, softening);
         }
 
     /** @brief Compute softened acceleration on a target body in the orbital plane.
@@ -229,15 +260,18 @@ namespace math::grav
      * @param target,source Body positions.
      * @param softening Softening length.
      * \f[ \mathbf{a}=\frac{Gm(\mathbf{r}_j-\mathbf{r}_i)}{r_\epsilon^3} \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr Vec2<real> softened_accel(real m, const Vec2<real>& target,
-                const Vec2<real>& source, real softening)
+        [[nodiscard]] constexpr Vec2<real> softened_accel(real m, const Vec2<real>& target,
+                const Vec2<real>& source, real softening, constant_type<real> g = G)
         {
-            Vec3<real> acceleration { softened_accel(m, target.x, target.y, real{0},
-                    source.x, source.y, real{0}, softening) };
-            return {acceleration.x, acceleration.y};
+            const auto& [target_x, target_y] = target;
+            const auto& [source_x, source_y] = source;
+            const auto [ax, ay, az] = softened_accel(m, target_x, target_y, real{0},
+                    source_x, source_y, real{0}, softening, g);
+            return {ax, ay};
         }
 
     /** @brief Compute softened acceleration on a 3D target body.
@@ -245,55 +279,64 @@ namespace math::grav
      * @param target,source Body positions.
      * @param softening Softening length.
      * \f[ \mathbf{a}=\frac{Gm(\mathbf{r}_j-\mathbf{r}_i)}{r_\epsilon^3} \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr Vec3<real> softened_accel(real m, const Vec3<real>& target,
-                const Vec3<real>& source, real softening)
+        [[nodiscard]] constexpr Vec3<real> softened_accel(real m, const Vec3<real>& target,
+                const Vec3<real>& source, real softening, constant_type<real> g = G)
         {
-            return softened_accel(m, target.x, target.y, target.z,
-                    source.x, source.y, source.z, softening);
+            const auto& [target_x, target_y, target_z] = target;
+            const auto& [source_x, source_y, source_z] = source;
+            return softened_accel(m, target_x, target_y, target_z,
+                    source_x, source_y, source_z, softening, g);
         }
 
     /** @brief Compute gravitational potential energy from a 2D displacement.
      * \f[ U=-\frac{Gm_im_j}{\sqrt{\|\mathbf{d}\|^2+\epsilon^2}} \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr real gravitational_potential_energy(real mi, real mj,
-                const Vec2<real>& displacement, real softening)
+        [[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj,
+                const Vec2<real>& displacement, real softening, constant_type<real> g = G)
         {
-            return gravitational_potential_energy(mi, mj, softened_distance(displacement, softening));
+            return gravitational_potential_energy(mi, mj, softened_distance(displacement, softening), g);
         }
 
     /** @brief Compute gravitational potential energy from a 3D displacement.
      * \f[ U=-\frac{Gm_im_j}{\sqrt{\|\mathbf{d}\|^2+\epsilon^2}} \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr real gravitational_potential_energy(real mi, real mj,
-                const Vec3<real>& displacement, real softening)
+        [[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj,
+                const Vec3<real>& displacement, real softening, constant_type<real> g = G)
         {
-            return gravitational_potential_energy(mi, mj, softened_distance(displacement, softening));
+            return gravitational_potential_energy(mi, mj, softened_distance(displacement, softening), g);
         }
 
     /** @brief Compute squared escape velocity from a 2D displacement.
      * \f[ v_{\rm esc}^2=\frac{2Gm}{\sqrt{\|\mathbf{d}\|^2+\epsilon^2}} \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr real escape_velocity_squared(real m, const Vec2<real>& displacement, real softening)
+        [[nodiscard]] constexpr real escape_velocity_squared(real m, const Vec2<real>& displacement, real softening,
+                constant_type<real> g = G)
         {
-            return escape_velocity_squared(m, softened_distance(displacement, softening));
+            return escape_velocity_squared(m, softened_distance(displacement, softening), g);
         }
 
     /** @brief Compute squared escape velocity from a 3D displacement.
      * \f[ v_{\rm esc}^2=\frac{2Gm}{\sqrt{\|\mathbf{d}\|^2+\epsilon^2}} \f]
+     * @param g Gravitational constant in the selected units. Defaults to SI.
      */
     template<typename real>
         requires math::Real<real>
-        constexpr real escape_velocity_squared(real m, const Vec3<real>& displacement, real softening)
+        [[nodiscard]] constexpr real escape_velocity_squared(real m, const Vec3<real>& displacement, real softening,
+                constant_type<real> g = G)
         {
-            return escape_velocity_squared(m, softened_distance(displacement, softening));
+            return escape_velocity_squared(m, softened_distance(displacement, softening), g);
         }
 }

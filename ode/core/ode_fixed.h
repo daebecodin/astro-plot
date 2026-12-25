@@ -2,6 +2,8 @@
 
 #include "ode_base.h"
 
+#include <type_traits>
+
 namespace ode
 {
     // Implemented from: https://rebound.hanno-rein.de/ipython_examples/WHFast/
@@ -76,37 +78,6 @@ namespace ode
 
         protected:
             using OdeBase<Integrator, real>::OdeBase;
-
-        private:
-            /**
-             * @brief Advance toward an absolute target using the selected endpoint rule.
-             * @param function Callable providing the derivatives.
-             * @param tend Finite target simulation time.
-             * @param policy Rule for selecting the final simulation time.
-             * @pre The solver and target time have been validated.
-             * @note Before and nearest may take zero steps. Only Exact can shorten a step.
-             * The configured timestep is preserved for subsequent solves.
-             */
-            template<typename Function>
-                requires OdeFunction<Function, real>
-            void solve_fixed_(Function& function, real tend, EndpointPolicy policy);
-
-            /**
-             * @brief Estimate roundoff in the simulation clock.
-             * @return Time tolerance \f$100\epsilon (|t| + |\Delta t|)\f$,
-             * where \f$\epsilon\f$ is machine epsilon for the solver scalar.
-             */
-            [[nodiscard]] real roundoff_tolerance() const noexcept;
-
-            /**
-             * @brief Check whether the clock has reached the endpoint after a step.
-             * @param tend Finite target time.
-             * @return True for an exact match or a residual within roundoff.
-             * @note When the tolerance reaches half a timestep, require equality
-             * so a large absolute time cannot mask a full remaining step.
-             * @pre Check for overshoot separately when preserving fixed steps.
-             */
-            [[nodiscard]] bool solve_done(real tend) const noexcept;
     };
 }
 

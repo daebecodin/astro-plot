@@ -27,8 +27,9 @@ namespace
             void SetUp() override
             {
                 initial.resize(1);
-                initial.pos.x[0] = 1;
-                initial.vel.x[0] = 2;
+                auto& [initial_pos, initial_vel] = initial;
+                initial_pos.x[0] = 1;
+                initial_vel.x[0] = 2;
                 solver.initialize(0, initial);
             }
     };

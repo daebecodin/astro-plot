@@ -33,10 +33,21 @@ namespace
             void SetUp() override
             {
                 initial.resize(2);
-                initial.pos.x[0] = 1;
-                initial.pos.x[1] = 2;
-                initial.vel.y[0] = 3;
-                initial.vel.y[1] = 4;
+                auto& [initial_pos, initial_vel] = initial;
+                initial_pos.x[0] = 1;
+                initial_pos.x[1] = 2;
+                initial_vel.y[0] = 3;
+                initial_vel.y[1] = 4;
+            }
+
+            void reject_invalid_dimensions()
+            {
+                auto& [initial_pos, initial_vel] = initial;
+                initial_vel.resize(1);
+                EXPECT_THROW(solver.initialize(0, initial), std::invalid_argument);
+                initial_vel.resize(2);
+                initial_pos.z.clear();
+                EXPECT_THROW(solver.reset(0, initial), std::invalid_argument);
             }
     };
 
@@ -65,10 +76,12 @@ namespace
     TYPED_TEST(OdeBaseTest, OwnsIndependentState)
     {
         this->solver.initialize(0, this->initial);
-        this->initial.pos.x[0] = 100;
-        this->initial.vel.y[1] = 200;
-        EXPECT_EQ(this->solver.get_sol().pos.x.at(0), 1);
-        EXPECT_EQ(this->solver.get_sol().vel.y.at(1), 4);
+        auto& [initial_pos, initial_vel] = this->initial;
+        initial_pos.x[0] = 100;
+        initial_vel.y[1] = 200;
+        const auto& [sol_pos, sol_vel] = this->solver.get_sol();
+        EXPECT_EQ(sol_pos.x.at(0), 1);
+        EXPECT_EQ(sol_vel.y.at(1), 4);
     }
 
     TYPED_TEST(OdeBaseTest, IndependentSolvers)
@@ -117,11 +130,7 @@ namespace
     TYPED_TEST(OdeBaseTest, RejectsInvalidDimensions)
     {
         this->solver.initialize(2, this->initial);
-        this->initial.vel.resize(1);
-        EXPECT_THROW(this->solver.initialize(0, this->initial), std::invalid_argument);
-        this->initial.vel.resize(2);
-        this->initial.pos.z.clear();
-        EXPECT_THROW(this->solver.reset(0, this->initial), std::invalid_argument);
+        this->reject_invalid_dimensions();
         EXPECT_EQ(this->solver.get_t(), 2);
         EXPECT_TRUE(this->solver.get_sol().valid_size());
     }

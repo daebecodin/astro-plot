@@ -12,10 +12,11 @@
 #pragma once
 
 #include "math/concepts.h"
+#include "ode_concepts.h"
 #include "ode_state.h"
+#include "ode_validation.h"
 #include "math/numerical.h"
 
-#include <concepts>
 #include <string>
 #include <cstddef>
 #include <utility>
@@ -23,22 +24,6 @@
 
 namespace ode
 {
-    /**
-     * @brief Checks whether a callable can evaluate the equations of motion.
-     * @tparam Function Callable accepting time, state and derivative storage.
-     * @tparam real Floating-point type for time and particle data.
-     *
-     * The solver supplies a read-only state and reuses the output storage.
-     * Each evaluation must overwrite every drdt and dvdt component, including zeros.
-     */
-    template<typename Function, typename real>
-    concept OdeFunction = math::Real<real> &&
-        requires(Function& function, real t,
-                 const State<real>& state, Derivative<real>& out)
-        {
-            { function(t, state, out) } -> std::same_as<void>;
-        };
-
     /**
      * @brief Manages the current solution and bookkeeping for one integrator.
      * @tparam Integrator Concrete solver that inherits from this specialization.
@@ -63,7 +48,7 @@ namespace ode
                  *
                  * The copy is made in temporary storage before replacing the solution,
                  * preserving the previous state if allocation fails. Particle values
-                 * are checked for finiteness by check_pre_solve().
+                 * are checked for finiteness by check_pre_solve(solver).
                  */
                 void initialize(real t, const State<real>& initial_state);
 
@@ -122,11 +107,7 @@ namespace ode
                  */
                 void set_dt(real dt) 
                 {
-                    const bool dt_valid = math::numeric::positive_finite(dt);
-                    if (!(dt_valid))
-                    {
-                        throw std::invalid_argument("Timestep must be positive and finite");
-                    }
+                    check_timestep(dt);
                     dt_ = dt; 
                 }
 
@@ -171,40 +152,6 @@ namespace ode
                     requires OdeFunction<Function, real>
                 void evaluate(Function& function, real t, const State<real>& state,
                               Derivative<real>& out);
-
-                /**
-                 * @brief Determine whether a periodic integrity check is due.
-                 * @return True when checks are enabled and the step count is an
-                 * exact multiple of the interval, including step zero.
-                 *
-                 * Logical AND short-circuits when the interval is zero, so the
-                 * remainder expression is skipped to avoid modulo by zero.
-                 */
-                [[nodiscard]] bool should_check_integrity() const noexcept;
-
-                /**
-                 * @brief Verify array lengths and every position and velocity component.
-                 * @throws std::logic_error If the component arrays differ in length.
-                 * @throws std::runtime_error If any component is non-finite.
-                 */
-                void check_sol_integrity() const;
-
-                /**
-                 * @brief Check initialization, configured timestep and starting state.
-                 * @throws std::logic_error If uninitialized or the timestep or array sizes are invalid.
-                 * @throws std::runtime_error If any solution component is non-finite.
-                 */
-                void check_pre_solve() const;
-
-                /**
-                 * @brief Validate the solver and solution before integration.
-                 * @param duration Requested amount of simulation time to advance.
-                 * @throws std::logic_error If the solver is uninitialized, the timestep
-                 * is invalid or the solution arrays differ in length.
-                 * @throws std::invalid_argument If duration is non-positive or non-finite.
-                 * @throws std::runtime_error If any solution component is non-finite.
-                 */
-                void check_pre_solve(real duration) const;
 
                 /**
                  * @brief Access the concrete solver through a CRTP downcast.

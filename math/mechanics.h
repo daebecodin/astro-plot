@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include "physical_validation.h"
+
 #include "concepts.h"
 
 #include "numerical.h"
@@ -28,7 +30,7 @@ namespace math::mech
             requires math::Real<real>
             constexpr void check_mass(real mass)
             {
-                if (!math::numeric::nonnegative_finite(mass))
+                if (!math::physical::valid_mass(mass))
                     throw std::invalid_argument("Mass must be finite and nonnegative");
             }
 
@@ -43,11 +45,46 @@ namespace math::mech
                         return sum + mass;
                         }) };
 
-                if (!math::numeric::positive_finite(total_mass))
+                if (!math::physical::valid_total_mass(total_mass))
                     throw std::domain_error("Center of mass requires finite, positive total mass");
 
                 return total_mass;
             }
+
+        template<math::Real real>
+        constexpr void add_weighted(Vec2<real>& sum, const Vec2<real>& value, real weight)
+        {
+            auto& [total_x, total_y] = sum;
+            const auto& [x, y] = value;
+            total_x += weight * x;
+            total_y += weight * y;
+        }
+
+        template<math::Real real>
+        constexpr Vec2<real> relative(const Vec2<real>& value, const Vec2<real>& center)
+        {
+            const auto& [x, y] = value;
+            const auto& [cx, cy] = center;
+            return {x - cx, y - cy};
+        }
+
+        template<math::Real real>
+        constexpr void add_weighted(Vec3<real>& sum, const Vec3<real>& value, real weight)
+        {
+            auto& [total_x, total_y, total_z] = sum;
+            const auto& [x, y, z] = value;
+            total_x += weight * x;
+            total_y += weight * y;
+            total_z += weight * z;
+        }
+
+        template<math::Real real>
+        constexpr Vec3<real> relative(const Vec3<real>& value, const Vec3<real>& center)
+        {
+            const auto& [x, y, z] = value;
+            const auto& [cx, cy, cz] = center;
+            return {x - cx, y - cy, z - cz};
+        }
 
         template<typename real>
             requires math::Real<real>
@@ -59,13 +96,7 @@ namespace math::mech
 
                 Vec2<real> average {};
                 for (std::size_t i = 0; i < masses.size(); ++i)
-                {
-                    real weight { masses[i] / total_mass };
-                    auto [x, y] = vectors[i];
-
-                    average.x += weight * x;
-                    average.y += weight * y;
-                }
+                    add_weighted(average, vectors[i], masses[i] / total_mass);
 
                 return average;
             }
@@ -80,14 +111,7 @@ namespace math::mech
 
                 Vec3<real> average {};
                 for (std::size_t i = 0; i < masses.size(); ++i)
-                {
-                    real weight { masses[i] / total_mass };
-                    auto [x, y, z] = vectors[i];
-
-                    average.x += weight * x;
-                    average.y += weight * y;
-                    average.z += weight * z;
-                }
+                    add_weighted(average, vectors[i], masses[i] / total_mass);
 
                 return average;
             }
@@ -112,7 +136,7 @@ namespace math::mech
             for (std::size_t i = 0; i < masses.size(); ++i)
             {
                 detail::check_mass(masses[i]);
-                auto [vx, vy] = velocities[i];
+                const auto& [vx, vy] = velocities[i];
                 real speed_squared { math::vec::squared_magnitude(vx, vy) };
                 energy += (masses[i] / real{2}) * speed_squared;
             }
@@ -139,7 +163,7 @@ namespace math::mech
             for (std::size_t i = 0; i < masses.size(); ++i)
             {
                 detail::check_mass(masses[i]);
-                auto [vx, vy, vz] = velocities[i];
+                const auto& [vx, vy, vz] = velocities[i];
                 real speed_squared { math::vec::squared_magnitude(vx, vy, vz) };
                 energy += (masses[i] / real{2}) * speed_squared;
             }
@@ -180,10 +204,7 @@ namespace math::mech
             for (std::size_t i = 0; i < masses.size(); ++i)
             {
                 detail::check_mass(masses[i]);
-                auto [vx, vy] = velocities[i];
-
-                momentum.x += masses[i] * vx;
-                momentum.y += masses[i] * vy;
+                detail::add_weighted(momentum, velocities[i], masses[i]);
             }
 
             return momentum;
@@ -208,11 +229,7 @@ namespace math::mech
             for (std::size_t i = 0; i < masses.size(); ++i)
             {
                 detail::check_mass(masses[i]);
-                auto [vx, vy, vz] = velocities[i];
-
-                momentum.x += masses[i] * vx;
-                momentum.y += masses[i] * vy;
-                momentum.z += masses[i] * vz;
+                detail::add_weighted(momentum, velocities[i], masses[i]);
             }
 
             return momentum;
@@ -306,19 +323,15 @@ namespace math::mech
                 std::span<const Vec2<real>> positions,
                 std::span<const Vec2<real>> velocities)
         {
-            auto [rx, ry] = center_of_mass(masses, positions);
-            auto [vx, vy] = center_of_mass_velocity(masses, velocities);
-
+            const auto center = center_of_mass(masses, positions);
+            const auto drift = center_of_mass_velocity(masses, velocities);
             real momentum {};
             for (std::size_t i = 0; i < masses.size(); ++i)
             {
-                auto [px, py] = positions[i];
-                auto [ux, uy] = velocities[i];
-
-                real lz { math::vec::cross(px - rx, py - ry, ux - vx, uy - vy) };
-                momentum += masses[i] * lz;
+                const auto r = detail::relative(positions[i], center);
+                const auto v = detail::relative(velocities[i], drift);
+                momentum += masses[i] * math::vec::cross(r, v);
             }
-
             return momentum;
         }
 
@@ -342,23 +355,15 @@ namespace math::mech
                 std::span<const Vec3<real>> positions,
                 std::span<const Vec3<real>> velocities)
         {
-            auto [rx, ry, rz] = center_of_mass(masses, positions);
-            auto [vx, vy, vz] = center_of_mass_velocity(masses, velocities);
-
+            const auto center = center_of_mass(masses, positions);
+            const auto drift = center_of_mass_velocity(masses, velocities);
             Vec3<real> momentum {};
             for (std::size_t i = 0; i < masses.size(); ++i)
             {
-                auto [px, py, pz] = positions[i];
-                auto [ux, uy, uz] = velocities[i];
-
-                auto [lx, ly, lz] = math::vec::cross(px - rx, py - ry, pz - rz,
-                        ux - vx, uy - vy, uz - vz);
-
-                momentum.x += masses[i] * lx;
-                momentum.y += masses[i] * ly;
-                momentum.z += masses[i] * lz;
+                const auto r = detail::relative(positions[i], center);
+                const auto v = detail::relative(velocities[i], drift);
+                detail::add_weighted(momentum, math::vec::cross(r, v), masses[i]);
             }
-
             return momentum;
         }
 }

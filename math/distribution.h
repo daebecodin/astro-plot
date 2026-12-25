@@ -31,6 +31,13 @@ namespace math::stats
 {
     namespace detail
     {
+        template<Real real>
+        constexpr void check_height(real z)
+        {
+            if (!math::numeric::finite(z))
+                throw std::invalid_argument("Cartesian height must be finite");
+        }
+
         /** @brief Check whether annulus radii are finite, nonnegative and ordered. */
         template<typename real>
             requires math::Real<real>
@@ -196,8 +203,7 @@ namespace math::stats
         requires math::Real<real>
         constexpr Vec3<real> polar_to_cartesian(real radius, real angle, real z)
         {
-            if (!math::numeric::finite(z))
-                throw std::invalid_argument("Cartesian height must be finite");
+            detail::check_height(z);
 
             auto [x, y] = polar_to_cartesian(radius, angle);
             return {x, y, z};
@@ -288,8 +294,7 @@ namespace math::stats
         requires math::Real<real> && std::uniform_random_bit_generator<generator>
         Vec3<real> sample_annulus_position(real r_min, real r_max, real z, generator& engine)
         {
-            if (!math::numeric::finite(z))
-                throw std::invalid_argument("Cartesian height must be finite");
+            detail::check_height(z);
 
             auto [x, y] = sample_annulus_position(r_min, r_max, engine);
             return {x, y, z};

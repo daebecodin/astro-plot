@@ -16,6 +16,16 @@
 
 namespace math::error
 {
+    namespace detail
+    {
+        template<Real real>
+        constexpr void check_reference_magnitude(real magnitude)
+        {
+            if (math::numeric::zero(magnitude))
+                throw std::domain_error("Relative error requires a nonzero reference vector");
+        }
+    }
+
     /**
      * @brief Compute the absolute difference between a value and its reference.
      * @param value Calculated value.
@@ -76,8 +86,7 @@ namespace math::error
         constexpr real relative_error(const Vec2<real>& value, const Vec2<real>& reference)
         {
             real magnitude { math::vec::magnitude(reference) };
-            if (math::numeric::zero(magnitude))
-                throw std::domain_error("Relative error requires a nonzero reference vector");
+            detail::check_reference_magnitude(magnitude);
 
             return absolute_error(value, reference) / magnitude;
         }
@@ -90,8 +99,7 @@ namespace math::error
         constexpr real relative_error(const Vec3<real>& value, const Vec3<real>& reference)
         {
             real magnitude { math::vec::magnitude(reference) };
-            if (math::numeric::zero(magnitude))
-                throw std::domain_error("Relative error requires a nonzero reference vector");
+            detail::check_reference_magnitude(magnitude);
 
             return absolute_error(value, reference) / magnitude;
         }
@@ -132,6 +140,17 @@ namespace math::error
                 math::numeric::matching_sizes(initial, low);
         }
 
+        template<math::Real real>
+        constexpr real checked_error_scale(real initial, real high, real atol, real rtol)
+        {
+            real magnitude { std::max(math::numeric::absolute_value(initial),
+                    math::numeric::absolute_value(high)) };
+            real scale { atol + rtol * magnitude };
+            if (!math::numeric::positive_finite(scale))
+                throw std::domain_error("Error scale must be finite and positive");
+            return scale;
+        }
+
         /**
          * @brief Compute the scaled component error using validated tolerances.
          * \f[ E_s = \frac{|y_{high}-y_{low}|}{atol+rtol\max(|y_0|,|y_{high}|)} \f]
@@ -140,11 +159,7 @@ namespace math::error
             requires math::Real<real>
             constexpr real scaled_component_error(real initial, real high, real low, real atol, real rtol)
             {
-                real magnitude { std::max(math::numeric::absolute_value(initial),
-                        math::numeric::absolute_value(high)) };
-                real scale { atol + rtol * magnitude };
-                if (!math::numeric::positive_finite(scale))
-                    throw std::domain_error("Error scale must be finite and positive");
+                const real scale = checked_error_scale(initial, high, atol, rtol);
 
                 real error { absolute_error(high, low) / scale };
                 if (!math::numeric::finite(error))
@@ -159,8 +174,11 @@ namespace math::error
             constexpr real scaled_component_error(const Vec2<real>& initial, const Vec2<real>& high,
                     const Vec2<real>& low, real atol, real rtol)
             {
-                return std::max(scaled_component_error(initial.x, high.x, low.x, atol, rtol),
-                        scaled_component_error(initial.y, high.y, low.y, atol, rtol));
+                const auto& [initial_x, initial_y] = initial;
+                const auto& [high_x, high_y] = high;
+                const auto& [low_x, low_y] = low;
+                return std::max(scaled_component_error(initial_x, high_x, low_x, atol, rtol),
+                        scaled_component_error(initial_y, high_y, low_y, atol, rtol));
             }
 
         /** @brief Compute the maximum scaled component error of a 3D vector. */
@@ -169,9 +187,12 @@ namespace math::error
             constexpr real scaled_component_error(const Vec3<real>& initial, const Vec3<real>& high,
                     const Vec3<real>& low, real atol, real rtol)
             {
-                return std::max({scaled_component_error(initial.x, high.x, low.x, atol, rtol),
-                        scaled_component_error(initial.y, high.y, low.y, atol, rtol),
-                        scaled_component_error(initial.z, high.z, low.z, atol, rtol)});
+                const auto& [initial_x, initial_y, initial_z] = initial;
+                const auto& [high_x, high_y, high_z] = high;
+                const auto& [low_x, low_y, low_z] = low;
+                return std::max({scaled_component_error(initial_x, high_x, low_x, atol, rtol),
+                        scaled_component_error(initial_y, high_y, low_y, atol, rtol),
+                        scaled_component_error(initial_z, high_z, low_z, atol, rtol)});
             }
 
         /**

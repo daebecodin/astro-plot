@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/ode_state.h"
+#include "core/ode_concepts.h"
 #include "core/ode_base.h"
 #include "core/ode_fixed.h"
 #include "core/ode_adaptive.h"

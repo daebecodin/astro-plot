@@ -223,7 +223,9 @@ namespace math::numeric
         requires math::Arithmetic<real>
         constexpr bool equal_to(const Vec2<real>& first, const Vec2<real>& second)
         {
-            return equal_to(first.x, second.x) && equal_to(first.y, second.y);
+            const auto& [ax, ay] = first;
+            const auto& [bx, by] = second;
+            return equal_to(ax, bx) && equal_to(ay, by);
         }
 
     /** @brief Check whether two 3D vectors have equal components. */
@@ -231,7 +233,9 @@ namespace math::numeric
         requires math::Arithmetic<real>
         constexpr bool equal_to(const Vec3<real>& first, const Vec3<real>& second)
         {
-            return equal_to(first.x, second.x) && equal_to(first.y, second.y) && equal_to(first.z, second.z);
+            const auto& [ax, ay, az] = first;
+            const auto& [bx, by, bz] = second;
+            return equal_to(ax, bx) && equal_to(ay, by) && equal_to(az, bz);
         }
 
     /** @brief Check whether every component of a 2D vector is zero. */
@@ -239,7 +243,8 @@ namespace math::numeric
         requires math::Arithmetic<real>
         constexpr bool zero(const Vec2<real>& value)
         {
-            return zero(value.x) && zero(value.y);
+            const auto& [x, y] = value;
+            return zero(x) && zero(y);
         }
 
     /** @brief Check whether every component of a 3D vector is zero. */
@@ -247,7 +252,8 @@ namespace math::numeric
         requires math::Arithmetic<real>
         constexpr bool zero(const Vec3<real>& value)
         {
-            return zero(value.x) && zero(value.y) && zero(value.z);
+            const auto& [x, y, z] = value;
+            return zero(x) && zero(y) && zero(z);
         }
 
     /** @brief Check whether any component of a 2D vector is nonzero. */
@@ -255,7 +261,8 @@ namespace math::numeric
         requires math::Arithmetic<real>
         constexpr bool nonzero(const Vec2<real>& value)
         {
-            return nonzero(value.x) || nonzero(value.y);
+            const auto& [x, y] = value;
+            return nonzero(x) || nonzero(y);
         }
 
     /** @brief Check whether any component of a 3D vector is nonzero. */
@@ -263,7 +270,8 @@ namespace math::numeric
         requires math::Arithmetic<real>
         constexpr bool nonzero(const Vec3<real>& value)
         {
-            return nonzero(value.x) || nonzero(value.y) || nonzero(value.z);
+            const auto& [x, y, z] = value;
+            return nonzero(x) || nonzero(y) || nonzero(z);
         }
 
     /** @brief Check whether both components of a 2D vector are finite. */
@@ -271,7 +279,8 @@ namespace math::numeric
         requires math::Arithmetic<real>
         constexpr bool finite(const Vec2<real>& value)
         {
-            return finite(value.x) && finite(value.y);
+            const auto& [x, y] = value;
+            return finite(x) && finite(y);
         }
 
     /** @brief Check whether every component of a 3D vector is finite. */
@@ -279,7 +288,8 @@ namespace math::numeric
         requires math::Arithmetic<real>
         constexpr bool finite(const Vec3<real>& value)
         {
-            return finite(value.x) && finite(value.y) && finite(value.z);
+            const auto& [x, y, z] = value;
+            return finite(x) && finite(y) && finite(z);
         }
 
     /** @brief Convert an angle in degrees to radians.
@@ -337,7 +347,9 @@ namespace math::numeric
         requires math::Real<real>
         constexpr Vec2<real> linear_interpolation(const Vec2<real>& a, const Vec2<real>& b, real t)
         {
-            return {std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t)};
+            const auto& [ax, ay] = a;
+            const auto& [bx, by] = b;
+            return {std::lerp(ax, bx, t), std::lerp(ay, by, t)};
         }
 
     /** @brief Linearly interpolate between two 3D vectors.
@@ -347,11 +359,20 @@ namespace math::numeric
         requires math::Real<real>
         constexpr Vec3<real> linear_interpolation(const Vec3<real>& a, const Vec3<real>& b, real t)
         {
-            return {std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t), std::lerp(a.z, b.z, t)};
+            const auto& [ax, ay, az] = a;
+            const auto& [bx, by, bz] = b;
+            return {std::lerp(ax, bx, t), std::lerp(ay, by, t), std::lerp(az, bz, t)};
         }
 
     namespace detail
     {
+        template<Real real>
+        constexpr void check_root_value(real value)
+        {
+            if (!finite(value))
+                throw std::domain_error("Root function must return finite values");
+        }
+
         /** @brief Validate coefficients of a real polynomial. */
         template<typename real>
             requires math::Real<real>
@@ -387,6 +408,130 @@ namespace math::numeric
                        equal_to(midpoint, lower) || equal_to(midpoint, upper);
             }
 
+        template<math::Real real>
+        constexpr real checked_sum(real sum, real value)
+        {
+            if (!finite(value))
+                throw std::invalid_argument("Compensated summation requires finite values");
+
+            real next { sum + value };
+            if (!finite(next))
+                throw std::overflow_error("Compensated sum exceeds the floating-point range");
+            return next;
+        }
+
+        template<math::Real real>
+        constexpr std::vector<real> linear_roots(real b, real c)
+        {
+            if (nonzero(b))
+                return {-c / b};
+
+            if (zero(c))
+                throw std::domain_error("The zero polynomial has infinitely many roots");
+
+            return {};
+        }
+
+        template<math::Real real>
+        constexpr std::vector<real> distinct_roots(real a, real b, real c, real discriminant)
+        {
+            real root { std::sqrt(discriminant) };
+            real q { -(b + std::copysign(root, b)) / real{2} };
+            real first { q / a };
+            real second { c / q };
+            return {std::min(first, second), std::max(first, second)};
+        }
+
+        template<math::Real real>
+        constexpr std::vector<real> quadratic_roots(real a, real b, real c)
+        {
+            real discriminant { b * b - real{4} * a * c };
+            if (less_than(discriminant, real{0}))
+                return {};
+
+            if (zero(discriminant))
+                return {(-b / real{2}) / a};
+            return distinct_roots(a, b, c, discriminant);
+        }
+
+        template<math::Real real>
+        constexpr real from_log(real root, real lower, real upper, real log_lower, real log_upper)
+        {
+            if (equal_to(root, log_lower))
+                return lower;
+            if (equal_to(root, log_upper))
+                return upper;
+
+            return std::clamp(std::exp(root), lower, upper);
+        }
+
+        template<math::Real real>
+        constexpr void narrow_bracket(real& lower, real& upper, real& lower_value, real midpoint, real middle_value)
+        {
+            if (opposite_signs(lower_value, middle_value))
+                upper = midpoint;
+            else
+            {
+                lower = midpoint;
+                lower_value = middle_value;
+            }
+        }
+
+        template<math::Real real, typename Function>
+        constexpr bool bisect_once(Function& function, real& lower, real& upper, real& lower_value,
+                                   real tolerance, real midpoint)
+        {
+            if (bisection_converged(lower, midpoint, upper, tolerance))
+                return true;
+
+            real middle_value { static_cast<real>(std::invoke(function, midpoint)) };
+            check_root_value(middle_value);
+            if (zero(middle_value))
+                return true;
+            narrow_bracket(lower, upper, lower_value, midpoint, middle_value);
+            return false;
+        }
+
+        template<math::Real real, typename Function>
+        constexpr real bisect(Function& function, real lower, real upper, real lower_value,
+                              real tolerance, std::size_t max_iterations)
+        {
+            for (std::size_t i = 0; i < max_iterations; ++i)
+            {
+                real midpoint { std::midpoint(lower, upper) };
+                if (bisect_once(function, lower, upper, lower_value, tolerance, midpoint))
+                    return midpoint;
+            }
+
+            real midpoint { std::midpoint(lower, upper) };
+            if (bisection_converged(lower, midpoint, upper, tolerance))
+                return midpoint;
+
+            throw std::runtime_error("Bisection iteration limit reached");
+        }
+
+        template<math::Real real, typename Function>
+        constexpr real bracketed_root(Function& function, real lower, real upper, real lower_value,
+                                      real upper_value, real tolerance, std::size_t max_iterations)
+        {
+            if (zero(lower_value))
+                return lower;
+            if (zero(upper_value))
+                return upper;
+            if (!opposite_signs(lower_value, upper_value))
+                throw std::invalid_argument("Bisection endpoints must bracket a root");
+            return bisect(function, lower, upper, lower_value, tolerance, max_iterations);
+        }
+
+        template<math::Real real>
+        constexpr void check_log_bracket(real lower, real upper, real tolerance, std::size_t max_iterations)
+        {
+            if (!all_positive_finite(lower, upper))
+                throw std::invalid_argument("Logarithmic bisection requires finite, positive endpoints");
+            if (!valid_bisection_inputs(lower, upper, tolerance, max_iterations))
+                throw std::invalid_argument("Invalid logarithmic bisection bracket or settings");
+        }
+
         /**
          * @brief Accumulate one finite value using Neumaier compensated summation.
          */
@@ -394,12 +539,7 @@ namespace math::numeric
             requires math::Real<real>
             constexpr void compensated_add(real value, real& sum, real& correction)
             {
-                if (!finite(value))
-                    throw std::invalid_argument("Compensated summation requires finite values");
-
-                real next { sum + value };
-                if (!finite(next))
-                    throw std::overflow_error("Compensated sum exceeds the floating-point range");
+                const real next = checked_sum(sum, value);
 
                 if (greater_than_or_equal(absolute_value(sum), absolute_value(value)))
                     correction += (sum - next) + value;
@@ -425,33 +565,9 @@ namespace math::numeric
                 throw std::invalid_argument("Polynomial coefficients must be finite");
 
             if (zero(a))
-            {
-                if (nonzero(b))
-                    return {-c / b};
-
-                if (zero(c))
-                    throw std::domain_error("The zero polynomial has infinitely many roots");
-
-                return {};
-            }
-
-            real scale { std::max({absolute_value(a), absolute_value(b), absolute_value(c)}) };
-            a /= scale;
-            b /= scale;
-            c /= scale;
-
-            real discriminant { b * b - real{4} * a * c };
-            if (less_than(discriminant, real{0}))
-                return {};
-
-            if (zero(discriminant))
-                return {(-b / real{2}) / a};
-
-            real root { std::sqrt(discriminant) };
-            real q { -(b + std::copysign(root, b)) / real{2} };
-            real first { q / a };
-            real second { c / q };
-            return {std::min(first, second), std::max(first, second)};
+                return detail::linear_roots(b, c);
+            const real scale = std::max({absolute_value(a), absolute_value(b), absolute_value(c)});
+            return detail::quadratic_roots(a / scale, b / scale, c / scale);
         }
 
     /**
@@ -477,44 +593,10 @@ namespace math::numeric
 
             real lower_value { static_cast<real>(std::invoke(function, lower)) };
             real upper_value { static_cast<real>(std::invoke(function, upper)) };
-            if (!finite(lower_value))
-                throw std::domain_error("Root function must return finite values");
-            if (!finite(upper_value))
-                throw std::domain_error("Root function must return finite values");
+            detail::check_root_value(lower_value);
+            detail::check_root_value(upper_value);
 
-            if (zero(lower_value))
-                return lower;
-            if (zero(upper_value))
-                return upper;
-            if (!detail::opposite_signs(lower_value, upper_value))
-                throw std::invalid_argument("Bisection endpoints must bracket a root");
-
-            for (std::size_t i = 0; i < max_iterations; ++i)
-            {
-                real midpoint { std::midpoint(lower, upper) };
-                if (detail::bisection_converged(lower, midpoint, upper, tolerance))
-                    return midpoint;
-
-                real middle_value { static_cast<real>(std::invoke(function, midpoint)) };
-                if (!finite(middle_value))
-                    throw std::domain_error("Root function must return finite values");
-                if (zero(middle_value))
-                    return midpoint;
-
-                if (detail::opposite_signs(lower_value, middle_value))
-                    upper = midpoint;
-                else
-                {
-                    lower = midpoint;
-                    lower_value = middle_value;
-                }
-            }
-
-            real midpoint { std::midpoint(lower, upper) };
-            if (detail::bisection_converged(lower, midpoint, upper, tolerance))
-                return midpoint;
-
-            throw std::runtime_error("Bisection iteration limit reached");
+            return detail::bracketed_root(function, lower, upper, lower_value, upper_value, tolerance, max_iterations);
         }
 
     /**
@@ -531,31 +613,18 @@ namespace math::numeric
         constexpr real logarithmic_bisection(function_type&& function, real lower, real upper, real tolerance,
                                              std::size_t max_iterations = 200)
         {
-            if (!all_positive_finite(lower, upper))
-                throw std::invalid_argument("Logarithmic bisection requires finite, positive endpoints");
-            if (!detail::valid_bisection_inputs(lower, upper, tolerance, max_iterations))
-                throw std::invalid_argument("Invalid logarithmic bisection bracket or settings");
+            detail::check_log_bracket(lower, upper, tolerance, max_iterations);
 
             real log_lower { std::log(lower) };
             real log_upper { std::log(upper) };
 
             auto log_function = [&](real logarithm)
             {
-                if (equal_to(logarithm, log_lower))
-                    return std::invoke(function, lower);
-                if (equal_to(logarithm, log_upper))
-                    return std::invoke(function, upper);
-
-                return std::invoke(function, std::clamp(std::exp(logarithm), lower, upper));
+                return std::invoke(function, detail::from_log(logarithm, lower, upper, log_lower, log_upper));
             };
 
             real root { bisection(log_function, log_lower, log_upper, tolerance, max_iterations) };
-            if (equal_to(root, log_lower))
-                return lower;
-            if (equal_to(root, log_upper))
-                return upper;
-
-            return std::clamp(std::exp(root), lower, upper);
+            return detail::from_log(root, lower, upper, log_lower, log_upper);
         }
 
     /** @brief Sum scalar values using Neumaier compensated summation.
@@ -580,14 +649,15 @@ namespace math::numeric
         requires math::Real<real>
         constexpr Vec2<real> compensated_sum(std::span<const Vec2<real>> values)
         {
-            Vec2<real> sum {}, correction {};
-            for (const auto& value : values)
+            auto [sum_x, sum_y] = Vec2<real>{};
+            auto [correction_x, correction_y] = Vec2<real>{};
+            for (const auto& [x, y] : values)
             {
-                detail::compensated_add(value.x, sum.x, correction.x);
-                detail::compensated_add(value.y, sum.y, correction.y);
+                detail::compensated_add(x, sum_x, correction_x);
+                detail::compensated_add(y, sum_y, correction_y);
             }
 
-            return {sum.x + correction.x, sum.y + correction.y};
+            return {sum_x + correction_x, sum_y + correction_y};
         }
 
     /** @brief Sum 3D vectors using componentwise compensated summation.
@@ -597,15 +667,16 @@ namespace math::numeric
         requires math::Real<real>
         constexpr Vec3<real> compensated_sum(std::span<const Vec3<real>> values)
         {
-            Vec3<real> sum {}, correction {};
-            for (const auto& value : values)
+            auto [sum_x, sum_y, sum_z] = Vec3<real>{};
+            auto [correction_x, correction_y, correction_z] = Vec3<real>{};
+            for (const auto& [x, y, z] : values)
             {
-                detail::compensated_add(value.x, sum.x, correction.x);
-                detail::compensated_add(value.y, sum.y, correction.y);
-                detail::compensated_add(value.z, sum.z, correction.z);
+                detail::compensated_add(x, sum_x, correction_x);
+                detail::compensated_add(y, sum_y, correction_y);
+                detail::compensated_add(z, sum_z, correction_z);
             }
 
-            return {sum.x + correction.x, sum.y + correction.y, sum.z + correction.z};
+            return {sum_x + correction_x, sum_y + correction_y, sum_z + correction_z};
         }
 }
 

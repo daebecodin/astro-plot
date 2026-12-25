@@ -19,28 +19,33 @@ namespace ode
         : name_{std::move(name)}, method_{std::move(method)}, dt_{dt} 
     {
         // Establish the same timestep constraints that set_dt() enforces later.
-        const bool dt_valid = math::numeric::positive_finite(dt);
-        if (!(dt_valid))
+        check_timestep(dt);
+    }
+
+    namespace detail
+    {
+        template<math::Real real>
+        void check_initial_conditions(real t, const State<real>& initial_state)
         {
-            throw std::invalid_argument("Timestep must be positive and finite");
+            const bool t_finite = math::numeric::finite(t);
+            if (!t_finite)
+            {
+                throw std::invalid_argument("t must be finite");
+            }
+
+            // Check array lengths here. The pre-solve check scans the particle values.
+            const bool initial_valid = valid_size(initial_state);
+            if (!initial_valid)
+            {
+                throw std::invalid_argument("Invalid initial conditions");
+            }
         }
     }
 
     template<typename Integrator, math::Real real>
         void OdeBase<Integrator, real>::initialize(real t, const State<real>& initial_state)
         {
-            const bool t_finite = math::numeric::finite(t);
-            if (!(t_finite))
-            {
-                throw std::invalid_argument("t must be finite");
-            }
-
-            // Check array lengths here. The pre-solve check scans the particle values.
-            const bool initial_valid = initial_state.valid_size();
-            if (!(initial_valid))
-            {
-                throw std::invalid_argument("Invalid initial conditions");
-            }
+            detail::check_initial_conditions(t, initial_state);
 
             // Copy into independent storage first. If allocation fails, the previous
             // solution, time and counters remain intact.
@@ -69,70 +74,29 @@ namespace ode
         ++neval_;
     }
 
+    /// @brief Check the step interval. Zero disables periodic checks.
     template<typename Integrator, math::Real real>
-        bool OdeBase<Integrator, real>::should_check_integrity() const noexcept
-        {
-            const bool enabled = icheck_ != 0;
+    [[nodiscard]] bool should_check_integrity(const OdeBase<Integrator, real>& solver) noexcept
+    {
+        const std::size_t interval = solver.get_icheck();
+        return interval != 0 && solver.get_nstep() % interval == 0;
+    }
 
-            // When icheck_ is zero, && short-circuits before evaluating the modulo.
-            return enabled &&  nstep_ % icheck_ == 0;
-        }
-
+    /**
+     * @brief Validate the initial state and configured timestep before integration.
+     * @throws std::logic_error If the solver is uninitialized or its configuration is invalid.
+     * @throws std::runtime_error If a coordinate is non-finite.
+     */
     template<typename Integrator, math::Real real>
-        void OdeBase<Integrator, real>::check_sol_integrity() const
-        {
+    void check_pre_solve(const OdeBase<Integrator, real>& solver)
+    {
+        check_initialized(solver.is_initialized());
+        if (!valid_timestep(solver.get_dt()))
+            throw std::logic_error("Invalid value for dt");
 
-            // size() counts positions, so verify that all six arrays share that length
-            // before using the same particle index for position and velocity.
-            const bool sol_valid = sol_.valid_size();
-            if (!sol_valid)
-            {
-                throw std::logic_error("Invalid solution");
-            }
-
-                for (std::size_t i = 0; i < sol_.size(); ++i)
-                {
-                    const auto pos = sol_.pos.at(i);
-                    const auto vel = sol_.vel.at(i);
-
-                    const bool pos_valid = (math::numeric::finite(pos));
-                    const bool vel_valid = (math::numeric::finite(vel));
-                    if (!pos_valid || !vel_valid)
-                    {
-                        throw std::runtime_error("Position and Velocity storage invalid");
-                    }
-                }
-        }
-
-    template<typename Integrator, math::Real real>
-        void OdeBase<Integrator, real>::check_pre_solve() const
-        {
-            if (!initialized_)
-            {
-                throw std::logic_error("Uninitialized state");
-            }
-
-            const bool dt_valid = math::numeric::positive_finite(dt_);
-            if (!dt_valid)
-            {
-                throw std::logic_error("Invalid value for dt");
-            }
-
-            // Always validate the starting state, even when periodic checks are disabled.
-            check_sol_integrity();
-        }
-
-    template<typename Integrator, math::Real real>
-        void OdeBase<Integrator, real>::check_pre_solve(real duration) const
-        {
-            check_pre_solve();
-
-            const bool duration_valid = math::numeric::positive_finite(duration);
-            if (!duration_valid)
-            {
-                throw std::invalid_argument("Invalid value for duration");
-            }
-        }
+        // Always check the starting state, even when periodic checks are disabled.
+        check_sol_integrity(solver.get_sol());
+    }
 
     template<typename Integrator, math::Real real>
         Integrator& OdeBase<Integrator, real>::integrator() noexcept
