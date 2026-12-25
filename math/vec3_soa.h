@@ -5,6 +5,7 @@
 #include "math/vec3.h"
 
 #include <cstddef>
+#include <span>
 #include <vector>
 #include <stdexcept>
 #include <algorithm>
@@ -43,6 +44,21 @@ namespace math::detail
     }
 }
 
+/** Borrow parallel coordinate ranges until their backing storage changes. */
+template<math::Arithmetic real>
+struct Vec3SoAView
+{
+    std::span<const real> x, y, z;
+
+    [[nodiscard]] constexpr Vec3<real> at(std::size_t index) const
+    {
+        const bool valid = index < x.size() && index < y.size() && index < z.size();
+        if (!valid)
+            throw std::out_of_range("Vec3SoA view index out of range");
+        return {x[index], y[index], z[index]};
+    }
+};
+
 /** Index i represents (x[i], y[i], z[i]). Keep all three arrays the same length. */
 template<math::Arithmetic real>
 struct Vec3SoA
@@ -78,6 +94,30 @@ struct Vec3SoA
         x.reserve(n);
         y.reserve(n);
         z.reserve(n);
+    }
+
+    /** Borrow count complete vectors starting at offset. */
+    [[nodiscard]] constexpr Vec3SoAView<real> view(std::size_t offset, std::size_t count) const &
+    {
+        const bool fits = offset <= size() && count <= size() - offset;
+        if (!equal_dimensions() || !fits)
+            throw std::out_of_range("Invalid Vec3SoA view");
+        return {std::span(x).subspan(offset, count), std::span(y).subspan(offset, count),
+                std::span(z).subspan(offset, count)};
+    }
+
+    Vec3SoAView<real> view(std::size_t, std::size_t) const && = delete;
+
+    /** Reserve every axis before writing. Self-append needs an independent source. */
+    constexpr void append(const Vec3SoA& other)
+    {
+        if (this == &other)
+            return append(Vec3SoA(other));
+        prepare_append(other);
+        const auto& [xs, ys, zs] = other;
+        x.insert(x.end(), xs.begin(), xs.end());
+        y.insert(y.end(), ys.begin(), ys.end());
+        z.insert(z.end(), zs.begin(), zs.end());
     }
 
     /** Copy one vector. Each coordinate array must contain idx. */
@@ -131,4 +171,17 @@ struct Vec3SoA
         y.push_back(py);
         z.push_back(pz);
     }
+
+    private:
+        constexpr void prepare_append(const Vec3SoA& other)
+        {
+            const bool compatible = equal_dimensions() && other.equal_dimensions();
+            if (!compatible)
+                throw std::invalid_argument("Vec3SoA component sizes must match");
+            if (other.size() > x.max_size() - size())
+                throw std::length_error("Vec3SoA at maximum capacity");
+            const auto required = size() + other.size();
+            if (required > capacity())
+                reserve(std::max(required, math::detail::next_capacity(capacity(), x.max_size())));
+        }
 };

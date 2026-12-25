@@ -177,7 +177,7 @@ namespace math::stats
 
     /** Transform a standard normal sample z into x = μ + σz. */
     template<math::Real real>
-    constexpr real gaussian_transform(real mean, real sigma, real standard_sample)
+    constexpr real gaussian(real mean, real sigma, real standard_sample)
     {
         detail::check_gaussian_parameters(mean, sigma);
         if (!math::numeric::finite(standard_sample))
@@ -198,7 +198,7 @@ namespace math::stats
 
     /** Draw a radius uniformly by annulus area. */
     template<math::Real real, std::uniform_random_bit_generator generator>
-    real sample_annulus_radius(real r_min, real r_max, generator& engine)
+    real annulus_radius(real r_min, real r_max, generator& engine)
     {
         detail::check_annulus_bounds(r_min, r_max);
         return annulus_radius(r_min, r_max, uniform_sample<real>(engine));
@@ -206,7 +206,7 @@ namespace math::stats
 
     /** Draw an angle in [0, 2π). */
     template<math::Real real, std::uniform_random_bit_generator generator>
-    real sample_azimuth(generator& engine)
+    real azimuth(generator& engine)
     {
         return azimuth(uniform_sample<real>(engine));
     }
@@ -215,8 +215,8 @@ namespace math::stats
     template<math::Real real, std::uniform_random_bit_generator generator>
     Vec2<real> sample_annulus_position(real r_min, real r_max, generator& engine)
     {
-        real radius { sample_annulus_radius(r_min, r_max, engine) };
-        real angle { sample_azimuth<real>(engine) };
+        real radius { annulus_radius(r_min, r_max, engine) };
+        real angle { azimuth<real>(engine) };
         return polar_to_cartesian(radius, angle);
     }
 
@@ -232,7 +232,7 @@ namespace math::stats
 
     /** Draw a radius with density proportional to r^(-3/2). */
     template<math::Real real, std::uniform_random_bit_generator generator>
-    real power_law_sample(real r_min, real r_max, generator& engine)
+    real power_law_radius(real r_min, real r_max, generator& engine)
     {
         detail::check_power_law_bounds(r_min, r_max);
         return power_law_radius(r_min, r_max, uniform_sample<real>(engine));
@@ -240,11 +240,11 @@ namespace math::stats
 
     /** Draw a Gaussian sample with standard deviation sigma. */
     template<math::Real real, std::uniform_random_bit_generator generator>
-    real gaussian_sample(real mean, real sigma, generator& engine)
+    real gaussian(real mean, real sigma, generator& engine)
     {
         detail::check_gaussian_parameters(mean, sigma);
         std::normal_distribution<real> normal {real{0}, real{1}};
-        return gaussian_transform(mean, sigma, normal(engine));
+        return gaussian(mean, sigma, normal(engine));
     }
 
     /* Descriptive statistics. */
