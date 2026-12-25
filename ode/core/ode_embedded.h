@@ -4,9 +4,13 @@
 
 namespace ode
 {
-    /** @brief Base for adaptive Runge–Kutta pairs that estimate local error by comparing two approximations of different orders. */
-    template<typename Integrator>
-    class OdeEmbedded : public OdeAdaptive<Integrator>
+    /**
+     * @brief Base for adaptive Runge–Kutta pairs that compare two solution orders.
+     * @tparam Integrator Concrete embedded integrator.
+     * @tparam real Floating-point type shared by the solver and its stages.
+     */
+    template<typename Integrator, math::Real real = double>
+    class OdeEmbedded : public OdeAdaptive<Integrator, real>
     {
     };
 }

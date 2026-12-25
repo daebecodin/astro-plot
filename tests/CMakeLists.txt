@@ -4,6 +4,11 @@ include(GoogleTest)
 add_executable(ode_tests
     ode/test_ode_base.cpp
     ode/test_ode_fixed.cpp
+    ode/test_free_functions.cpp
+    ode/test_euler.cpp
+    ode/test_euler_cromer.cpp
+    ode/test_leapfrog.cpp
+    ode/test_rk_4.cpp
 )
 target_link_libraries(ode_tests PRIVATE astro_plot GTest::gtest_main)
 gtest_discover_tests(ode_tests)
