@@ -11,6 +11,7 @@ add_executable(ode_tests
     ode/test_rk_4.cpp
     ode/test_adams_bashforth.cpp
     math/test_gravity.cpp
+    math/test_orbital_drift.cpp
     particle/test_particle_batch.cpp
     system/test_direct_gravity.cpp
 )
