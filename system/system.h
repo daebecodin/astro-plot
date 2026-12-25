@@ -2,6 +2,7 @@
 #pragma once
 
 #include "system_config.h"
+#include "barnes_hut.h"
 #include "particle/particle_batch.h"
 #include "ode/core/ode_state.h"
 
@@ -38,7 +39,15 @@ namespace nbody
              * Discard output on failure, including coincident particles with zero softening.
              */
             void operator()(real t, const ode::State<real>& state,
-                            ode::Derivative<real>& out) const;
+                            ode::Derivative<real>& out) const
+            {
+                BarnesHut<real> tree;
+                (*this)(t, state, out, tree);
+            }
+
+            /** Reuse caller-owned workspace without mutating the shared system. */
+            void operator()(real t, const ode::State<real>& state, ode::Derivative<real>& out,
+                            BarnesHut<real>& tree) const;
 
         private:
             particle::ParticleBatch<real> particles_;

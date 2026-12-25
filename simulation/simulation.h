@@ -58,16 +58,16 @@ namespace nbody
             Simulation(std::shared_ptr<const System<real>> system, Solver solver,
                        std::type_identity_t<real> t0 = 0);
 
-            void step() { solver_.step(*system_); }
-            void step(real dt) { solver_.step(*system_, dt); }
-            void solve_steps(std::size_t steps) { solver_.solve_steps(*system_, steps); }
-            void solve(real duration) { solver_.solve(*system_, duration); }
+            void step() { solver_.step(forces_); }
+            void step(real dt) { solver_.step(forces_, dt); }
+            void solve_steps(std::size_t steps) { solver_.solve_steps(forces_, steps); }
+            void solve(real duration) { solver_.solve(forces_, duration); }
 
             /** Fixed methods can choose how to handle a partial final step. */
             void solve(real duration, ode::EndpointPolicy policy)
                 requires std::derived_from<Solver, ode::OdeFixed<Solver, real>>
             {
-                solver_.solve(*system_, duration, policy);
+                solver_.solve(forces_, duration, policy);
             }
 
             /** Returning a trajectory starts a new recording at the current simulation time. */
@@ -90,11 +90,26 @@ namespace nbody
                 return solver_.get_sol();
             }
             [[nodiscard]] real time() const noexcept { return solver_.get_t(); }
-            [[nodiscard]] const System<real>& system() const noexcept { return *system_; }
+            [[nodiscard]] const System<real>& system() const noexcept { return *forces_.system; }
             [[nodiscard]] const Solver& solver() const noexcept { return solver_; }
 
         private:
-            std::shared_ptr<const System<real>> system_;
+            /** Each simulation reuses its own tree, including during rejected trial steps. */
+            struct Forces
+            {
+                std::shared_ptr<const System<real>> system;
+                mutable BarnesHut<real> tree{};
+
+                const auto& particles() const { return system->particles(); }
+                const auto& config() const { return system->config(); }
+
+                void operator()(real t, const ode::State<real>& state,
+                                ode::Derivative<real>& out) const
+                {
+                    (*system)(t, state, out, tree);
+                }
+            } forces_;
+
             Solver solver_;
             real initial_time_;
             real initial_dt_;

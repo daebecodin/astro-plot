@@ -11,19 +11,19 @@ namespace nbody
         requires std::derived_from<Solver, ode::OdeBase<Solver, real>>
     Simulation<real, Solver>::Simulation(std::shared_ptr<const System<real>> system, Solver solver,
                                          std::type_identity_t<real> t0)
-        : system_(std::move(system)), solver_(std::move(solver)),
+        : forces_{std::move(system)}, solver_(std::move(solver)),
           initial_time_(t0), initial_dt_(solver_.get_dt())
     {
-        if (!system_)
+        if (!forces_.system)
             throw std::invalid_argument("Simulation requires a system");
-        solver_.initialize(initial_time_, system_->initial_state());
+        solver_.initialize(initial_time_, forces_.system->initial_state());
     }
 
     template<math::Real real, typename Solver>
         requires std::derived_from<Solver, ode::OdeBase<Solver, real>>
     void Simulation<real, Solver>::reset()
     {
-        solver_.reset(initial_time_, system_->initial_state());
+        solver_.reset(initial_time_, forces_.system->initial_state());
         solver_.set_dt(initial_dt_);
         run_id_ = detail::RunId{};
     }
@@ -66,7 +66,7 @@ namespace nbody
         ode::detail::target_time(time(), duration);
         record_run(recorder, storage, [&](auto& accepted)
         {
-            solver_.solve(system(), duration, accepted);
+            solver_.solve(forces_, duration, accepted);
         });
     }
 
@@ -77,7 +77,7 @@ namespace nbody
     {
         record_run(recorder, storage, [&](auto& accepted)
         {
-            solver_.solve_steps(system(), steps, accepted);
+            solver_.solve_steps(forces_, steps, accepted);
         });
     }
 
@@ -86,7 +86,7 @@ namespace nbody
     void Simulation<real, Solver>::record_run(Recorder<real>& recorder,
                                               RecordingStorage<real> auto& storage, auto&& run)
     {
-        recorder.begin_run(system_, solver_, run_id_.value);
+        recorder.begin_run(forces_.system, solver_, run_id_.value);
         recorder.initial(time(), state(), storage);
         auto accepted = [&] { recorder.sample(time(), state(), storage); };
         try

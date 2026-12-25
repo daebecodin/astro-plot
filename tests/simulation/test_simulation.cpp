@@ -30,6 +30,41 @@ namespace
     using Scalars = ::testing::Types<float, double>;
     TYPED_TEST_SUITE(SimulationTest, Scalars);
 
+    TYPED_TEST(SimulationTest, BarnesHutUsesCurrentStageAndIndependentWorkspaces)
+    {
+        using real = TypeParam;
+        particle::ParticleBatch<real> bodies;
+        for (int i = -4; i <= 4; ++i)
+            bodies.add({"mass", 1, 0, {static_cast<real>(i), 0, 0}, {}});
+        bodies.add({"tracer", 0, 0, {32, 0, 0}, {}});
+        auto system = nbody::make_system(bodies, {.G = 1,
+            .gravity = nbody::GravitySolver::BarnesHut});
+        nbody::Simulation first(system, ode::OdeEuler<real>(0.125));
+        first.step();
+        EXPECT_EQ(first.state().vel.x.back(), -9.0 / 8192);
+
+        nbody::Simulation rk(system, ode::OdeRK4<real>(0.125));
+        ode::OdeRK4<real> standalone(0.125);
+        standalone.initialize(0, system->initial_state());
+        standalone.solve_steps(*system, 3);
+        rk.step();
+        first.solve_steps(2);
+        rk.solve_steps(2);
+        EXPECT_EQ(rk.state().pos.x, standalone.get_sol().pos.x);
+        EXPECT_EQ(rk.state().vel.x, standalone.get_sol().vel.x);
+    }
+
+    TYPED_TEST(SimulationTest, InvalidTreeSettingsLeaveParticlesIntact)
+    {
+        using real = TypeParam;
+        particle::ParticleBatch<real> bodies;
+        bodies.add({"mass", 1, 0, {}, {}});
+        nbody::SystemConfig<real> config{.gravity = nbody::GravitySolver::BarnesHut,
+                                         .opening_angle = -1};
+        EXPECT_THROW((void)nbody::make_system(bodies, config), std::invalid_argument);
+        EXPECT_EQ(bodies.size(), 1u);
+    }
+
     TYPED_TEST(SimulationTest, SharedSystemOutlivesCallerWithIndependentSolvers)
     {
         nbody::Simulation fixed(this->system, ode::OdeRK4<TypeParam>(0.25));

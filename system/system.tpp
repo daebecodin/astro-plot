@@ -44,7 +44,7 @@ namespace nbody
      */
     template<math::Real real>
     void System<real>::operator()(real, const ode::State<real>& state,
-                                  ode::Derivative<real>& out) const
+                                  ode::Derivative<real>& out, BarnesHut<real>& tree) const
     {
         const bool compatible = valid_size(state) && valid_size(out) && state.size() == particles_.size()
                              && out.size() == state.size();
@@ -55,6 +55,10 @@ namespace nbody
         auto& [drdt, dvdt] = out;
 
         drdt = vel;
-        direct_acceleration(pos, particles_.masses(), dvdt, config_.G, config_.softening);
+        const auto masses = particles_.masses();
+        if (config_.gravity == GravitySolver::BarnesHut)
+            tree(pos, masses, dvdt, config_.G, config_.softening, config_.opening_angle);
+        else
+            direct_acceleration(pos, masses, dvdt, config_.G, config_.softening);
     }
 }
