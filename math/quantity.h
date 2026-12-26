@@ -19,19 +19,19 @@ namespace astro
         constexpr quantity(double value, Unit source) : value_(value), source_(source) {}
 
         template<math::floating_point real>
-        [[nodiscard]] constexpr real resolve(const units& scales) const
+        [[nodiscard]] constexpr real resolve(const unit_system& scales) const
         {
             const auto result = source_ ? scales.convert(value_, *source_) : value_;
             return numeric::checked_cast<real>(result);
         }
     };
 
-    using length_input = quantity<unit::length>;
-    using mass_input = quantity<unit::mass>;
+    using length_input = quantity<units::length>;
+    using mass_input = quantity<units::mass>;
 
-    constexpr length_input au(double n) { return {n, unit::au}; }
-    constexpr length_input kilometers(double n) { return {n, unit::kilometer}; }
-    constexpr mass_input earth_masses(double n) { return {n, unit::earth_mass}; }
-    constexpr mass_input solar_masses(double n) { return {n, unit::solar_mass}; }
-    constexpr mass_input jupiter_masses(double n) { return {n, unit::jupiter_mass}; }
+    constexpr length_input au(double n) { return {n, units::au}; }
+    constexpr length_input kilometers(double n) { return {n, units::kilometer}; }
+    constexpr mass_input earth_masses(double n) { return {n, units::earth_mass}; }
+    constexpr mass_input solar_masses(double n) { return {n, units::solar_mass}; }
+    constexpr mass_input jupiter_masses(double n) { return {n, units::jupiter_mass}; }
 }

@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <string_view>
 
-namespace astro::unit
+namespace astro::units
 {
     /** Unit descriptors use static symbols. Mass scales store GM in m³/s². */
     struct length
@@ -55,27 +55,13 @@ namespace astro::unit
 namespace astro
 {
     /** Resolve physical inputs once before passing plain numbers to the solver. */
-    struct units
+    struct unit_system
     {
-        unit::length length = unit::meter;
-        unit::mass mass = unit::kilogram;
-        unit::time time = unit::second;
+        units::length length = units::meter;
+        units::mass mass = units::kilogram;
+        units::time time = units::second;
 
-        constexpr bool operator==(const units&) const = default;
-
-        static constexpr units si() { return {}; }
-        static constexpr units astronomical() { return {unit::au, unit::solar_mass, unit::year}; }
-        static constexpr units galactic()
-        {
-            return {unit::kiloparsec, unit::solar_mass, unit::megayear};
-        }
-
-        /** Dimensionless coordinates have no physical duration or mass conversion. */
-        static constexpr units normalized(double G = 1)
-        {
-            check_scale(G);
-            return {{1, {}}, {G, {}}, {1, {}}};
-        }
+        constexpr bool operator==(const unit_system&) const = default;
 
         [[nodiscard]] constexpr bool is_normalized() const
         {
@@ -104,14 +90,14 @@ namespace astro
             return value.count() / time.seconds;
         }
 
-        [[nodiscard]] constexpr double convert(double value, unit::length source) const
+        [[nodiscard]] constexpr double convert(double value, units::length source) const
         {
             require_physical();
             check_scale(source.meters);
             return value * source.meters / length.meters;
         }
 
-        [[nodiscard]] constexpr double convert(double value, unit::mass source) const
+        [[nodiscard]] constexpr double convert(double value, units::mass source) const
         {
             require_physical();
             check_scale(source.gm);
@@ -134,4 +120,19 @@ namespace astro
             check_scale(mass.gm);
         }
     };
+}
+
+namespace astro::units
+{
+    inline constexpr unit_system si{};
+    inline constexpr unit_system astronomical{au, solar_mass, year};
+    inline constexpr unit_system galactic{kiloparsec, solar_mass, megayear};
+
+    /** Dimensionless coordinates use numerical masses, distances and times. */
+    [[nodiscard]] constexpr unit_system normalized(double G = 1)
+    {
+        if (!numeric::positive_finite(G))
+            throw std::invalid_argument("Normalized G must be finite and positive");
+        return {{1, {}}, {G, {}}, {1, {}}};
+    }
 }

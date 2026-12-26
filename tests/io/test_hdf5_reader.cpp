@@ -52,7 +52,7 @@ namespace
     TYPED_TEST(ReaderTest, PhysicalTimesAndUnitLabelsRoundTrip)
     {
         using real = TypeParam;
-        particle::particle_batch<real> bodies(units::astronomical());
+        particle::particle_batch<real> bodies(units::astronomical);
         bodies.add({"Sun", 1});
         const auto source = nbody::make_system(bodies);
         auto sim = nbody::make_simulation<ode::ode_rk4<real>>(source, hours(12));
@@ -66,7 +66,7 @@ namespace
         ASSERT_TRUE(reader.metadata());
         const auto& settings = *reader.metadata()->settings;
         EXPECT_EQ(settings.units, (nbody::unit_labels{"AU", "Msun", "yr"}));
-        EXPECT_EQ(settings.gravity.G, units::astronomical().G());
+        EXPECT_EQ(settings.gravity.G, units::astronomical.G());
         EXPECT_EQ(settings.save_interval, static_cast<real>(1.0 / 365.25));
         EXPECT_EQ(reader.frame_count(), 3u);
     }

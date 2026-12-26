@@ -17,7 +17,7 @@ namespace astro::nbody
             if (is_empty(particles))
                 throw std::invalid_argument("Empty particle batch");
 
-            const auto units = particles.units().value_or(astro::units::si());
+            const auto units = particles.units().value_or(astro::units::si);
             const auto [softening, gravity, angle] = options;
             system_config<real> config{units.G(), softening, gravity, angle};
             if (!valid_config(config))

@@ -121,7 +121,7 @@ namespace astro::nbody
         }
 
         /** A label override must agree with the physical units used to compute gravity. */
-        inline unit_labels recording_units(std::optional<astro::units> units,
+        inline unit_labels recording_units(std::optional<astro::unit_system> units,
                                            const unit_labels& labels)
         {
             if (!units || units->is_normalized())

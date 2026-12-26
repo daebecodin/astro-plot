@@ -27,7 +27,7 @@ namespace astro::particle
     template<math::floating_point real>
     particle<real> particle_batch<real>::resolve(const body_properties& body) const
     {
-        const auto scales = units_.value_or(astro::units::si());
+        const auto scales = units_.value_or(astro::units::si);
         return {body.name, body.mass.resolve<real>(scales), body.radius.resolve<real>(scales)};
     }
 
@@ -74,7 +74,7 @@ namespace astro::particle
         const auto slot = slot_for(primary);
         detail::check_primary(masses_[slot]);
         auto result = resolve(body);
-        const auto scales = units_.value_or(astro::units::si());
+        const auto scales = units_.value_or(astro::units::si);
         const auto gravity = scales.G();
         const auto total =
             static_cast<math::grav::constant_type<real>>(masses_[slot]) + result.mass;

@@ -33,7 +33,7 @@ namespace
 
     TEST(Api, DurationAndRecording)
     {
-        particle_batch bodies(units::astronomical(), {.name = "Sun", .mass = 1});
+        particle_batch bodies(units::astronomical, {.name = "Sun", .mass = 1});
         bodies.add({.name = "Earth", .mass = earth_masses(1)}, {.semi_major_axis = au(1)});
         auto source = make_system(bodies);
         auto sim = make_simulation<fixed::leapfrog>(source, hours(12));
@@ -58,9 +58,9 @@ namespace
 
     TEST(Api, CustomUnitsAndSolverFamilies)
     {
-        constexpr units scales{unit::kilometer, unit::earth_mass, unit::day};
+        constexpr unit_system scales{units::kilometer, units::earth_mass, units::day};
         static_assert(scales.convert(hours(12)) == 0.5);
-        static_assert(scales == units{unit::kilometer, unit::earth_mass, unit::day});
+        static_assert(scales == unit_system{units::kilometer, units::earth_mass, units::day});
         particle_batch bodies(scales);
         bodies.set_primary({"Earth", earth_masses(1), kilometers(6371)});
         math::orbit::orbital_elements<double> orbit{.semi_major_axis = 7000};

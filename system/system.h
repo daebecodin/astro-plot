@@ -30,9 +30,9 @@ namespace astro::nbody
                 : system(particle::particle_batch<real>(particles), options)
             {}
 
-            [[nodiscard]] astro::units units() const noexcept
+            [[nodiscard]] astro::unit_system units() const noexcept
             {
-                return particles_.units().value_or(astro::units::si());
+                return particles_.units().value_or(astro::units::si);
             }
 
             /** Reject overflow and underflow before narrowing to the solver precision. */

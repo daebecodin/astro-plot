@@ -27,9 +27,9 @@ namespace astro::particle
             particle_batch() = default;
 
             /** Inputs already use these units. Omitted units imply SI. */
-            explicit particle_batch(astro::units units) : units_(units) {}
+            explicit particle_batch(astro::unit_system units) : units_(units) {}
 
-            particle_batch(astro::units scales, const body_properties& primary)
+            particle_batch(astro::unit_system scales, const body_properties& primary)
                 : particle_batch(scales)
             {
                 set_primary(primary);
@@ -96,7 +96,7 @@ namespace astro::particle
             [[nodiscard]] std::size_t size() const noexcept { return ids_.size(); }
 
         private:
-            std::optional<astro::units> units_;
+            std::optional<astro::unit_system> units_;
             std::optional<particle_id> primary_;
             particle<real> resolve(const body_properties& body) const;
 
