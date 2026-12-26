@@ -23,6 +23,7 @@ add_executable(ode_tests
     analysis/test_conservation.cpp
     analysis/test_measurements.cpp
     math/test_vec3_soa.cpp
+    math/test_orbit.cpp
     math/test_orbital_drift.cpp
     particle/test_particle_batch.cpp
     particle/test_initialization.cpp

@@ -77,17 +77,17 @@ namespace astro::math::orbit
                 numeric::nonzero(energy);
         }
 
-        /** Elliptic Kepler equation with finite anomaly and 0 ≤ e < 1. */
+        /** Elliptic orbit with finite anomaly and 0 ≤ e < 1. */
         template<math::floating_point real>
-        constexpr bool valid_kepler_equation_inputs(real eccentric_anomaly, real e)
+        constexpr bool valid_elliptic_anomaly(real anomaly, real e)
         {
             return numeric::in_half_open_range(e, real{0}, real{1}) &&
-                numeric::finite(eccentric_anomaly);
+                numeric::finite(anomaly);
         }
 
-        /** Require finite a and finite, nonnegative e before computing p. */
+        /** Require finite a and finite, nonnegative e before computing distances. */
         template<math::floating_point real>
-        constexpr bool valid_semi_latus_rectum_inputs(real a, real e)
+        constexpr bool valid_conic_inputs(real a, real e)
         {
             return numeric::finite(a) && numeric::nonnegative_finite(e);
         }
@@ -177,6 +177,43 @@ namespace astro::math::orbit
         return -(mu / real{2}) / energy;
     }
 
+    /** Closest distance q = a(1 − e). Hyperbolic orbits use negative a. */
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real periapsis_distance(real a, real e)
+    {
+        if (!detail::valid_conic_inputs(a, e))
+            throw std::domain_error("Invalid semi-major axis or eccentricity");
+
+        const real q = a * (real{1} - e);
+        if (!numeric::positive_finite(q))
+            throw std::domain_error("Periapsis requires a consistent elliptical or hyperbolic orbit");
+        return q;
+    }
+
+    /** Farthest distance Q = a(1 + e) exists only for a bound ellipse. */
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real apoapsis_distance(real a, real e)
+    {
+        if (!numeric::positive_finite(a) || !numeric::in_half_open_range(e, real{0}, real{1}))
+            throw std::domain_error("Apoapsis requires a bound elliptical orbit");
+
+        const real Q = a * (real{1} + e);
+        if (!numeric::finite(Q))
+            throw std::overflow_error("Apoapsis exceeds simulation precision");
+        return Q;
+    }
+
+    /** Approximate Hill radius a ∛(m / 3M) for a nearly circular orbit with m ≪ M. */
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real hill_radius(real a, real mass, real primary_mass)
+    {
+        if (!numeric::all_positive_finite(a, primary_mass) || !physical::valid_mass(mass))
+            throw std::domain_error("Invalid orbital size or masses for Hill radius");
+
+        const real ratio = std::cbrt(mass) / std::cbrt(primary_mass);
+        return a * (ratio / std::cbrt(real{3}));
+    }
+
     /** Bound orbit period, T = 2π√(a³ / μ) for positive a and μ. */
     template<math::floating_point real>
     constexpr real orbital_period(real a, real mu)
@@ -206,18 +243,38 @@ namespace astro::math::orbit
     template<math::floating_point real>
     constexpr real kepler_equation(real eccentric_anomaly, real e)
     {
-        if (!detail::valid_kepler_equation_inputs(eccentric_anomaly, e))
+        if (!detail::valid_elliptic_anomaly(eccentric_anomaly, e))
             throw std::domain_error(
                 "Kepler's equation requires an elliptical orbit and a finite anomaly");
 
         return eccentric_anomaly - e * std::sin(eccentric_anomaly);
     }
 
+    /** Elliptic E from true anomaly ν using tan(E/2) = √((1−e)/(1+e)) tan(ν/2). */
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real eccentric_anomaly(real true_anomaly, real e)
+    {
+        if (!detail::valid_elliptic_anomaly(true_anomaly, e))
+            throw std::domain_error("Eccentric anomaly requires an ellipse and finite true anomaly");
+
+        const real half = true_anomaly / real{2};
+        const real y = std::sqrt(real{1} - e) * std::sin(half);
+        const real x = std::sqrt(real{1} + e) * std::cos(half);
+        return numeric::wrap_angle(real{2} * std::atan2(y, x));
+    }
+
+    /** Elliptic M from true anomaly ν in radians, wrapped to [0, 2π). */
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real mean_anomaly(real true_anomaly, real e)
+    {
+        return numeric::wrap_angle(kepler_equation(eccentric_anomaly(true_anomaly, e), e));
+    }
+
     /** Semi-latus rectum, p = a(1 − e²) for an ellipse or hyperbola. */
     template<math::floating_point real>
     constexpr real semi_latus_rectum(real a, real e)
     {
-        if (!detail::valid_semi_latus_rectum_inputs(a, e))
+        if (!detail::valid_conic_inputs(a, e))
             throw std::domain_error("Invalid semi-major axis or eccentricity");
 
         real p { a * (real{1} - e) * (real{1} + e) };
