@@ -7,6 +7,8 @@ namespace
     using namespace astro;
 
     constexpr auto solar = units::astronomical;
+    static_assert(resolve<double>(2.0, units::normalized()) == 2.0);
+    static_assert(resolve<double>(kilometers(2), units::si) == 2000.0);
     static_assert(years(1) == days(365.25));
     static_assert(hours(0.5) == minutes(30));
     static_assert(units::si.convert(years(1)) == 31'557'600);

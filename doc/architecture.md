@@ -50,6 +50,19 @@ factory converts the initial step once. Duration overloads convert at entry, and
 recorder resolves scheduled times when a session starts. Neither the force loop nor the
 interpolator performs unit conversions.
 
+## Orbital initialization
+
+`bodies.add(properties, orbit)` uses the default primary. The overload
+`bodies.add(primary, properties, orbit)` selects a primary for that insertion only.
+Both resolve a numerical or tagged semi-major axis through `astro::resolve<real>`.
+For example, in SI units, `2000.0` and `kilometers(2)` give the same axis.
+
+In `astro::math::grav`, `gravitational_parameter(m, G)` returns Gm for one source.
+The two-body overload `gravitational_parameter(M, m, G)` requires the third argument
+and returns G(M + m). A massless tracer therefore uses GM. The particle helper
+`detail::relative_state` computes Cartesian position and velocity relative to the primary.
+The batch adds the primary's position and velocity before storing the particle.
+
 ## Gravity evaluation
 
 The default `gravity_solver::direct` updates both particles in each unordered pair.

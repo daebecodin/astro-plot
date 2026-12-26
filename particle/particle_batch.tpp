@@ -20,13 +20,14 @@ namespace astro::particle
     template<math::floating_point real>
     void particle_batch<real>::append(particle_id id, const particle<real>& body)
     {
+        const auto& [name, mass, radius, position, velocity] = body;
         auto& [pos, vel] = initial_state_;
         ids_.push_back(id);
-        names_.push_back(body.name);
-        masses_.push_back(body.mass);
-        radii_.push_back(body.radius);
-        pos.push_back(body.position);
-        vel.push_back(body.velocity);
+        names_.push_back(name);
+        masses_.push_back(mass);
+        radii_.push_back(radius);
+        pos.push_back(position);
+        vel.push_back(velocity);
     }
 
     /** Restore the old length of every field, including those already extended by append(). */

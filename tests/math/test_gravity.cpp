@@ -2,11 +2,20 @@
 #include "system/system_config.h"
 
 #include <gtest/gtest.h>
+#include <limits>
 #include <type_traits>
 
 namespace
 {
     using namespace astro;
+    TEST(Gravity, TwoBodyParameterWidensBeforeAddingMasses)
+    {
+        using math::grav::gravitational_parameter;
+        constexpr float mass = std::numeric_limits<float>::max();
+        static_assert(gravitational_parameter(mass, mass, 0.5) == mass);
+        EXPECT_THROW((void)gravitational_parameter(mass, mass, 1), std::invalid_argument);
+    }
+
     TEST(Gravity, FloatKeepsSIConstantUntilMultiplication)
     {
         constexpr nbody::system_config<float> config{};
@@ -46,6 +55,8 @@ namespace
                 using namespace math::grav;
                 static_assert(std::is_same_v<decltype(gravitational_parameter(m, g)), T>);
                 EXPECT_EQ(gravitational_parameter(m, g), 16);
+                EXPECT_EQ(gravitational_parameter(m, r, g), 20);
+                EXPECT_EQ(gravitational_parameter(m, zero, g), gravitational_parameter(m, g));
                 EXPECT_EQ(accel_mag(m, r, g), 4);
                 EXPECT_EQ(accel_mag(m, d2, g), 4);
                 EXPECT_EQ(accel_mag(m, d3, g), 4);

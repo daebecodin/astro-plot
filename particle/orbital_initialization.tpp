@@ -3,6 +3,7 @@
 #include "particle_batch.h"
 #include "math/mechanics.h"
 #include "math/grav.h"
+#include "math/quantity.h"
 
 namespace astro::particle
 {
@@ -22,13 +23,26 @@ namespace astro::particle
             const auto [dx, dy, dz] = offset;
             return {x + dx, y + dy, z + dz};
         }
+
+        /** Convert the orbit relative to its primary. The period is a derived quantity. */
+        template<math::floating_point real, typename Axis>
+        auto relative_state(const math::orbit::orbital_elements<real, Axis>& orbit,
+                            real mu, const unit_system& scales)
+        {
+            const auto& [semi_major_axis, eccentricity, inclination, ascending_node,
+                         periapsis, true_anomaly, _] = orbit;
+            const auto axis = astro::resolve<real>(semi_major_axis, scales);
+            return math::orbit::keplerian_to_cartesian(
+                axis, eccentricity, inclination, ascending_node, periapsis, true_anomaly, mu);
+        }
     }
 
     template<math::floating_point real>
     particle<real> particle_batch<real>::resolve(const body_properties& body) const
     {
+        const auto& [name, mass, radius] = body;
         const auto scales = units_.value_or(astro::units::si);
-        return {body.name, body.mass.resolve<real>(scales), body.radius.resolve<real>(scales)};
+        return {name, mass.resolve<real>(scales), radius.resolve<real>(scales)};
     }
 
     template<math::floating_point real>
@@ -75,21 +89,8 @@ namespace astro::particle
         detail::check_primary(masses_[slot]);
         auto result = resolve(body);
         const auto scales = units_.value_or(astro::units::si);
-        const auto gravity = scales.G();
-        const auto total =
-            static_cast<math::grav::constant_type<real>>(masses_[slot]) + result.mass;
-        const auto mu = numeric::checked_cast<real>(gravity * total);
-        const auto axis = [&]() -> real
-        {
-            if constexpr (std::same_as<Axis, length_input>)
-                return orbit.semi_major_axis.template resolve<real>(scales);
-            else
-                return orbit.semi_major_axis;
-        }();
-        const auto [position, velocity] = math::orbit::keplerian_to_cartesian(
-            axis, orbit.eccentricity, orbit.inclination,
-            orbit.longitude_of_ascending_node, orbit.argument_of_periapsis,
-            orbit.true_anomaly, mu);
+        const auto mu = math::grav::gravitational_parameter(masses_[slot], result.mass, scales.G());
+        const auto [position, velocity] = detail::relative_state(orbit, mu, scales);
 
         const auto& [pos, vel] = initial_state_;
         result.position = detail::translate(position, pos.at(slot));

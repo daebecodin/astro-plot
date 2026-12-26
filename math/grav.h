@@ -78,6 +78,14 @@ namespace astro::math::grav
         return static_cast<real>(g * m);
     }
 
+    /** Relative two-body motion uses μ = G(M + m). Require G to preserve the (m, G) call. */
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real gravitational_parameter(real M, real m, constant_type<real> g)
+    {
+        const auto total = static_cast<constant_type<real>>(M) + m;
+        return numeric::checked_cast<real>(gravitational_parameter(total, g));
+    }
+
     /**
      * Acceleration toward the source, a = Gm d / s³, where d = source − target.
      * Coincident bodies need nonzero softening.
