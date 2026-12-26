@@ -43,6 +43,163 @@ namespace
     using Scalars = ::testing::Types<float, double>;
     TYPED_TEST_SUITE(WriterTest, Scalars);
 
+    TYPED_TEST(WriterTest, DiagnosticDatasetsPreserveSelectionBeforeFirstSample)
+    {
+        File file(this->path.string(), File::Excl);
+        const HighFive::AtomicType<TypeParam> type;
+        EXPECT_FALSE(io::detail::open_diagnostics(file, type));
+        io::detail::create_diagnostics<TypeParam>(file, {.save_every = 7, .timesteps = false}, 4);
+        const auto data = io::detail::open_diagnostics(file, type);
+        ASSERT_TRUE(data);
+        EXPECT_EQ(data->save_every, 7u);
+        EXPECT_EQ(io::detail::vector_length(data->times), 0u);
+        EXPECT_FALSE(data->timesteps);
+        EXPECT_TRUE(data->evaluations);
+        EXPECT_TRUE(data->rejections);
+        EXPECT_FALSE(file.exist("diagnostics/timestep"));
+        EXPECT_EQ(file.getDataSet("diagnostics/evaluations").getDataType(),
+                  HighFive::AtomicType<std::uint64_t>());
+    }
+
+    TYPED_TEST(WriterTest, DiagnosticColumnsMustMatchTheirOwnTimeAxis)
+    {
+        File file(this->path.string(), File::Excl);
+        const HighFive::AtomicType<TypeParam> type;
+        auto data = io::detail::create_diagnostics<TypeParam>(
+            file, {.save_every = 2, .evaluations = false, .rejections = false}, 0);
+        data.times.resize({3});
+        EXPECT_THROW(io::detail::open_diagnostics(file, type), std::invalid_argument);
+        ASSERT_TRUE(data.timesteps);
+        data.timesteps->resize({3});
+        EXPECT_TRUE(io::detail::open_diagnostics(file, type));
+        file.createDataSet("diagnostics/rejections", std::vector<TypeParam>(3));
+        EXPECT_THROW(io::detail::open_diagnostics(file, type), std::invalid_argument);
+    }
+
+    TYPED_TEST(WriterTest, StreamsDiagnosticsAcrossChunksAndSegmentsWithoutFrames)
+    {
+        using real = TypeParam;
+        nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
+        auto reference = sim;
+        nbody::record_options options{.save_every = 10000, .initial = false, .final = false,
+                                      .diagnostics_every = 2};
+        nbody::recorder<real> capture(options);
+        io::hdf5_writer<real> writer(this->path, {.compression = 4, .flush_on_record = false});
+        sim.record_steps(8193, capture, writer);
+        {
+            File file(this->path.string(), File::ReadOnly);
+            EXPECT_EQ(io::detail::vector_length(file.getDataSet("diagnostics/time")), 4096u);
+        }
+        sim.record_steps(5, capture, writer);
+        writer.close();
+        const auto history = reference.record_steps(8198, options);
+        const auto& expected = history.diagnostics();
+        File file(this->path.string(), File::ReadOnly);
+        EXPECT_EQ(io::detail::vector_length(file.getDataSet("trajectory/time")), 0u);
+        EXPECT_EQ(file.getDataSet("diagnostics/time").read<std::vector<real>>(), expected.times);
+        EXPECT_EQ(file.getDataSet("diagnostics/timestep").read<std::vector<real>>(),
+                  expected.timesteps);
+        EXPECT_EQ(file.getDataSet("diagnostics/evaluations").read<std::vector<std::size_t>>(),
+                  expected.evaluations);
+        EXPECT_EQ(file.getDataSet("diagnostics/rejections").read<std::vector<std::size_t>>(),
+                  expected.rejections);
+    }
+
+    TYPED_TEST(WriterTest, ExportsSelectedDiagnosticColumns)
+    {
+        using real = TypeParam;
+        nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
+        const auto history = sim.record_steps(9, {
+            .diagnostics = {.save_every = 3, .evaluations = false, .rejections = false}
+        });
+        io::hdf5_writer<real> writer(this->path);
+        writer.write(history);
+        writer.close();
+        File file(this->path.string(), File::ReadOnly);
+        const auto data = io::detail::open_diagnostics(file, HighFive::AtomicType<real>());
+        ASSERT_TRUE(data);
+        EXPECT_EQ(io::detail::diagnostic_settings(*data), history.diagnostic_settings());
+        EXPECT_EQ(file.getDataSet("diagnostics/time").read<std::vector<real>>(),
+                  history.diagnostics().times);
+        EXPECT_EQ(file.getDataSet("diagnostics/timestep").read<std::vector<real>>(),
+                  history.diagnostics().timesteps);
+    }
+
+    TYPED_TEST(WriterTest, PreservesDiagnosticSettingsWithoutSamples)
+    {
+        using real = TypeParam;
+        nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
+        nbody::recorder<real> capture({.diagnostics_every = 10});
+        io::hdf5_writer<real> writer(this->path);
+        sim.record_steps(1, capture, writer);
+        writer.close();
+        File file(this->path.string(), File::ReadOnly);
+        const auto data = io::detail::open_diagnostics(file, HighFive::AtomicType<real>());
+        ASSERT_TRUE(data);
+        EXPECT_EQ(data->save_every, 10u);
+        EXPECT_EQ(io::detail::vector_length(data->times), 0u);
+    }
+
+    TYPED_TEST(WriterTest, ManualTrajectoryPreservesDiagnosticCadenceOnExport)
+    {
+        nbody::trajectory<TypeParam> history(this->ids);
+        const nbody::diagnostic_options options{.save_every = 2, .rejections = false};
+        history.append_diagnostic(1, 0.5, {.evaluations = 2}, options);
+        io::hdf5_writer<TypeParam> writer(this->path);
+        writer.write(history);
+        writer.close();
+        const auto restored = io::hdf5_reader<TypeParam>(this->path).read();
+        EXPECT_EQ(restored.diagnostic_settings(), options);
+        EXPECT_EQ(restored.diagnostics().evaluations, history.diagnostics().evaluations);
+        EXPECT_FALSE(restored.metadata());
+    }
+
+    TYPED_TEST(WriterTest, RejectsCounterRegressionAcrossFlushWithoutLosingSamples)
+    {
+        io::hdf5_writer<TypeParam> writer(this->path);
+        writer.initialize(this->ids, false);
+        const nbody::diagnostic_options options{.save_every = 1};
+        EXPECT_THROW(writer.append_diagnostic(1, 0, {}, {.save_every = 2}),
+                     std::invalid_argument);
+        writer.append_diagnostic(1, 1, {.rejected = 1, .evaluations = 9}, options);
+        writer.flush();
+        EXPECT_THROW(writer.append_diagnostic(2, 1, {.rejected = 1, .evaluations = 8}, options),
+                     std::invalid_argument);
+        EXPECT_THROW(writer.append_diagnostic(2, 1, {.rejected = 0, .evaluations = 10}, options),
+                     std::invalid_argument);
+        writer.append_diagnostic(2, 1, {.rejected = 1, .evaluations = 10}, options);
+        writer.close();
+        auto samples = io::hdf5_reader<TypeParam>(this->path).diagnostics();
+        EXPECT_EQ(samples.evaluations, (std::vector<std::size_t>{9, 10}));
+        EXPECT_EQ(samples.rejections, (std::vector<std::size_t>{1, 1}));
+    }
+
+    TYPED_TEST(WriterTest, InterruptedRecordingPreservesEarlierSamples)
+    {
+        using real = TypeParam;
+        struct InterruptedWriter : io::hdf5_writer<real>
+        {
+            using io::hdf5_writer<real>::hdf5_writer;
+            void append_diagnostic(real time, real dt, nbody::run_counts counts,
+                                   const nbody::diagnostic_options& options)
+            {
+                if (counts.accepted == 2)
+                    throw std::runtime_error("Interrupted before second diagnostic");
+                io::hdf5_writer<real>::append_diagnostic(time, dt, counts, options);
+            }
+        };
+        nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
+        nbody::recorder<real> capture({.diagnostics_every = 1});
+        InterruptedWriter writer(this->path);
+        EXPECT_THROW(sim.record_steps(3, capture, writer), std::runtime_error);
+        writer.close();
+        auto history = io::hdf5_reader<real>(this->path).read();
+        ASSERT_TRUE(history.metadata());
+        EXPECT_TRUE(history.metadata()->interrupted);
+        EXPECT_EQ(history.metadata()->counts.accepted, 2u);
+        EXPECT_EQ(history.diagnostics().times.size(), 1u);
+    }
+
     TYPED_TEST(WriterTest, DeferredCheckpointsKeepFramesAndStatisticsTogether)
     {
         using real = TypeParam;

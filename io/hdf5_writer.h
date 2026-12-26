@@ -1,6 +1,6 @@
 #pragma once
 
-#include "hdf5_metadata.h"
+#include "hdf5_diagnostics.h"
 #include "simulation/trajectory.h"
 #include <algorithm>
 #include <concepts>
@@ -36,11 +36,20 @@ namespace astro::io {
             hdf5_options options;
             detail::datasets_type datasets;
             chunk_type chunk;
+            std::optional<detail::diagnostic_datasets> diagnostics;
+            nbody::diagnostic_history<real> pending;
+            std::size_t diagnostics_written{};
+            std::optional<real> last_diagnostic;
+            nbody::run_counts last_counts{};
             std::optional<run_type> run;
             std::size_t capacity{};
             real last{};
             std::optional<HighFive::Group> statistics;
             bool dirty{};
+
+            std::size_t diagnostic_count() const noexcept {
+                return diagnostics_written + pending.times.size();
+            }
         };
 
         std::unique_ptr<output_state> output_;
@@ -74,6 +83,10 @@ namespace astro::io {
         void create_datasets(output_state& out);
         void write_batch(const chunk_type& chunk);
         void drain(output_state& out);
+        void create_diagnostics(output_state& out, const nbody::diagnostic_options& options);
+        void prepare_diagnostics(output_state& out, const nbody::diagnostic_options& options);
+        void write_batch(const nbody::diagnostic_history<real>& samples);
+        void drain_diagnostics(output_state& out);
 
     public:
         explicit hdf5_writer(const std::filesystem::path& path, hdf5_options options = {}) {
@@ -100,6 +113,8 @@ namespace astro::io {
 
         void initialize(std::span<const id_type> ids, bool velocities);
         void append(real time, const ode::state<real>& state);
+        void append_diagnostic(real time, real dt, nbody::run_counts counts,
+                               const nbody::diagnostic_options& options);
         void write(const nbody::trajectory<real>& history);
         void set_metadata(const run_type& run);
         void flush();

@@ -79,6 +79,8 @@ namespace astro::io::detail {
         fields("accepted", run.counts.accepted);
         fields("rejected", run.counts.rejected);
         fields("evaluations", run.counts.evaluations);
+        if (run.interrupted || fields.group.hasAttribute("interrupted"))
+            fields("interrupted", run.interrupted);
     }
 
     /** Older schema 1 recordings used direct gravity and have neither attribute. */

@@ -25,20 +25,12 @@ namespace astro::io {
         std::ranges::transform(ids(), std::back_inserter(values), &id_type::value);
         out.file.createGroup(schema::particles);
         out.file.createDataSet(schema::ids, values);
-        auto create = [&](const std::string& name, std::vector<std::size_t> shape) {
-            HighFive::DataSetCreateProps props;
-            props.add(HighFive::Chunking(std::vector<hsize_t>(shape.begin(), shape.end())));
-            if (out.options.compression)
-                props.add(HighFive::Deflate(out.options.compression));
-            auto maximum = shape;
-            maximum.front() = HighFive::DataSpace::UNLIMITED;
-            shape.front() = 0;
-            return out.file.template createDataSet<real>(name, HighFive::DataSpace(shape, maximum),
-                                                         props);
-        };
-        out.datasets.times = create(schema::time, {out.capacity});
+        const auto compression = out.options.compression;
+        out.datasets.times = detail::create_series<real>(out.file, schema::time, {out.capacity},
+                                                         compression);
         auto axis = [&](const std::string& name) {
-            return create(name, {out.capacity, particle_count()});
+            return detail::create_series<real>(out.file, name, {out.capacity, particle_count()},
+                                               compression);
         };
         out.datasets.positions = detail::axes(schema::positions, axis);
         if (has_velocities())
@@ -70,6 +62,70 @@ namespace astro::io {
         }
     }
 
+    template<math::floating_point real>
+    void hdf5_writer<real>::prepare_diagnostics(output_state& out,
+                                                const nbody::diagnostic_options& options) {
+        if (out.diagnostics) {
+            if (detail::diagnostic_settings(*out.diagnostics) != options)
+                throw std::invalid_argument("Diagnostic settings changed");
+            return;
+        }
+        if (out.run)
+            throw std::invalid_argument("Diagnostics disabled for this recording");
+        nbody::detail::check_diagnostic_options(options);
+        create_diagnostics(out, options);
+    }
+
+    template<math::floating_point real>
+    void hdf5_writer<real>::create_diagnostics(output_state& out,
+                                               const nbody::diagnostic_options& options) {
+        commit([&] {
+            out.diagnostics = detail::create_diagnostics<real>(out.file, options,
+                                                               out.options.compression);
+        });
+    }
+
+    template<math::floating_point real>
+    void hdf5_writer<real>::append_diagnostic(real time, real dt, nbody::run_counts counts,
+                                              const nbody::diagnostic_options& options) {
+        auto& out = active();
+        if (!particle_count())
+            throw std::logic_error("Initialize the writer before appending");
+        if (out.diagnostics || out.run)
+            prepare_diagnostics(out, options);
+        if (out.pending.times.empty() && out.last_diagnostic) {
+            nbody::detail::check_times<real>({&time, 1}, &*out.last_diagnostic);
+            nbody::detail::check_diagnostic_counts(counts, out.last_counts, options);
+        }
+        if (!out.pending.times.capacity())
+            out.pending.reserve(detail::diagnostic_capacity, options);
+        out.pending.append(time, dt, counts, options);
+        if (!out.diagnostics)
+            create_diagnostics(out, options);
+        out.dirty = true;
+        if (out.pending.times.size() == detail::diagnostic_capacity)
+            drain_diagnostics(out);
+    }
+
+    template<math::floating_point real>
+    void hdf5_writer<real>::write_batch(const nbody::diagnostic_history<real>& samples) {
+        auto& out = active();
+        commit([&] {
+            detail::write_diagnostics(*out.diagnostics, out.diagnostics_written, samples);
+        });
+        out.diagnostics_written += samples.times.size();
+        out.last_diagnostic = samples.times.back();
+        out.last_counts = samples.last_counts();
+    }
+
+    template<math::floating_point real>
+    void hdf5_writer<real>::drain_diagnostics(output_state& out) {
+        if (out.pending.times.empty())
+            return;
+        write_batch(out.pending);
+        out.pending.clear();
+    }
+
     /** Write coordinates first. Never retry partial HDF5 writes. */
     template<math::floating_point real>
     void hdf5_writer<real>::write_batch(const chunk_type& chunk) {
@@ -96,7 +152,19 @@ namespace astro::io {
 
     template<math::floating_point real>
     void hdf5_writer<real>::write(const nbody::trajectory<real>& history) {
+        const auto& samples = history.diagnostics();
+        const auto options = history.diagnostic_settings();
+        nbody::detail::check_diagnostic_columns(samples, options);
+        nbody::detail::check_diagnostic_history<real>(samples);
+        if (history.metadata()) {
+            nbody::detail::check_run(*history.metadata(), history.frame_count(), history.has_velocities());
+            nbody::detail::check_diagnostic_count(*history.metadata(), samples.times.size());
+        }
         initialize(history.ids(), history.has_velocities());
+        if (options.save_every || !samples.times.empty())
+            prepare_diagnostics(*output_, options);
+        if (!samples.times.empty())
+            write_batch(samples);
         for (const auto& chunk : nbody::detail::trajectory_access::chunks(history)) {
             frames_ += chunk.times.size();
             output_->last = chunk.times.back();
@@ -111,6 +179,7 @@ namespace astro::io {
     template<math::floating_point real> void hdf5_writer<real>::set_metadata(const run_type& run) {
         auto& out = active();
         nbody::detail::check_run(run, frame_count(), has_velocities());
+        nbody::detail::check_diagnostic_count(run, out.diagnostic_count());
         if (out.run && out.run->settings != run.settings)
             throw std::invalid_argument("Recording settings changed");
         if (!out.run) {
@@ -119,6 +188,10 @@ namespace astro::io {
             if (ids().empty() || !std::ranges::equal(run.settings->particles, ids(), {}, id))
                 throw std::invalid_argument("Mismatched particle order");
         }
+
+        /* Preserve enabled columns even before the first diagnostic sample. */
+        if (run.settings->diagnostics.save_every || out.diagnostics)
+            prepare_diagnostics(out, run.settings->diagnostics);
 
         /* Only the latest cumulative counters are needed at the next checkpoint. */
         out.run = run;
@@ -132,10 +205,13 @@ namespace astro::io {
         auto& out = active();
         if (!out.dirty)
             return;
-        if (out.run)
+        if (out.run) {
             nbody::detail::check_run(*out.run, frames_, velocities_);
+            nbody::detail::check_diagnostic_count(*out.run, out.diagnostic_count());
+        }
 
         drain(out);
+        drain_diagnostics(out);
         commit([&] {
             if (out.run) {
                 if (!out.statistics) {

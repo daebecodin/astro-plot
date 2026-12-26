@@ -1,6 +1,6 @@
 #pragma once
 
-#include "hdf5_metadata.h"
+#include "hdf5_diagnostics.h"
 #include "simulation/trajectory.h"
 
 namespace astro::io::detail {
@@ -38,7 +38,8 @@ namespace astro::io::detail {
     template<math::floating_point real>
     std::optional<nbody::run_metadata<real>> read_metadata(const File& file,
                                                            std::span<const id_type> ids,
-                                                           std::size_t frames, bool velocities) {
+                                                           std::size_t frames, bool velocities,
+                                                           nbody::diagnostic_options diagnostics) {
         if (!file.exist(schema::statistics)) {
             for (auto key : {schema::solver, schema::recording, schema::gravity, schema::units,
                              "particles/name", "particles/mass", "particles/radius"})
@@ -47,7 +48,9 @@ namespace astro::io::detail {
             return std::nullopt;
         }
         nbody::run_metadata<real> run{};
-        run.settings = read_settings<real>(file, ids);
+        auto settings = read_settings<real>(file, ids);
+        settings->diagnostics = diagnostics;
+        run.settings = std::move(settings);
         statistics(read_fields{file.getGroup(schema::statistics)}, run);
         nbody::detail::check_run(run, frames, velocities);
         return run;
