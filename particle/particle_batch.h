@@ -60,7 +60,7 @@ namespace astro::particle
             particle_id add(particle_id primary, const body_properties& body,
                             const math::orbit::orbital_elements<real, Axis>& orbit);
 
-            void move_to_center_of_mass();
+            void shift_to_barycentric_frame();
 
             /**
              * Return the former slot or nullopt. Later slots shift down in order and IDs stay

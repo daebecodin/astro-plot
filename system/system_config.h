@@ -15,6 +15,9 @@ namespace astro::nbody
         real softening{};
         gravity_solver gravity = gravity_solver::direct;
         real opening_angle = real{0.5};
+
+        /** Subtract the initial center-of-mass position and velocity once. */
+        bool shift_to_barycentric_frame = false;
     };
 
     /** Gravity parameters in the simulation's unit system. */

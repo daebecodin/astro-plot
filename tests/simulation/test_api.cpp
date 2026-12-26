@@ -22,13 +22,53 @@ namespace
         EXPECT_THROW(bodies.set_primary(satellite), std::invalid_argument);
         bodies.set_primary(planet);
         EXPECT_EQ(bodies.size(), 3u);
-        bodies.move_to_center_of_mass();
+        bodies.shift_to_barycentric_frame();
         const auto& [pos, vel] = bodies.initial_state();
         EXPECT_DOUBLE_EQ(math::mech::center_of_mass(bodies.masses(), pos).x, 0);
         EXPECT_DOUBLE_EQ(math::mech::center_of_mass_velocity(bodies.masses(), vel).y, 0);
         EXPECT_DOUBLE_EQ(pos.x[1] - pos.x[0], 2);
         bodies.erase(planet);
         EXPECT_FALSE(bodies.primary());
+    }
+
+    TEST(Api, BarycentricShiftIsOptionalAndPreservesRelativeMotion)
+    {
+        particle_batch bodies(units::normalized(2));
+        bodies.add({"A", 3, 0, {2, 0, 0}, {0, 4, 0}});
+        bodies.add({"B", 1, 0, {6, 0, 0}, {0, 8, 0}});
+        auto original = bodies;
+        const auto unchanged = make_system(original);
+        EXPECT_EQ(unchanged->initial_state().pos.x[0], 2);
+        EXPECT_EQ(unchanged->initial_state().vel.y[0], 4);
+
+        const auto shifted = make_system(bodies, {
+            .softening = 0.125,
+            .gravity = gravity_solver::barnes_hut,
+            .opening_angle = 0.25,
+            .shift_to_barycentric_frame = true
+        });
+        const auto& [pos, vel] = shifted->initial_state();
+        EXPECT_EQ(pos.x[0], -1);
+        EXPECT_EQ(pos.x[1], 3);
+        EXPECT_EQ(vel.y[0], -1);
+        EXPECT_EQ(vel.y[1], 3);
+        const auto& config = shifted->config();
+        EXPECT_EQ(config.G, 2);
+        EXPECT_EQ(config.softening, 0.125);
+        EXPECT_EQ(config.gravity, gravity_solver::barnes_hut);
+        EXPECT_EQ(config.opening_angle, 0.25);
+    }
+
+    TEST(Api, UndefinedBarycenterPreservesBatch)
+    {
+        particle_batch bodies;
+        bodies.add({"Tracer", 0, 0, {1, 2, 3}, {4, 5, 6}});
+        EXPECT_THROW((void)make_system(bodies, {.shift_to_barycentric_frame = true}),
+                     std::domain_error);
+        ASSERT_EQ(bodies.size(), 1u);
+        EXPECT_EQ(bodies.initial_state().pos.x[0], 1);
+        EXPECT_EQ(bodies.initial_state().vel.z[0], 6);
+        EXPECT_NO_THROW((void)make_system(bodies));
     }
 
     TEST(Api, DurationAndRecording)

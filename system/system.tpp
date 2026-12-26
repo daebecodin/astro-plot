@@ -12,23 +12,35 @@ namespace astro::nbody
     {
         template<math::floating_point real>
         system_config<real> resolve_config(const particle::particle_batch<real>& particles,
-                                           system_options<real> options)
+                                           const system_options<real>& options)
         {
             if (is_empty(particles))
                 throw std::invalid_argument("Empty particle batch");
 
             const auto units = particles.units().value_or(astro::units::si);
-            const auto [softening, gravity, angle] = options;
+            const auto& [softening, gravity, angle, _] = options;
             system_config<real> config{units.G(), softening, gravity, angle};
             if (!valid_config(config))
                 throw std::invalid_argument("Invalid system configuration");
             return config;
         }
+
+        /** Shift before taking ownership so an undefined barycenter leaves the batch intact. */
+        template<math::floating_point real>
+        particle::particle_batch<real> prepare_particles(particle::particle_batch<real>& particles,
+                                                        const system_options<real>& options)
+        {
+            if (options.shift_to_barycentric_frame)
+                particles.shift_to_barycentric_frame();
+
+            return std::move(particles);
+        }
     }
 
     template<math::floating_point real>
     system<real>::system(particle::particle_batch<real>&& particles, system_options<real> options)
-        : config_{detail::resolve_config(particles, options)}, particles_{std::move(particles)}
+        : config_{detail::resolve_config(particles, options)},
+          particles_{detail::prepare_particles(particles, options)}
     {}
 
     /** Validate before taking ownership so a failed call preserves all particle storage. */

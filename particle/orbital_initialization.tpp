@@ -99,7 +99,7 @@ namespace astro::particle
 
     /** Subtract the barycenter and bulk velocity without pinning any particle. */
     template<math::floating_point real>
-    void particle_batch<real>::move_to_center_of_mass()
+    void particle_batch<real>::shift_to_barycentric_frame()
     {
         auto& [pos, vel] = initial_state_;
         const auto [x, y, z] = math::mech::center_of_mass(masses(), pos);
