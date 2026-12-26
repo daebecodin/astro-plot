@@ -23,6 +23,53 @@ namespace astro::nbody::detail
         }
     }
 
+    inline void check_diagnostic_options(const diagnostic_options& options)
+    {
+        const auto& [every, timesteps, evaluations, rejections] = options;
+        if (!every)
+            throw std::invalid_argument("Invalid diagnostic interval");
+        if (!timesteps && !evaluations && !rejections)
+            throw std::invalid_argument("Select at least one diagnostic quantity");
+    }
+
+    template<math::floating_point real>
+    void check_diagnostic_count(const run_metadata<real>& run, std::size_t size)
+    {
+        const auto every = run.settings->diagnostics.save_every;
+        const auto expected = every ? run.counts.accepted / every : 0;
+        if (size > expected || (!run.interrupted && size != expected))
+            throw std::invalid_argument("Diagnostic count differs from accepted-step cadence");
+    }
+
+    inline void check_diagnostic_counts(run_counts counts, run_counts previous,
+                                        const diagnostic_options& options)
+    {
+        if ((options.evaluations && counts.evaluations < previous.evaluations) ||
+            (options.rejections && counts.rejected < previous.rejected))
+            throw std::invalid_argument("Decreasing diagnostic counters");
+    }
+
+    inline void check_diagnostic_columns(const auto& samples, const diagnostic_options& options)
+    {
+        const auto& [times, timesteps, evaluations, rejections] = samples;
+        const auto size = times.size();
+        if (timesteps.size() != (options.timesteps ? size : 0) ||
+            evaluations.size() != (options.evaluations ? size : 0) ||
+            rejections.size() != (options.rejections ? size : 0))
+            throw std::invalid_argument("Diagnostic columns differ from recording settings");
+    }
+
+    template<math::floating_point real>
+    void check_diagnostic_history(const auto& samples)
+    {
+        const auto& [times, timesteps, evaluations, rejections] = samples;
+        check_times<real>(times);
+        for (const auto dt : timesteps)
+            ode::check_timestep(dt);
+        if (!std::ranges::is_sorted(evaluations) || !std::ranges::is_sorted(rejections))
+            throw std::invalid_argument("Decreasing diagnostic counters");
+    }
+
     /** A schedule or interval replaces the default every-step cadence. */
     inline void check_cadence(std::size_t every, const auto& interval, bool scheduled)
     {

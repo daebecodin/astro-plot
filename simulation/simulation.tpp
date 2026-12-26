@@ -97,7 +97,7 @@ namespace astro::nbody
         catch (...)
         {
             /* Keep accepted samples, without publishing a failed step as a final frame. */
-            try { recorder.end_run(solver_, storage); }
+            try { recorder.end_run(solver_, storage, true); }
             catch (...) { /* Preserve the original solver or storage exception. */ }
             throw;
         }

@@ -36,6 +36,13 @@ namespace astro::nbody
             return diagnostics_every ? diagnostics_every : diagnostics.save_every;
         }
 
+        [[nodiscard]] constexpr diagnostic_options resolved_diagnostics() const noexcept
+        {
+            auto resolved = diagnostics;
+            resolved.save_every = diagnostic_interval();
+            return resolved;
+        }
+
         bool operator==(const record_options&) const = default;
     };
 
@@ -78,7 +85,8 @@ namespace astro::nbody
             /** Simulation supplies solver statistics around each recorded segment. */
             void begin_run(const std::shared_ptr<const system<real>>& system, const auto& solver,
                            std::uint64_t run_id = 0);
-            void end_run(const auto& solver, recording_storage<real> auto& storage);
+            void end_run(const auto& solver, recording_storage<real> auto& storage,
+                         bool interrupted = false);
 
             void initial(real time, const ode::state<real>& state,
                          recording_storage<real> auto& storage);

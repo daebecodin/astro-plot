@@ -517,8 +517,12 @@ namespace
         EXPECT_EQ(history.metadata()->counts.evaluations, 6u);
         sim.reset();
         EXPECT_EQ(sim.solver().get_last_dt(), 0);
-        EXPECT_TRUE(sim.record_steps(1, capture).diagnostics().times.empty());
-        EXPECT_TRUE(sim.record_steps(3).diagnostics().times.empty());
+        const auto short_run = sim.record_steps(1, capture);
+        EXPECT_TRUE(short_run.diagnostics().times.empty());
+        EXPECT_EQ(short_run.diagnostic_settings(), nbody::diagnostic_options{.save_every = 2});
+        const auto disabled = sim.record_steps(3);
+        EXPECT_TRUE(disabled.diagnostics().times.empty());
+        EXPECT_EQ(disabled.diagnostic_settings().save_every, 0u);
     }
 
     TYPED_TEST(RecorderTest, DiagnosticSelectionIgnoresInterpolatedFrameTimes)
@@ -529,11 +533,37 @@ namespace
             .diagnostics = {.save_every = 2, .timesteps = false, .rejections = false}
         });
         EXPECT_EQ(history.frame_count(), 9u);
+        EXPECT_EQ(history.diagnostic_settings(),
+                  (nbody::diagnostic_options{.save_every = 2, .timesteps = false,
+                                             .rejections = false}));
         const auto& data = history.diagnostics();
         EXPECT_EQ(data.times, (std::vector<TypeParam>{0.5, 1}));
         EXPECT_EQ(data.evaluations, (std::vector<std::size_t>{2, 4}));
         EXPECT_TRUE(data.timesteps.empty());
         EXPECT_TRUE(data.rejections.empty());
+    }
+
+    TYPED_TEST(RecorderTest, StorageReceivesResolvedDiagnosticSettings)
+    {
+        struct DiagnosticSink : Sink<TypeParam>
+        {
+            nbody::diagnostic_options received;
+
+            void append_diagnostic(TypeParam, TypeParam, nbody::run_counts,
+                                   const nbody::diagnostic_options& options)
+            {
+                received = options;
+            }
+        } sink;
+
+        auto sim = this->fixed();
+        nbody::recorder<TypeParam> capture({
+            .diagnostics_every = 2, .diagnostics = {.evaluations = false}
+        });
+        sim.record_steps(2, capture, sink);
+        EXPECT_EQ(sink.received.save_every, 2u);
+        EXPECT_FALSE(sink.received.evaluations);
+        EXPECT_EQ(sink.received, capture.metadata()->settings->diagnostics);
     }
 
     TYPED_TEST(RecorderTest, InvalidDiagnosticsFailBeforeIntegration)

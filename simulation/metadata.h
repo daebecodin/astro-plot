@@ -36,6 +36,17 @@ namespace astro::nbody
         bool operator==(const adaptive_settings&) const = default;
     };
 
+    /** Zero disables sampling. Enabled columns share one accepted-step cadence. */
+    struct diagnostic_options
+    {
+        std::size_t save_every = 0;
+        bool timesteps = true;
+        bool evaluations = true;
+        bool rejections = true;
+
+        bool operator==(const diagnostic_options&) const = default;
+    };
+
     /** Immutable settings shared by a recorder and its output without retaining the system. */
     template<math::floating_point real>
     struct run_settings
@@ -51,6 +62,7 @@ namespace astro::nbody
         std::optional<real> save_interval;
         std::vector<real> save_times;
         bool velocities, initial, final;
+        diagnostic_options diagnostics{};
     };
 
     struct run_counts
@@ -68,6 +80,7 @@ namespace astro::nbody
         real start_time, end_time;
         run_counts counts{};
         std::size_t samples{};
+        bool interrupted{};
     };
 
     namespace detail
@@ -154,7 +167,8 @@ namespace astro::nbody
                 .save_times = recorder.save_times(),
                 .velocities = options.velocities,
                 .initial = options.initial,
-                .final = options.final};
+                .final = options.final,
+                .diagnostics = options.resolved_diagnostics()};
         }
     }
 }

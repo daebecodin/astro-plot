@@ -21,11 +21,10 @@ namespace astro::nbody
                 interval = options.save_interval->value;
             check_cadence(options.save_every, interval, !options.save_times.empty());
 
-            const auto& [every, timesteps, evaluations, rejections] = options.diagnostics;
-            if (options.diagnostics_every && every)
+            if (options.diagnostics_every && options.diagnostics.save_every)
                 throw std::invalid_argument("Select one diagnostic interval");
-            if (options.diagnostic_interval() && !timesteps && !evaluations && !rejections)
-                throw std::invalid_argument("Select at least one diagnostic quantity");
+            if (options.diagnostic_interval())
+                check_diagnostic_options(options.resolved_diagnostics());
 
             auto sorted = options.particles;
             std::ranges::sort(sorted);
@@ -144,12 +143,14 @@ namespace astro::nbody
     }
 
     template<math::floating_point real>
-    void recorder<real>::end_run(const auto& solver, recording_storage<real> auto& storage)
+    void recorder<real>::end_run(const auto& solver, recording_storage<real> auto& storage,
+                                 bool interrupted)
     {
         auto& run = metadata_.value();
         run.counts = current_counts(solver);
         run.end_time = solver.get_t();
         run.samples = samples_;
+        run.interrupted |= interrupted;
         if constexpr (requires { storage.set_metadata(*metadata_); })
             storage.set_metadata(*metadata_);
     }
@@ -291,7 +292,7 @@ namespace astro::nbody
             const auto every = options_.diagnostic_interval();
             if (every && steps_ % every == 0)
                 storage.append_diagnostic(solver.get_t(), solver.get_last_dt(),
-                                          current_counts(solver), options_.diagnostics);
+                                          current_counts(solver), options_.resolved_diagnostics());
         }
     }
 

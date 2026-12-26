@@ -44,10 +44,24 @@ namespace astro::nbody
 
             /** Diagnostic times are accepted step endpoints, independent of frame times. */
             [[nodiscard]] const auto& diagnostics() const noexcept { return diagnostics_; }
+
+            /** Manual storage can supply diagnostic settings without solver metadata. */
+            [[nodiscard]] diagnostic_options diagnostic_settings() const noexcept
+            {
+                if (metadata_ && metadata_->settings)
+                    return metadata_->settings->diagnostics;
+                return manual_diagnostics_;
+            }
+
             void append_diagnostic(real time, real dt, run_counts counts,
                                    const diagnostic_options& options)
             {
+                const bool first = diagnostics_.times.empty() && !metadata_;
+                if (!first && diagnostic_settings() != options)
+                    throw std::invalid_argument("Diagnostic settings changed");
                 diagnostics_.append(time, dt, counts, options);
+                if (first)
+                    manual_diagnostics_ = options;
             }
 
             /** Manually appended trajectories may have no solver metadata. */
@@ -72,6 +86,7 @@ namespace astro::nbody
             void append(chunk_type&& chunk);
 
             diagnostic_history<real> diagnostics_;
+            diagnostic_options manual_diagnostics_{};
             std::optional<run_metadata<real>> metadata_;
             std::vector<chunk_type> chunks_;
             std::vector<particle::particle_id> ids_;
@@ -98,6 +113,15 @@ namespace astro::nbody
         static std::span<const detail::chunk_type<real>> chunks(const trajectory<real>& history)
         {
             return history.chunks_;
+        }
+
+        template<math::floating_point real>
+        static void set_diagnostics(trajectory<real>& history, diagnostic_history<real>&& samples,
+                                    diagnostic_options options)
+        {
+            history.diagnostics_ = std::move(samples);
+            if (!history.metadata_)
+                history.manual_diagnostics_ = options;
         }
 
         template<math::floating_point real>

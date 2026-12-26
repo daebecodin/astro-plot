@@ -29,6 +29,50 @@ namespace
     using Scalars = ::testing::Types<float, double>;
     TYPED_TEST_SUITE(TrajectoryTest, Scalars);
 
+    TYPED_TEST(TrajectoryTest, DiagnosticSettingsDefaultWhenRunSettingsAreMissing)
+    {
+        nbody::trajectory<TypeParam> history(this->ids);
+        EXPECT_EQ(history.diagnostic_settings(), nbody::diagnostic_options{});
+        history.set_metadata({});
+        EXPECT_EQ(history.diagnostic_settings(), nbody::diagnostic_options{});
+    }
+
+    TYPED_TEST(TrajectoryTest, ManualDiagnosticsValidateBeforeChangingHistory)
+    {
+        nbody::trajectory<TypeParam> history(this->ids);
+        const nbody::diagnostic_options options{.save_every = 2};
+        const nbody::run_counts counts{.rejected = 2, .evaluations = 9};
+        EXPECT_THROW(history.append_diagnostic(1, 0, counts, options), std::invalid_argument);
+        EXPECT_EQ(history.diagnostic_settings().save_every, 0u);
+        history.append_diagnostic(1, 0.5, counts, options);
+        EXPECT_EQ(history.diagnostic_settings(), options);
+        EXPECT_THROW(history.append_diagnostic(2, 0.5, counts, {.save_every = 3}),
+                     std::invalid_argument);
+        EXPECT_THROW(history.append_diagnostic(2, 0.5, {.rejected = 1, .evaluations = 9}, options),
+                     std::invalid_argument);
+        EXPECT_THROW(history.append_diagnostic(2, 0.5, {.rejected = 2, .evaluations = 8}, options),
+                     std::invalid_argument);
+        EXPECT_THROW(history.append_diagnostic(std::numeric_limits<TypeParam>::infinity(),
+                                               0.5, counts, options), std::invalid_argument);
+        history.append_diagnostic(2, 0.5, counts, options);
+        EXPECT_EQ(history.diagnostics().times.size(), 2u);
+    }
+
+    TYPED_TEST(TrajectoryTest, DiagnosticBufferReusesOnlySelectedColumns)
+    {
+        nbody::diagnostic_history<TypeParam> data;
+        const nbody::diagnostic_options options{.save_every = 1, .evaluations = false};
+        data.reserve(32, options);
+        data.append(1, 1, {}, options);
+        data.clear();
+        const auto& [times, timesteps, evaluations, rejections] = data;
+        EXPECT_TRUE(times.empty() && timesteps.empty() && evaluations.empty() && rejections.empty());
+        EXPECT_GE(times.capacity(), 32u);
+        EXPECT_GE(timesteps.capacity(), 32u);
+        EXPECT_EQ(evaluations.capacity(), 0u);
+        EXPECT_GE(rejections.capacity(), 32u);
+    }
+
     TYPED_TEST(TrajectoryTest, OwnsSamplesAndPreservesParticleOrder)
     {
         nbody::trajectory<TypeParam> history(this->ids);
