@@ -82,7 +82,7 @@ namespace astro::ode
             void reset_rejections() noexcept { nreject_ = 0; }
 
             void advance(ode_function<real> auto& function, real dt);
-            void commit_step(real next_t, real proposed);
+            void commit_step(real next_t, real dt, real proposed);
             void reject_step(real dt, real proposed, std::size_t retries);
     };
 }

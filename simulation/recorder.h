@@ -1,6 +1,7 @@
 #pragma once
 
 #include "math/astro_time.h"
+#include "diagnostics.h"
 #include "metadata.h"
 #include "time_sampler.h"
 #include "system/system.h"
@@ -27,6 +28,13 @@ namespace astro::nbody
         bool initial = true;
         bool final = true;
         unit_labels units{};
+        std::size_t diagnostics_every = 0;
+        diagnostic_options diagnostics{};
+
+        [[nodiscard]] constexpr std::size_t diagnostic_interval() const noexcept
+        {
+            return diagnostics_every ? diagnostics_every : diagnostics.save_every;
+        }
 
         bool operator==(const record_options&) const = default;
     };
@@ -76,6 +84,8 @@ namespace astro::nbody
                          recording_storage<real> auto& storage);
             void sample(real time, const ode::state<real>& state,
                         recording_storage<real> auto& storage);
+            /** Capture solver diagnostics independently of the frame schedule. */
+            void sample(const auto& solver, recording_storage<real> auto& storage);
             void final(real time, const ode::state<real>& state,
                        recording_storage<real> auto& storage);
 
@@ -97,7 +107,7 @@ namespace astro::nbody
 
             void start_session(const std::shared_ptr<const system<real>>& system,
                                const auto& solver);
-            void update_counts(const auto& solver);
+            [[nodiscard]] run_counts current_counts(const auto& solver) const;
             void resolve_particles(const particle::particle_batch<real>& particles);
             void check_source(const particle::particle_batch<real>& particles) const;
             void check_state(real time, const ode::state<real>& state) const;

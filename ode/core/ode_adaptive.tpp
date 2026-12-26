@@ -68,10 +68,11 @@ namespace astro::ode
 
     /** Advance by the attempted dt. The proposal belongs to the following step. */
     template<typename Integrator, math::floating_point real>
-    void ode_adaptive<Integrator, real>::commit_step(real next_t, real proposed)
+    void ode_adaptive<Integrator, real>::commit_step(real next_t, real dt, real proposed)
     {
         this->integrator().commit_();
         this->t_ = next_t;
+        this->last_dt_ = dt;
         this->dt_ = proposed;
         ++this->nstep_;
         if (should_check_integrity(*this))
@@ -107,7 +108,7 @@ namespace astro::ode
             check_error(error);
             const real proposed = clamp_timestep(next_dt);
             if (accept_step(error))
-                return commit_step(next_t, proposed);
+                return commit_step(next_t, dt, proposed);
 
             reject_step(dt, proposed, retries);
             dt = proposed;

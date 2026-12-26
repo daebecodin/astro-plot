@@ -79,6 +79,8 @@ namespace
         solver.solve(this->system, 0.25, accepted);
         solver.solve_steps(this->system, 1, accepted);
         EXPECT_EQ(calls, 3u);
+        EXPECT_EQ(solver.get_last_dt(), 0.125);
+        EXPECT_EQ(solver.get_dt(), 0.25);
         EXPECT_EQ(solver.get_nreject(), 2u);
     }
 

@@ -130,6 +130,7 @@ namespace
     {
         this->solver.solve(this->system, 0.625, endpoint_policy::exact);
         EXPECT_EQ(this->solver.get_t(), 0.625);
+        EXPECT_EQ(this->solver.get_last_dt(), 0.125);
         EXPECT_EQ(this->solver.get_nstep(), 3u);
         EXPECT_EQ(this->solver.get_neval(), 6u);
         EXPECT_EQ(this->solver.get_dt(), 0.25);

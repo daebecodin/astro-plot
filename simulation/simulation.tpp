@@ -88,7 +88,7 @@ namespace astro::nbody
     {
         recorder.begin_run(forces_.system, solver_, run_id_.value);
         recorder.initial(time(), state(), storage);
-        auto accepted = [&] { recorder.sample(time(), state(), storage); };
+        auto accepted = [&] { recorder.sample(solver_, storage); };
         try
         {
             run(accepted);

@@ -499,6 +499,60 @@ namespace
         }
     }
 
+    TYPED_TEST(RecorderTest, DiagnosticCadenceContinuesAcrossRecordedSegments)
+    {
+        auto sim = this->fixed();
+        EXPECT_EQ(sim.solver().get_last_dt(), 0);
+        sim.step();
+        nbody::recorder<TypeParam> capture({.save_every = 5, .diagnostics_every = 2});
+        auto history = sim.record_steps(3, capture);
+        sim.solve_steps(2);
+        sim.record_steps(3, capture, history);
+
+        const auto& data = history.diagnostics();
+        EXPECT_EQ(data.times, (std::vector<TypeParam>{0.75, 1.75, 2.25}));
+        EXPECT_EQ(data.timesteps, (std::vector<TypeParam>{0.25, 0.25, 0.25}));
+        EXPECT_EQ(data.evaluations, (std::vector<std::size_t>{2, 4, 6}));
+        EXPECT_EQ(data.rejections, (std::vector<std::size_t>{0, 0, 0}));
+        EXPECT_EQ(history.metadata()->counts.evaluations, 6u);
+        sim.reset();
+        EXPECT_EQ(sim.solver().get_last_dt(), 0);
+        EXPECT_TRUE(sim.record_steps(1, capture).diagnostics().times.empty());
+        EXPECT_TRUE(sim.record_steps(3).diagnostics().times.empty());
+    }
+
+    TYPED_TEST(RecorderTest, DiagnosticSelectionIgnoresInterpolatedFrameTimes)
+    {
+        auto sim = this->fixed();
+        const auto history = sim.record(1, {
+            .save_interval = 0.125,
+            .diagnostics = {.save_every = 2, .timesteps = false, .rejections = false}
+        });
+        EXPECT_EQ(history.frame_count(), 9u);
+        const auto& data = history.diagnostics();
+        EXPECT_EQ(data.times, (std::vector<TypeParam>{0.5, 1}));
+        EXPECT_EQ(data.evaluations, (std::vector<std::size_t>{2, 4}));
+        EXPECT_TRUE(data.timesteps.empty());
+        EXPECT_TRUE(data.rejections.empty());
+    }
+
+    TYPED_TEST(RecorderTest, InvalidDiagnosticsFailBeforeIntegration)
+    {
+        auto sim = this->fixed();
+        EXPECT_THROW((void)sim.record_steps(1, {
+            .diagnostics_every = 1, .diagnostics = {.save_every = 2}
+        }), std::invalid_argument);
+        EXPECT_THROW((void)sim.record_steps(1, {
+            .diagnostics = {.save_every = 1, .timesteps = false,
+                            .evaluations = false, .rejections = false}
+        }), std::invalid_argument);
+        Sink<TypeParam> sink;
+        nbody::recorder<TypeParam> capture({.diagnostics_every = 1});
+        EXPECT_THROW(sim.record_steps(1, capture, sink), std::invalid_argument);
+        EXPECT_TRUE(sink.times.empty());
+        EXPECT_EQ(sim.time(), 0);
+    }
+
     TYPED_TEST(RecorderTest, AdaptiveRetriesNeverProduceSamples)
     {
         particle::particle_batch<TypeParam> bodies(units::normalized());
@@ -507,10 +561,21 @@ namespace
         auto system = nbody::make_system(bodies);
         nbody::simulation sim(system, ode::ode_rkf45<TypeParam>(1));
         auto reference = sim;
-        nbody::recorder<TypeParam> recorder;
+        nbody::recorder<TypeParam> recorder({.diagnostics_every = 1});
         auto data = sim.record(1, recorder);
         reference.solve(1);
         EXPECT_GT(sim.solver().get_nreject(), 0u);
+        const auto& diagnostics = data.diagnostics();
+        ASSERT_EQ(diagnostics.times.size(), sim.solver().get_nstep());
+        EXPECT_EQ(diagnostics.rejections.back(), sim.solver().get_nreject());
+        EXPECT_EQ(diagnostics.evaluations.back(), sim.solver().get_neval());
+        EXPECT_EQ(diagnostics.timesteps.back(), sim.solver().get_last_dt());
+        for (std::size_t i = 0; i < diagnostics.times.size(); ++i)
+        {
+            EXPECT_EQ(diagnostics.times[i], data.frame(i + 1).time);
+            const auto elapsed = diagnostics.times[i] - data.frame(i).time;
+            EXPECT_NEAR(diagnostics.timesteps[i], elapsed, std::numeric_limits<TypeParam>::epsilon());
+        }
         EXPECT_EQ(data.metadata()->counts.rejected, sim.solver().get_nreject());
         EXPECT_EQ(data.frame_count(), sim.solver().get_nstep() + 1);
         EXPECT_EQ(data.frame(data.frame_count() - 1).time, sim.time());

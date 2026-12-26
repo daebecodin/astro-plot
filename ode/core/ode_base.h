@@ -48,8 +48,11 @@ namespace astro::ode
                 /** Current simulation time. */
                 [[nodiscard]] real get_t() const noexcept { return t_; }
 
-                /** Current timestep. */
+                /** Configured fixed step or next adaptive proposal. */
                 [[nodiscard]] real get_dt() const noexcept { return dt_; }
+
+                /** Last accepted timestep, or zero before the first accepted step. */
+                [[nodiscard]] real get_last_dt() const noexcept { return last_dt_; }
 
                 /** Borrow the live solution. Copy it to keep a snapshot across steps. */
                 [[nodiscard]] const state<real>& get_sol() const noexcept { return sol_; }
@@ -100,6 +103,7 @@ namespace astro::ode
                 std::string method_;     /**< Numerical integration method. */
                 real t_ {};              /**< Simulation time of the current solution. */
                 real dt_ {};             /**< Current positive, finite timestep. */
+                real last_dt_ {};        /**< Actual step after retries or endpoint clipping. */
                 state<real> sol_;        /**< Solver-owned positions and velocities. */
                 std::size_t nstep_ {};   /**< Completed integration steps. */
                 std::size_t neval_ {};   /**< Derivative evaluations. */

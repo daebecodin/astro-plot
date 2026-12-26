@@ -1,6 +1,7 @@
 #pragma once
 
 #include "chunk.h"
+#include "diagnostics.h"
 #include "metadata.h"
 #include "ode/core/ode_state.h"
 #include "particle/particle_id.h"
@@ -41,6 +42,14 @@ namespace astro::nbody
                 return ids_;
             }
 
+            /** Diagnostic times are accepted step endpoints, independent of frame times. */
+            [[nodiscard]] const auto& diagnostics() const noexcept { return diagnostics_; }
+            void append_diagnostic(real time, real dt, run_counts counts,
+                                   const diagnostic_options& options)
+            {
+                diagnostics_.append(time, dt, counts, options);
+            }
+
             /** Manually appended trajectories may have no solver metadata. */
             [[nodiscard]] const auto& metadata() const noexcept { return metadata_; }
             void set_metadata(const run_metadata<real>& run) { metadata_ = run; }
@@ -62,6 +71,7 @@ namespace astro::nbody
 
             void append(chunk_type&& chunk);
 
+            diagnostic_history<real> diagnostics_;
             std::optional<run_metadata<real>> metadata_;
             std::vector<chunk_type> chunks_;
             std::vector<particle::particle_id> ids_;

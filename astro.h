@@ -24,6 +24,8 @@ namespace astro
     using recorder = nbody::recorder<real>;
     using trajectory = nbody::trajectory<real>;
 
+    using nbody::diagnostic_options;
+    using diagnostic_history = nbody::diagnostic_history<real>;
     using nbody::gravity_solver;
     using nbody::record_options;
     using nbody::simulation;

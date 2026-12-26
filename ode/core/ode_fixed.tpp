@@ -33,6 +33,7 @@ namespace astro::ode
 
         this->integrator().step_(function, dt);
         this->t_ = next;
+        this->last_dt_ = dt;
         ++this->nstep_;
         if (should_check_integrity(*this))
             check_sol_integrity(this->get_sol());

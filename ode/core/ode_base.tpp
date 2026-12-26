@@ -48,6 +48,7 @@ namespace astro::ode
         state<real> temp {initial_state};
         sol_ = std::move(temp);
         t_ = t;
+        last_dt_ = 0;
         nstep_ = 0;
         neval_ = 0;
         if constexpr (requires { integrator().reset_rejections(); })

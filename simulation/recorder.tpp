@@ -21,12 +21,24 @@ namespace astro::nbody
                 interval = options.save_interval->value;
             check_cadence(options.save_every, interval, !options.save_times.empty());
 
+            const auto& [every, timesteps, evaluations, rejections] = options.diagnostics;
+            if (options.diagnostics_every && every)
+                throw std::invalid_argument("Select one diagnostic interval");
+            if (options.diagnostic_interval() && !timesteps && !evaluations && !rejections)
+                throw std::invalid_argument("Select at least one diagnostic quantity");
+
             auto sorted = options.particles;
             std::ranges::sort(sorted);
             const bool duplicate = std::ranges::adjacent_find(sorted) != sorted.end();
             if (duplicate)
                 throw std::invalid_argument("Duplicate recording particle ID");
         }
+
+        template<typename Storage, typename real>
+        concept diagnostic_storage = requires(Storage& storage, real t, diagnostic_options options)
+        {
+            storage.append_diagnostic(t, t, run_counts{}, options);
+        };
 
         /** Plain append-only destinations can handle their own schema. */
         void check_destination(const auto& storage, std::span<const particle::particle_id> ids,
@@ -121,21 +133,23 @@ namespace astro::nbody
 
     /** Count only work done during recording, excluding ordinary solve calls between segments. */
     template<math::floating_point real>
-    void recorder<real>::update_counts(const auto& solver)
+    run_counts recorder<real>::current_counts(const auto& solver) const
     {
-        auto& run = metadata_.value();
+        auto counts = metadata_.value().counts;
         const auto now = detail::solver_counts(solver);
-        run.counts.accepted += now.accepted - baseline_.accepted;
-        run.counts.rejected += now.rejected - baseline_.rejected;
-        run.counts.evaluations += now.evaluations - baseline_.evaluations;
-        run.end_time = solver.get_t();
-        run.samples = samples_;
+        counts.accepted += now.accepted - baseline_.accepted;
+        counts.rejected += now.rejected - baseline_.rejected;
+        counts.evaluations += now.evaluations - baseline_.evaluations;
+        return counts;
     }
 
     template<math::floating_point real>
     void recorder<real>::end_run(const auto& solver, recording_storage<real> auto& storage)
     {
-        update_counts(solver);
+        auto& run = metadata_.value();
+        run.counts = current_counts(solver);
+        run.end_time = solver.get_t();
+        run.samples = samples_;
         if constexpr (requires { storage.set_metadata(*metadata_); })
             storage.set_metadata(*metadata_);
     }
@@ -236,6 +250,10 @@ namespace astro::nbody
                                  recording_storage<real> auto& storage)
     {
         check_state(time, state);
+        if constexpr (!detail::diagnostic_storage<decltype(storage), real>)
+            if (options_.diagnostic_interval())
+                throw std::invalid_argument("This destination cannot store solver diagnostics");
+
         /* Set up storage before the first sample, even when the initial frame is disabled. */
         if constexpr (requires { storage.initialize(ids(), options_.velocities); })
             if (!observed_time_)
@@ -262,6 +280,19 @@ namespace astro::nbody
         else if (numeric::zero(steps_ % options_.save_every))
             publish(time, selection(state), storage);
         observed_time_ = time;
+    }
+
+    template<math::floating_point real>
+    void recorder<real>::sample(const auto& solver, recording_storage<real> auto& storage)
+    {
+        sample(solver.get_t(), solver.get_sol(), storage);
+        if constexpr (detail::diagnostic_storage<decltype(storage), real>)
+        {
+            const auto every = options_.diagnostic_interval();
+            if (every && steps_ % every == 0)
+                storage.append_diagnostic(solver.get_t(), solver.get_last_dt(),
+                                          current_counts(solver), options_.diagnostics);
+        }
     }
 
     template<math::floating_point real>

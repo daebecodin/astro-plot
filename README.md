@@ -284,6 +284,46 @@ auto observations = sim.record(1.0, requested);
 
 See [recording options and storage](doc/architecture.md#recording-trajectories) for interpolation limits, run metadata, particle selection and custom destinations.
 
+### Solver diagnostics
+
+Set `diagnostics_every` to collect all three quantities every N accepted steps.
+Zero (the default) disables collection. The diagnostic clock is independent of
+trajectory frames, including interpolated samples.
+
+```cpp
+auto history = sim.record(years(1), {
+    .save_interval = days(5),
+    .diagnostics_every = 10
+});
+const auto& diagnostics = history.diagnostics();
+```
+
+Use `diagnostics` to select columns. This example keeps only the timestep history.
+
+```cpp
+auto history = sim.record_steps(500, {
+    .diagnostics = {
+        .save_every = 1,
+        .evaluations = false,
+        .rejections = false
+    }
+});
+```
+
+Set only one positive diagnostic interval. Each selected vector has one entry
+per `diagnostics.times` timestamp. Unselected vectors stay empty.
+
+- `timesteps` stores the actual step ending at that time, including endpoint
+  shortening. `sim.solver().get_last_dt()` returns this value, or zero after reset.
+  `get_dt()` gives the configured fixed step or next adaptive proposal.
+- `evaluations` and `rejections` are cumulative counts since recording started.
+  They include retries and exclude work between recorded segments.
+
+The first diagnostic sample comes after N accepted steps. Initial and final
+trajectory frames add no extra samples. A shared recorder continues the count
+across segments. Diagnostics are in memory only. Direct HDF5 recording rejects
+enabled diagnostics, and exporting a trajectory writes only frames and run metadata.
+
 ## Writing HDF5 trajectories
 
 Link your application to `astro_hdf5` and include `io/hdf5_writer.h`. A writer owns one output file. Reuse the same recorder and writer to continue a run.
