@@ -5,6 +5,8 @@
 #include "math/grav.h"
 #include "math/quantity.h"
 
+#include <tuple>
+
 namespace astro::particle
 {
     namespace detail
@@ -82,20 +84,46 @@ namespace astro::particle
     /** Convert the relative orbit using μ = G(M + m), then restore the primary's motion. */
     template<math::floating_point real>
     template<typename Axis>
-    particle_id particle_batch<real>::add(particle_id primary, const body_properties& body,
-                                         const math::orbit::orbital_elements<real, Axis>& orbit)
+    auto particle_batch<real>::orbital_state(
+        particle_id primary, real mass, const math::orbit::orbital_elements<real, Axis>& orbit) const
     {
         const auto slot = slot_for(primary);
         detail::check_primary(masses_[slot]);
-        auto result = resolve(body);
         const auto scales = units_.value_or(astro::units::si);
-        const auto mu = math::grav::gravitational_parameter(masses_[slot], result.mass, scales.G());
+        const auto mu = math::grav::gravitational_parameter(masses_[slot], mass, scales.G());
         const auto [position, velocity] = detail::relative_state(orbit, mu, scales);
 
         const auto& [pos, vel] = initial_state_;
-        result.position = detail::translate(position, pos.at(slot));
-        result.velocity = detail::translate(velocity, vel.at(slot));
+        return std::pair{detail::translate(position, pos.at(slot)),
+                         detail::translate(velocity, vel.at(slot))};
+    }
+
+    template<math::floating_point real>
+    template<typename Axis>
+    particle_id particle_batch<real>::add(particle_id primary, const body_properties& body,
+                                         const math::orbit::orbital_elements<real, Axis>& orbit)
+    {
+        auto result = resolve(body);
+        std::tie(result.position, result.velocity) = orbital_state(primary, result.mass, orbit);
         return add(result);
+    }
+
+    /** Initialize a pair at rest about its own barycenter. Leave the default primary alone. */
+    template<math::floating_point real>
+    template<typename Axis>
+    std::pair<particle_id, particle_id> particle_batch<real>::add_binary(
+        const body_properties& first, const body_properties& second,
+        const math::orbit::orbital_elements<real, Axis>& orbit)
+    {
+        auto a = resolve(first);
+        auto b = resolve(second);
+        const auto scales = units_.value_or(astro::units::si);
+        const auto mu = math::grav::gravitational_parameter(a.mass, b.mass, scales.G());
+        const auto [position, velocity] = detail::relative_state(orbit, mu, scales);
+
+        std::tie(a.position, b.position) = math::mech::barycentric_pair(position, a.mass, b.mass);
+        std::tie(a.velocity, b.velocity) = math::mech::barycentric_pair(velocity, a.mass, b.mass);
+        return insert_group([&] { return std::pair{add(a), add(b)}; });
     }
 
     /** Subtract the barycenter and bulk velocity without pinning any particle. */

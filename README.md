@@ -72,6 +72,12 @@ For normalized runs, use raw numbers. The default normalized G is 1. Move custom
 for one insertion. Angles are in radians. The primary moves under gravity like every other
 massive particle. Cartesian batches require no primary.
 
+Use `add(subsystem, orbit)` to place a group such as Earth and the Moon on an orbit
+around the default primary. The orbit describes the group's barycenter.
+**The subsystem hierarchy exists only during initialization.** Once the simulation
+begins, every particle participates in the same N-body gravity calculation.
+See [Orbital subsystems](doc/architecture.md#orbital-subsystems) for an example.
+
 By default, `make_system` preserves the supplied frame. Set `.shift_to_barycentric_frame = true`
 to subtract the center-of-mass position and velocity once at initialization. The shift
 preserves relative states and requires positive total mass. To inspect the shifted batch

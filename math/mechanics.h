@@ -13,6 +13,8 @@
 #include <cstddef>
 #include <span>
 #include <stdexcept>
+#include <type_traits>
+#include <utility>
 
 namespace astro::math::mech
 {
@@ -136,6 +138,25 @@ namespace astro::math::mech
             }
             return momentum;
         }
+    }
+
+    /** Split q = q₂ − q₁ so m₁q₁ + m₂q₂ = 0 for either position or velocity. */
+    template<template<typename> class Vector, math::floating_point real>
+        requires (std::same_as<Vector<real>, vec2<real>> || std::same_as<Vector<real>, vec3<real>>)
+    [[nodiscard]] constexpr auto barycentric_pair(const Vector<real>& relative,
+                                                 std::type_identity_t<real> m1,
+                                                 std::type_identity_t<real> m2)
+    {
+        detail::check_mass(m1);
+        detail::check_mass(m2);
+        const auto total = m1 + m2;
+        if (!physical::valid_total_mass(total))
+            throw std::domain_error("A barycentric pair requires positive finite total mass");
+
+        Vector<real> first{}, second{};
+        detail::add_weighted(first, relative, -m2 / total);
+        detail::add_weighted(second, relative, m1 / total);
+        return std::pair{first, second};
     }
 
     /** Kinetic energy in the supplied frame, K = ½ Σmᵢ|vᵢ|². */

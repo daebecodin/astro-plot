@@ -2,6 +2,7 @@
 
 #include "math/concepts.h"
 #include "math/quantity.h"
+#include "math/orbit.h"
 #include "math/vec3.h"
 
 #include <string>
@@ -14,6 +15,14 @@ namespace astro::particle
         std::string name;
         mass_input mass{};
         length_input radius{};
+    };
+
+    /** Input only. The batch stores the resolved Cartesian state. */
+    template<math::floating_point real = double>
+    struct orbital_body
+    {
+        body_properties body;
+        math::orbit::orbital_elements<real, length_input> orbit;
     };
 
     /** Initial physical properties of one particle. */

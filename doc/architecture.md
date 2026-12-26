@@ -63,6 +63,54 @@ and returns G(M + m). A massless tracer therefore uses GM. The particle helper
 `detail::relative_state` computes Cartesian position and velocity relative to the primary.
 The batch adds the primary's position and velocity before storing the particle.
 
+### Binary and collection initialization
+
+```cpp
+particle_batch bodies(units::astronomical);
+auto [a, b] = bodies.add_binary(
+    {.name = "A", .mass = solar_masses(1)},
+    {.name = "B", .mass = solar_masses(1)},
+    {.semi_major_axis = au(1)});
+```
+
+The elements describe B relative to A. Each star in this circular example starts
+0.5 AU from the origin. For either relative position or velocity q, the two values are
+−m₂q/(m₁ + m₂) and m₁q/(m₁ + m₂). Only the new pair is centered. Existing particles
+and the default primary stay unchanged.
+
+| Call | Input |
+|---|---|
+| `add(states)` | Cartesian bodies in the batch frame |
+| `add(group)` | Each `orbital_body` contains a body and orbit about the default primary |
+| `add(primary, group)` | The same grouped inputs about a specified particle ID |
+| `add(primary, properties, orbits)` | Equal-length arrays of body properties and orbital elements |
+
+Collections accept arrays, vectors or spans and return IDs in input order. If an insertion
+fails, the batch restores its particles and next ID. Reacquire borrowed views after an
+insertion attempt because storage may have moved.
+
+### Orbital subsystems
+
+The outer orbit describes the subsystem's barycenter relative to the selected primary.
+This example uses idealized circular orbits.
+
+```cpp
+particle_batch earth_system(units::astronomical, {"Earth", earth_masses(1)});
+earth_system.add({"Moon", earth_masses(0.0123)}, {.semi_major_axis = kilometers(384400)});
+
+particle_batch solar_system(units::astronomical, {"Sun", solar_masses(1)});
+auto ids = solar_system.add(earth_system, {.semi_major_axis = au(1)});
+```
+
+Use `add(primary, subsystem, orbit)` to choose another destination primary by ID.
+Both batches must use the same units. The source needs positive total mass and can
+include tracers. It needs no default primary.
+
+Astro subtracts the source center of mass and bulk velocity, then places the group
+using μ = G(M_primary + M_subsystem). The source stays reusable. The returned IDs
+belong to the destination in source storage order. Every member participates in
+the same gravity calculation as the other particles. No hierarchy persists.
+
 ## Gravity evaluation
 
 The default `gravity_solver::direct` updates both particles in each unordered pair.

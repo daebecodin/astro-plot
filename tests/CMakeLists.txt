@@ -25,6 +25,7 @@ add_executable(ode_tests
     math/test_vec3_soa.cpp
     math/test_orbital_drift.cpp
     particle/test_particle_batch.cpp
+    particle/test_initialization.cpp
     system/test_direct_gravity.cpp
     system/test_barnes_hut.cpp
     system/test_system.cpp

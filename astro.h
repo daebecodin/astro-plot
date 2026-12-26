@@ -17,6 +17,7 @@ namespace astro
     using particle::particle_id;
     using body = particle::particle<real>;
     using orbital_elements = math::orbit::orbital_elements<real, length_input>;
+    using orbital_body = particle::orbital_body<real>;
     using particle_batch = particle::particle_batch<real>;
     using recorder = nbody::recorder<real>;
     using trajectory = nbody::trajectory<real>;

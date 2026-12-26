@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace astro::particle
@@ -60,6 +61,34 @@ namespace astro::particle
             particle_id add(particle_id primary, const body_properties& body,
                             const math::orbit::orbital_elements<real, Axis>& orbit);
 
+            /** The relative orbit describes the second body as seen from the first. */
+            template<typename Axis = length_input>
+            std::pair<particle_id, particle_id> add_binary(
+                const body_properties& first, const body_properties& second,
+                const math::orbit::orbital_elements<real, Axis>& orbit);
+
+            /** Insert in input order. A failure preserves all existing bodies and IDs. */
+            std::vector<particle_id> add(std::span<const particle<real>> bodies);
+            std::vector<particle_id> add(std::span<const orbital_body<real>> bodies);
+            std::vector<particle_id> add(particle_id primary,
+                                         std::span<const orbital_body<real>> bodies);
+            std::vector<particle_id> add(
+                particle_id primary, std::span<const body_properties> bodies,
+                std::span<const math::orbit::orbital_elements<real, length_input>> orbits);
+
+            /**
+             * Copy the subsystem into this batch with its barycenter on the supplied orbit.
+             * The hierarchy exists only during initialization. All particles then participate
+             * in the same N-body gravity calculation.
+             */
+            template<typename Axis = length_input>
+            std::vector<particle_id> add(const particle_batch& subsystem,
+                                         const math::orbit::orbital_elements<real, Axis>& orbit);
+
+            template<typename Axis = length_input>
+            std::vector<particle_id> add(particle_id primary, const particle_batch& subsystem,
+                                         const math::orbit::orbital_elements<real, Axis>& orbit);
+
             void shift_to_barycentric_frame();
 
             /**
@@ -100,7 +129,13 @@ namespace astro::particle
             std::optional<particle_id> primary_;
             particle<real> resolve(const body_properties& body) const;
 
+            template<typename Axis>
+            auto orbital_state(particle_id primary, real mass,
+                               const math::orbit::orbital_elements<real, Axis>& orbit) const;
+
             /* Insertion and rollback keep every particle field at the same length. */
+            auto insert_group(auto insert);
+            std::vector<particle_id> add_many(std::size_t count, auto insert);
             void insert_at(particle_id id, const particle<real>& body, std::size_t slot);
             void invalidate(particle_id id, std::size_t slot);
             void reserve_ids(std::size_t extra);
@@ -136,5 +171,6 @@ namespace astro::particle
 }
 
 #include "particle_batch.tpp"
-
+#include "collection_initialization.tpp"
 #include "orbital_initialization.tpp"
+#include "subsystem_initialization.tpp"
