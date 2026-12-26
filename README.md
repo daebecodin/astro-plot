@@ -321,26 +321,35 @@ per `diagnostics.times` timestamp. Unselected vectors stay empty.
 
 The first diagnostic sample comes after N accepted steps. Initial and final
 trajectory frames add no extra samples. A shared recorder continues the count
-across segments. Diagnostics are in memory only. Direct HDF5 recording rejects
-enabled diagnostics, and exporting a trajectory writes only frames and run metadata.
+across segments. Use `history.diagnostic_settings()` to inspect the resolved interval
+and selected columns. Both direct HDF5 recording and trajectory export save these
+diagnostics. For manual trajectories, the first successful `append_diagnostic()` sets
+the interval and column selection for subsequent samples.
 
 ## Writing HDF5 trajectories
 
 Link your application to `astro_hdf5` and include `io/hdf5_writer.h`. A writer owns one output file. Reuse the same recorder and writer to continue a run.
 
 ```cpp
-nbody::recorder<double> recorder({.save_interval = 0.1, .velocities = true});
+nbody::recorder<double> recorder({
+    .save_interval = 0.1, .velocities = true, .diagnostics_every = 10
+});
 io::hdf5_writer<double> writer("run.h5", {.compression = 4});
 sim.record(10.0, recorder, writer);
 sim.record(5.0, recorder, writer);
 writer.close();
 ```
 
-By default, each recording call flushes the file. For many short calls, use
+The writer resolves a relative path such as `run.h5` from the application's working
+directory. Use an absolute path to choose a specific existing directory. Frames and
+diagnostics share the file. By default, each recording call flushes the file.
+For many short calls, use
 `io::hdf5_writer<double> writer("run.h5", {.flush_on_record = false});`.
 Full chunks still write automatically. Call `writer.flush()` to publish the partial chunk and
 latest statistics together, then `writer.close()` when finished. An interrupted process can
-leave unflushed samples missing or statistics out of date.
+leave unflushed samples missing or statistics out of date. When the recorder catches
+a stepping or sampling exception and publishes partial results, the run metadata
+marks the recording as `interrupted`.
 
 To export an existing trajectory, use a fresh writer.
 
@@ -372,7 +381,22 @@ if (reader.frame_count() >= 100)
 
 Ranges take a zero-based offset and a frame count. Use `reader.path(id)` for all timestamps and positions of one particle. Check `reader.has_velocities()` before calling `reader.velocity(index, id)`. Frames and paths own their data, so they remain valid after the reader closes.
 
-Use `reader.read()` to load the full trajectory with its run metadata. Range reads omit full-run statistics. See [reader behavior](doc/architecture.md#hdf5-input) for precision and validation details.
+Use `reader.read()` to load the full trajectory with its run metadata and diagnostics.
+Frame range reads omit both. To inspect solver performance without reading coordinates,
+use the independent diagnostic sample index.
+
+```cpp
+const auto settings = reader.diagnostic_settings();
+const auto samples = reader.diagnostics();
+if (reader.diagnostic_count() >= 150)
+{
+    auto subset = reader.diagnostics(100, 50);  // Samples 100 through 149.
+}
+```
+
+`reader.has_diagnostics()` is true when sampling was enabled, even before the first
+sample. Files without diagnostics return empty vectors and a zero sampling interval.
+See [reader behavior](doc/architecture.md#hdf5-input) for precision and validation details.
 
 ## Physical measurements and conservation
 

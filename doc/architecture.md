@@ -236,7 +236,10 @@ After recording, use `history.metadata()` or `recorder.metadata()`. A manually p
 
 A destination satisfies `recording_storage<Storage, real>` by providing `void append(real time, const ode::state<real>& state)`. Consume or copy the borrowed data before returning. Read velocities only when requested. A destination can provide `initialize(ids, velocities)` to receive the ordered particle IDs and velocity flag before the first frame, even for a zero-step call. Copy the IDs if the destination retains them. Continuing the same recording skips initialization. Before advancing the solver, the recorder checks `is_open()`, `ids()` and `has_velocities()` when the destination exposes them. A closed, failed or moved-from HDF5 writer reports `false` from `is_open()` even when no sample is due. Destinations may implement `set_metadata(const run_metadata<real>&)` to receive a summary after each successful call.
 
-If stepping or final sampling throws, the simulation also attempts to publish the counts and samples collected up to that point. It skips any further sampling and rethrows the original exception. For deferred HDF5 output, call `flush()` or `close()` after catching the exception to publish the partial recording. Schema version 1 has no completion flag, so callers must track whether the requested run finished.
+If stepping or final sampling throws, the simulation also attempts to publish the counts and samples collected up to that point. It skips any further sampling and rethrows the original exception. For deferred HDF5 output, call `flush()` or `close()` after catching the exception to publish the partial recording. When the recorder publishes this partial summary, it marks the recording as interrupted.
+The optional `/statistics` attribute `interrupted` stays true across later segments.
+Older files without this attribute default to false. An abrupt process exit may prevent
+the summary from being written, so a false value cannot establish that a run finished.
 
 The all-particle path forwards the live state. For selected particles the recorder resolves IDs once and reuses a buffer. Standalone callers can use `initialize(system)`, `initial(...)`, `sample(...)` after each accepted step and `final(...)` at the endpoint. The optional `astro_hdf5` target links HighFive and its HDF5 backend.
 
@@ -252,6 +255,10 @@ The reader and writer share [schema paths and dataset handles](../io/hdf5_schema
 | `/trajectory/time` | F strictly increasing simulation times |
 | `/trajectory/position/{x,y,z}` | Three F × N coordinate arrays |
 | `/trajectory/velocity/{x,y,z}` | Three F × N arrays when velocities are enabled |
+| `/diagnostics` | Optional group with accepted-step interval attribute `save_every` |
+| `/diagnostics/time` | D accepted-step endpoints, independent of frame count F |
+| `/diagnostics/timestep` | D accepted step sizes when selected |
+| `/diagnostics/{evaluations,rejections}` | D cumulative unsigned 64-bit counts per selected column |
 | `/particles/{name,mass,radius}` | Selected particle properties in column order |
 | `/solver`, `/gravity`, `/units` | Attributes for the method, initial timestep, adaptive settings, gravity and labels |
 | `/recording` | Sampling attributes and optional `save_times` dataset |
@@ -260,6 +267,17 @@ The reader and writer share [schema paths and dataset handles](../io/hdf5_schema
 The `/gravity` attributes `solver` and `opening_angle` record the force method and its
 configured angle. Legacy schema 1 recordings without either attribute use direct gravity.
 A file containing only one of the two attributes is incomplete.
+
+Diagnostic samples use an independent buffer of 4,096 rows. A run shorter than its
+diagnostic interval still creates the selected columns with zero rows. Export writes
+existing diagnostic vectors directly. A manual trajectory retains its first successful
+diagnostic append's interval and column selection for export. Subsequent appends
+must use the same settings. Clearing a streaming buffer retains its allocated capacity.
+
+With run statistics, the expected row count is `accepted / save_every` using integer
+division. An interrupted recording can contain fewer rows if sampling failed after
+an accepted step. Extra rows are always invalid. Manual files without statistics
+skip this comparison. Counters may stay constant but cannot decrease across batches.
 
 Manual trajectories without run metadata store only IDs and trajectory datasets. With the default `flush_on_record = true`, completing a recording call writes any partial chunk, stores settings once, updates cumulative statistics and flushes the file. Continuing with the same recorder and open writer extends the datasets. Reopening an existing file for append is unsupported. Enabling overwrite truncates the file at construction.
 
@@ -271,9 +289,16 @@ Use `flush()` for intermediate manual output and `close()` to report pending wri
 
 [HDF5Reader](../io/hdf5_reader.h) opens a completed file read-only. Construction checks schema version 1, unique particle IDs, dataset dimensions, axis types and metadata consistency. When present, metadata must satisfy the simulation’s gravity, particle, sampling and solver constraints. Run bounds must be finite and ordered. Coordinates and timestamps are loaded on demand. Use a reader matching the file precision or read float data into doubles. Reading doubles into floats is rejected to avoid silently merging distinct timestamps.
 
-`read()` transfers validated chunks into a trajectory without a second coordinate copy. `read(offset, count)` uses the same chunk budget for selected rows. The range overload always omits run metadata, even if the range covers every frame. The original counters remain available through `reader.metadata()`. Empty ranges at the end of the file are valid.
+`read()` transfers validated chunks into a trajectory without a second coordinate copy. `read(offset, count)` uses the same chunk budget for selected rows. The range overload always omits run metadata and diagnostics, even if the range covers every frame. The original counters remain available through `reader.metadata()`. Empty ranges at the end of the file are valid.
 
 `frame(index)` returns an owning snapshot. `path(id, offset, count)` selects the time range and one position column per axis. The reader resolves stable IDs through the same sorted slot index as the in-memory trajectory. Time ordering is checked over the rows loaded by trajectory and path reads. Use a full read to check the entire time sequence.
+
+A full read transfers diagnostic vectors into the trajectory. `diagnostics(offset, count)`
+loads only the requested diagnostic rows and preserves cumulative counts. Validation
+checks increasing times, positive finite timesteps and nondecreasing counters within
+the selected rows. Use `diagnostics()` to validate the complete sequence without
+loading particle coordinates. A missing diagnostic group disables sampling, while
+an empty group with the required zero-length datasets preserves its settings.
 
 ### Concurrent output
 
