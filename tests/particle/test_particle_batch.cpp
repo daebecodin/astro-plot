@@ -7,14 +7,15 @@
 
 namespace
 {
+    using namespace astro;
     template<typename real>
     class ParticleBatchTest : public ::testing::Test
     {
         protected:
-            particle::ParticleBatch<real> batch;
-            const particle::Particle<real> body{"Mars", 1, 2, {3, 4, 5}, {6, 7, 8}};
+            particle::particle_batch<real> batch;
+            const particle::particle<real> body{"Mars", 1, 2, {3, 4, 5}, {6, 7, 8}};
 
-            void expect_reserved_body(particle::ParticleId id)
+            void expect_reserved_body(particle::particle_id id)
             {
                 ASSERT_EQ(batch.size(), 1u);
                 EXPECT_EQ(batch.slot_for(id), 0u);
@@ -22,7 +23,7 @@ namespace
                 EXPECT_EQ(batch.initial_state().vel.z.front(), 8);
             }
 
-            void reject(const particle::Particle<real>& candidate)
+            void reject(const particle::particle<real>& candidate)
             {
                 EXPECT_FALSE(valid_particle(candidate));
                 EXPECT_THROW(batch.add(candidate), std::invalid_argument);
@@ -58,7 +59,7 @@ namespace
                 ASSERT_EQ(batch.radii().size(), 3u);
             }
 
-            void expect_survivors(particle::ParticleId first, particle::ParticleId mars, particle::ParticleId last)
+            void expect_survivors(particle::particle_id first, particle::particle_id mars, particle::particle_id last)
             {
                 EXPECT_EQ(batch.ids()[0], first);
                 EXPECT_EQ(batch.ids()[1], mars);
@@ -67,7 +68,7 @@ namespace
                 EXPECT_EQ(batch.slot_for(last), 2u);
             }
 
-            void expect_mars(particle::ParticleId mars)
+            void expect_mars(particle::particle_id mars)
             {
                 ASSERT_TRUE(valid_size(batch.initial_state()));
                 ASSERT_EQ(batch.initial_state().size(), 3u);
@@ -78,7 +79,7 @@ namespace
                 expect_coordinates(pos, vel);
             }
 
-            void expect_coordinates(Vec3<real> pos, Vec3<real> vel)
+            void expect_coordinates(vec3<real> pos, vec3<real> vel)
             {
                 EXPECT_EQ(pos.x, 3);
                 EXPECT_EQ(pos.y, 4);
@@ -88,9 +89,9 @@ namespace
                 EXPECT_EQ(vel.z, 8);
             }
 
-            void expect_missing_ids(particle::ParticleId removed)
+            void expect_missing_ids(particle::particle_id removed)
             {
-                for (const auto id : {removed, particle::ParticleId{99}})
+                for (const auto id : {removed, particle::particle_id{99}})
                 {
                     EXPECT_EQ(batch.erase(id), std::nullopt);
                     EXPECT_THROW((void)batch.slot_for(id), std::out_of_range);
@@ -98,7 +99,7 @@ namespace
                 }
             }
 
-            void empty_pair(particle::ParticleId first)
+            void empty_pair(particle::particle_id first)
             {
                 const auto last = batch.add(body);
                 EXPECT_EQ(batch.erase(last), 1u);
@@ -123,7 +124,7 @@ namespace
 
     TYPED_TEST(ParticleBatchTest, AcceptsUnnamedZeroMassTracers)
     {
-        const particle::Particle<TypeParam> tracer{};
+        const particle::particle<TypeParam> tracer{};
         ASSERT_TRUE(valid_particle(tracer));
         const auto id = this->batch.add(tracer);
         EXPECT_EQ(id.value, 0u);

@@ -11,22 +11,23 @@
 
 namespace
 {
-    template<math::Real real>
-    struct AdaptiveSolver : ode::OdeAdaptive<AdaptiveSolver<real>, real>
+    using namespace astro;
+    template<math::floating_point real>
+    struct AdaptiveSolver : ode::ode_adaptive<AdaptiveSolver<real>, real>
     {
-        using Base = ode::OdeAdaptive<AdaptiveSolver<real>, real>;
+        using Base = ode::ode_adaptive<AdaptiveSolver<real>, real>;
         using Base::clamp_timestep;
         explicit AdaptiveSolver(real dt) : Base("Test", "Adaptive", dt) {}
 
         /** Script the controller while computing a real candidate from the callback. */
-        std::deque<typename Base::StepResult> results;
+        std::deque<typename Base::step_result> results;
 
         private:
             friend Base;
-            ode::State<real> trial_;
-            ode::Derivative<real> slope_;
+            ode::state<real> trial_;
+            ode::derivative<real> slope_;
 
-            typename Base::StepResult step_(ode::OdeFunction<real> auto& function, real dt)
+            typename Base::step_result step_(ode::ode_function<real> auto& function, real dt)
             {
                 const auto result = results.at(0);
                 results.pop_front();
@@ -49,7 +50,7 @@ namespace
 
             void initialize(real t = 0)
             {
-                ode::State<real> state;
+                ode::state<real> state;
                 state.resize(1);
                 state.pos.x[0] = 1;
                 state.vel.x[0] = 2;
@@ -163,7 +164,7 @@ namespace
     {
         using real = TypeParam;
         auto& solver = this->solver;
-        ode::OdeBase<AdaptiveSolver<real>, real>& base = solver;
+        ode::ode_base<AdaptiveSolver<real>, real>& base = solver;
         solver.set_dt_bounds(0.125, 1);
         solver.set_dt(0.125);
         EXPECT_THROW(solver.set_dt(0.0625), std::invalid_argument);

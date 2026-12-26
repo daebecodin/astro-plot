@@ -3,32 +3,33 @@
 #include "hdf5_reader.tpp"
 #include <filesystem>
 
-namespace io {
+namespace astro::io {
     /** Read on one I/O thread. Frames and paths own their storage. */
-    template<math::Real real = double>
-    class HDF5Reader {
-        using Id = particle::ParticleId;
-        using History = nbody::Trajectory<real>;
-        using Axes = detail::Axes;
+    template<math::floating_point real = double>
+    class hdf5_reader {
+        using id_type = particle::particle_id;
+        using history_type = nbody::trajectory<real>;
+        using axis_datasets = detail::axis_datasets;
         HighFive::File file_;
-        std::vector<Id> ids_ = detail::read_ids(file_);
+        std::vector<id_type> ids_ = detail::read_ids(file_);
         std::vector<std::size_t> slots_ = nbody::detail::build_slot_index(ids_);
-        detail::Datasets datasets_;
+        detail::datasets_type datasets_;
         std::size_t frames_{};
-        std::optional<nbody::RunMetadata<real>> metadata_;
+        std::optional<nbody::run_metadata<real>> metadata_;
 
         void check_range(std::size_t offset, std::size_t count) const {
             if (offset > frames_ || count > frames_ - offset)
                 throw std::out_of_range("Frame range exceeds recording");
         }
 
-        auto slot(Id id) const { return nbody::detail::particle_slot(ids_, slots_, id); }
+        auto slot(id_type id) const { return nbody::detail::particle_slot(ids_, slots_, id); }
 
-        Vec3<real> point(const Axes& axes, std::size_t index, Id id) const {
+        vec3<real> point(const axis_datasets& axes, std::size_t index, id_type id) const {
             check_range(index, 1);
             const auto column = slot(id);
-            Vec3<real> value;
-            real* buffers[] = {&value.x, &value.y, &value.z};
+            vec3<real> value;
+            auto& [x, y, z] = value;
+            real* buffers[] = {&x, &y, &z};
             for (std::size_t i = 0; i < axes.size(); ++i)
                 axes[i].select({index, column}, {1, 1}).read_raw(buffers[i]);
             return value;
@@ -36,7 +37,7 @@ namespace io {
 
         /** A complete row range fits the shared chunk budget. */
         auto batch(std::size_t offset, std::size_t rows) const {
-            nbody::detail::Chunk<real> chunk;
+            nbody::detail::chunk_type<real> chunk;
             chunk.times = datasets_.times.select({offset}, {rows}).read<std::vector<real>>();
             chunk.positions =
                 detail::coordinates<real>(datasets_.positions, offset, rows, particle_count());
@@ -47,17 +48,17 @@ namespace io {
         }
 
     public:
-        struct Frame {
+        struct frame_type {
             real time;
-            Vec3SoA<real> positions;
-            std::optional<Vec3SoA<real>> velocities;
+            vec3_soa<real> positions;
+            std::optional<vec3_soa<real>> velocities;
         };
-        struct Path {
+        struct path_type {
             std::vector<real> times;
-            Vec3SoA<real> positions;
+            vec3_soa<real> positions;
         };
 
-        explicit HDF5Reader(const std::filesystem::path& path)
+        explicit hdf5_reader(const std::filesystem::path& path)
             : file_(path.string(), HighFive::File::ReadOnly) {
             datasets_.times = file_.getDataSet(schema::time);
             frames_ = detail::vector_length(datasets_.times);
@@ -82,33 +83,34 @@ namespace io {
         [[nodiscard]] bool has_velocities() const noexcept {
             return datasets_.velocities.has_value();
         }
-        [[nodiscard]] std::span<const Id> ids() const noexcept { return ids_; }
+        [[nodiscard]] std::span<const id_type> ids() const noexcept { return ids_; }
         [[nodiscard]] const auto& metadata() const noexcept { return metadata_; }
 
         /** Only full reads inherit run statistics. */
-        [[nodiscard]] History read() const {
+        [[nodiscard]] history_type read() const {
             auto history = read(0, frames_);
             if (metadata_)
                 history.set_metadata(*metadata_);
             return history;
         }
 
-        [[nodiscard]] History read(std::size_t offset, std::size_t count) const {
+        [[nodiscard]] history_type read(std::size_t offset, std::size_t count) const {
             check_range(offset, count);
-            History history(ids_, has_velocities());
-            auto capacity = nbody::detail::Chunk<real>::capacity(ids_.size(), has_velocities());
+            history_type history(ids_, has_velocities());
+            auto capacity =
+                nbody::detail::chunk_type<real>::capacity(ids_.size(), has_velocities());
             while (count) {
                 const auto rows = std::min(count, capacity);
-                nbody::detail::TrajectoryAccess::append(history, batch(offset, rows));
+                nbody::detail::trajectory_access::append(history, batch(offset, rows));
                 offset += rows;
                 count -= rows;
             }
             return history;
         }
 
-        [[nodiscard]] Frame frame(std::size_t index) const {
+        [[nodiscard]] frame_type frame(std::size_t index) const {
             check_range(index, 1);
-            Frame result{};
+            frame_type result{};
             datasets_.times.select({index}, {1}).read_raw(&result.time);
             nbody::detail::check_times<real>({&result.time, 1});
             result.positions =
@@ -119,17 +121,17 @@ namespace io {
             return result;
         }
 
-        [[nodiscard]] Vec3<real> position(std::size_t index, Id id) const {
+        [[nodiscard]] vec3<real> position(std::size_t index, id_type id) const {
             return point(datasets_.positions, index, id);
         }
-        [[nodiscard]] Vec3<real> velocity(std::size_t index, Id id) const {
+        [[nodiscard]] vec3<real> velocity(std::size_t index, id_type id) const {
             if (!datasets_.velocities)
                 throw std::logic_error("Trajectory velocities were not recorded");
             return point(*datasets_.velocities, index, id);
         }
 
-        [[nodiscard]] Path path(Id id) const { return path(id, 0, frames_); }
-        [[nodiscard]] Path path(Id id, std::size_t offset, std::size_t count) const {
+        [[nodiscard]] path_type path(id_type id) const { return path(id, 0, frames_); }
+        [[nodiscard]] path_type path(id_type id, std::size_t offset, std::size_t count) const {
             check_range(offset, count);
             const auto column = slot(id);
             if (!count)

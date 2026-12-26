@@ -3,13 +3,13 @@
 
 #include <concepts>
 
-namespace math
+namespace astro::math
 {
     /** Floating-point scalars for physical calculations. */
     template<typename T>
-        concept Real = std::floating_point<T>;
+        concept floating_point = std::floating_point<T>;
 
     /** Storage and predicates also accept integral types. */
     template<typename T>
-        concept Arithmetic = std::integral<T> || Real<T>;
+        concept arithmetic = std::integral<T> || floating_point<T>;
 }

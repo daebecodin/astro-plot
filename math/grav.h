@@ -2,6 +2,7 @@
 #pragma once
 
 #include "coordinates.h"
+#include "constants.h"
 #include "physical_validation.h"
 
 #include "concepts.h"
@@ -15,36 +16,36 @@
 #include <stdexcept>
 #include <type_traits>
 
-namespace math::grav
+namespace astro::math::grav
 {
     namespace detail
     {
-        template<Real real>
+        template<floating_point real>
         constexpr void check_separation(real r_epsilon)
         {
-            if (!math::numeric::positive(r_epsilon))
+            if (!numeric::positive(r_epsilon))
                 throw std::domain_error("Softened distance must be positive");
         }
     }
 
     /* universal gravitational constant */
-    constexpr double G { 6.67430e-11 };
+    inline constexpr double G = astro::constants::G;
 
     /** Keep the SI constant at its original precision or the wider simulation precision. */
-    template<math::Real real>
+    template<math::floating_point real>
     using constant_type = std::common_type_t<real, double>;
 
     /** Point-mass acceleration magnitude, Gm / r² for r > 0. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr real accel_mag(real m, real r, constant_type<real> g = G)
     {
-        assert(math::numeric::positive(r));
-        real inv_r_squared = math::numeric::inv_square(r);
+        assert(numeric::positive(r));
+        real inv_r_squared = numeric::inv_square(r);
         return static_cast<real>(g * m * inv_r_squared);
     }
 
     /** Square the softening length after checking it is finite and nonnegative. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real checked_softening_squared(real softening)
     {
         if (!math::physical::valid_softening(softening))
@@ -54,7 +55,7 @@ namespace math::grav
     }
 
     /** Squared softened separation, s² = dx² + dy² + dz² + ε². */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real softened_distance_squared(real dx, real dy, real dz, real softening)
     {
         real distance_squared { math::vec::squared_magnitude(dx, dy, dz) };
@@ -64,14 +65,14 @@ namespace math::grav
     }
 
     /** Softened separation, s = √(r² + ε²). */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real softened_distance(real dx, real dy, real dz, real softening)
     {
         return std::sqrt(softened_distance_squared(dx, dy, dz, softening));
     }
 
     /** Gravitational parameter, μ = Gm. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr real gravitational_parameter(real m, constant_type<real> g = G)
     {
         return static_cast<real>(g * m);
@@ -81,8 +82,8 @@ namespace math::grav
      * Acceleration toward the source, a = Gm d / s³, where d = source − target.
      * Coincident bodies need nonzero softening.
      */
-    template<math::Real real>
-    [[nodiscard]] constexpr Vec3<real> softened_accel(real m, real ix, real iy, real iz,
+    template<math::floating_point real>
+    [[nodiscard]] constexpr vec3<real> softened_accel(real m, real ix, real iy, real iz,
             real jx, real jy, real jz, real softening, constant_type<real> g = G)
     {
         real dx { jx - ix };
@@ -90,7 +91,7 @@ namespace math::grav
         real dz { jz - iz };
 
         real s { softened_distance(dx, dy, dz, softening) };
-        if (math::numeric::zero(s))
+        if (numeric::zero(s))
             throw std::domain_error("Softened distance must be nonzero");
 
         const real scale = gravitational_parameter(m, g) / (s * s * s);
@@ -99,7 +100,7 @@ namespace math::grav
     }
 
     /** Pair potential energy, U = −Gmᵢmⱼ / s for softened distance s > 0. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj, real r_epsilon,
             constant_type<real> g = G)
     {
@@ -110,7 +111,7 @@ namespace math::grav
     }
 
     /** Squared escape speed, 2Gm / s for softened distance s > 0. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr real escape_velocity_squared(real m, real r_epsilon,
             constant_type<real> g = G)
     {
@@ -121,57 +122,57 @@ namespace math::grav
     }
 
     /** Use the planar displacement length as r. */
-    template<math::Real real>
-    [[nodiscard]] constexpr real accel_mag(real m, const Vec2<real>& displacement,
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real accel_mag(real m, const vec2<real>& displacement,
             constant_type<real> g = G)
     {
         return accel_mag(m, math::vec::magnitude(displacement), g);
     }
 
     /** Use the spatial displacement length as r. */
-    template<math::Real real>
-    [[nodiscard]] constexpr real accel_mag(real m, const Vec3<real>& displacement,
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real accel_mag(real m, const vec3<real>& displacement,
             constant_type<real> g = G)
     {
         return accel_mag(m, math::vec::magnitude(displacement), g);
     }
 
     /** Planar separation with dz = 0. */
-    template<math::Real real>
-    constexpr real softened_distance_squared(const Vec2<real>& displacement, real softening)
+    template<math::floating_point real>
+    constexpr real softened_distance_squared(const vec2<real>& displacement, real softening)
     {
         const auto& [dx, dy] = displacement;
         return softened_distance_squared(dx, dy, real{0}, softening);
     }
 
     /** Squared softened length of the displacement. */
-    template<math::Real real>
-    constexpr real softened_distance_squared(const Vec3<real>& displacement, real softening)
+    template<math::floating_point real>
+    constexpr real softened_distance_squared(const vec3<real>& displacement, real softening)
     {
         const auto& [dx, dy, dz] = displacement;
         return softened_distance_squared(dx, dy, dz, softening);
     }
 
     /** Softened length in the xy-plane. */
-    template<math::Real real>
-    constexpr real softened_distance(const Vec2<real>& displacement, real softening)
+    template<math::floating_point real>
+    constexpr real softened_distance(const vec2<real>& displacement, real softening)
     {
         const auto& [dx, dy] = displacement;
         return softened_distance(dx, dy, real{0}, softening);
     }
 
     /** Softened length in three dimensions. */
-    template<math::Real real>
-    constexpr real softened_distance(const Vec3<real>& displacement, real softening)
+    template<math::floating_point real>
+    constexpr real softened_distance(const vec3<real>& displacement, real softening)
     {
         const auto& [dx, dy, dz] = displacement;
         return softened_distance(dx, dy, dz, softening);
     }
 
     /** Planar acceleration toward the source of mass m. */
-    template<math::Real real>
-    [[nodiscard]] constexpr Vec2<real> softened_accel(real m, const Vec2<real>& target,
-            const Vec2<real>& source, real softening, constant_type<real> g = G)
+    template<math::floating_point real>
+    [[nodiscard]] constexpr vec2<real> softened_accel(real m, const vec2<real>& target,
+            const vec2<real>& source, real softening, constant_type<real> g = G)
     {
         const auto& [target_x, target_y] = target;
         const auto& [source_x, source_y] = source;
@@ -181,9 +182,9 @@ namespace math::grav
     }
 
     /** Spatial acceleration toward the source of mass m. */
-    template<math::Real real>
-    [[nodiscard]] constexpr Vec3<real> softened_accel(real m, const Vec3<real>& target,
-            const Vec3<real>& source, real softening, constant_type<real> g = G)
+    template<math::floating_point real>
+    [[nodiscard]] constexpr vec3<real> softened_accel(real m, const vec3<real>& target,
+            const vec3<real>& source, real softening, constant_type<real> g = G)
     {
         const auto& [target_x, target_y, target_z] = target;
         const auto& [source_x, source_y, source_z] = source;
@@ -192,18 +193,18 @@ namespace math::grav
     }
 
     /** Pair energy using the softened planar distance. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj,
-            const Vec2<real>& displacement, real softening, constant_type<real> g = G)
+            const vec2<real>& displacement, real softening, constant_type<real> g = G)
     {
         return gravitational_potential_energy(mi, mj,
                 softened_distance(displacement, softening), g);
     }
 
     /** Pair energy using the softened spatial distance. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj,
-            const Vec3<real>& displacement, real softening, constant_type<real> g = G)
+            const vec3<real>& displacement, real softening, constant_type<real> g = G)
     {
         return gravitational_potential_energy(mi, mj,
                 softened_distance(displacement, softening), g);
@@ -212,19 +213,26 @@ namespace math::grav
     namespace detail
     {
         /** Use the same pair law for planar and spatial positions. */
-        template<Real calc>
+        template<floating_point calc>
         constexpr calc separation(const auto& a, const auto& b, calc softening)
         {
-            const calc dx = static_cast<calc>(b.x) - a.x;
-            const calc dy = static_cast<calc>(b.y) - a.y;
-            calc dz{};
+            const auto delta = [](auto end, auto start) { return static_cast<calc>(end) - start; };
             if constexpr (requires { a.z; })
-                dz = static_cast<calc>(b.z) - a.z;
-            return softened_distance(dx, dy, dz, softening);
+            {
+                const auto& [ax, ay, az] = a;
+                const auto& [bx, by, bz] = b;
+                return softened_distance(delta(bx, ax), delta(by, ay), delta(bz, az), softening);
+            }
+            else
+            {
+                const auto& [ax, ay] = a;
+                const auto& [bx, by] = b;
+                return softened_distance(delta(bx, ax), delta(by, ay), calc{}, softening);
+            }
         }
 
         /** Each pair contributes once. Zero-mass tracers contribute no binding energy. */
-        template<Real real>
+        template<floating_point real>
         constexpr real potential(std::span<const real> masses, const auto& positions,
                                  real softening, constant_type<real> g)
         {
@@ -257,17 +265,17 @@ namespace math::grav
     }
 
     /** U = −G Σᵢ<ⱼ mᵢmⱼ / √(|rⱼ − rᵢ|² + ε²). */
-    template<SoA Field>
+    template<soa Field>
     [[nodiscard]] constexpr auto gravitational_potential_energy(
-        std::span<const Coordinate<Field>> masses, const Field& positions,
-        Coordinate<Field> softening = 0, constant_type<Coordinate<Field>> g = G)
+        std::span<const coordinate_type<Field>> masses, const Field& positions,
+        coordinate_type<Field> softening = 0, constant_type<coordinate_type<Field>> g = G)
     {
         return detail::potential(masses, math::detail::vectors(positions), softening, g);
     }
 
     /** The same exact pair sum for contiguous vectors. */
-    template<Real real, typename Vector>
-        requires (std::same_as<Vector, Vec2<real>> || std::same_as<Vector, Vec3<real>>)
+    template<floating_point real, typename Vector>
+        requires (std::same_as<Vector, vec2<real>> || std::same_as<Vector, vec3<real>>)
     [[nodiscard]] constexpr real gravitational_potential_energy(
         std::span<const real> masses, std::span<const Vector> positions,
         std::type_identity_t<real> softening = 0, constant_type<real> g = G)
@@ -276,17 +284,17 @@ namespace math::grav
     }
 
     /** Squared escape speed using the softened planar distance. */
-    template<math::Real real>
-    [[nodiscard]] constexpr real escape_velocity_squared(real m, const Vec2<real>& displacement, real softening,
-            constant_type<real> g = G)
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real escape_velocity_squared(real m, const vec2<real>& displacement,
+                                                         real softening, constant_type<real> g = G)
     {
         return escape_velocity_squared(m, softened_distance(displacement, softening), g);
     }
 
     /** Squared escape speed using the softened spatial distance. */
-    template<math::Real real>
-    [[nodiscard]] constexpr real escape_velocity_squared(real m, const Vec3<real>& displacement, real softening,
-            constant_type<real> g = G)
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real escape_velocity_squared(real m, const vec3<real>& displacement,
+                                                         real softening, constant_type<real> g = G)
     {
         return escape_velocity_squared(m, softened_distance(displacement, softening), g);
     }

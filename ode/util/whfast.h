@@ -10,11 +10,11 @@
 #include <cstddef>
 #include <stdexcept>
 
-namespace ode::whfast
+namespace astro::ode::whfast
 {
     /** Slot zero is the inertial barycenter, with no Kepler potential. */
-    template<math::Real real>
-    void drift_center(State<real>& state, real dt)
+    template<math::floating_point real>
+    void drift_center(state<real>& state, real dt)
     {
         auto& [pos, vel] = state;
         const auto [x, y, z] = pos.at(0);
@@ -23,16 +23,17 @@ namespace ode::whfast
     }
 
     /** Drift each relative orbit under the gravity of its cumulative interior mass. */
-    template<math::Real real>
-    void drift(State<real>& state, const math::orbit::JacobiTransform<real>& transform, real dt)
+    template<math::floating_point real>
+    void drift(state<real>& state, const math::orbit::jacobi_transform<real>& transform, real dt)
     {
         drift_center(state, dt);
+        auto& [pos, vel] = state;
         for (std::size_t i = 1; i < state.size(); ++i)
         {
             const auto mu = transform.gravitational_parameter(i);
-            const auto [q, v] = math::orbit::propagate_kepler(state.pos.at(i), state.vel.at(i), mu, dt);
-            state.pos.set(i, q);
-            state.vel.set(i, v);
+            const auto [q, v] = math::orbit::propagate_kepler(pos.at(i), vel.at(i), mu, dt);
+            pos.set(i, q);
+            vel.set(i, v);
         }
     }
 
@@ -40,37 +41,39 @@ namespace ode::whfast
      * Remove the Kepler acceleration already integrated by the drift.
      * a_I = a_J + μᵢ qᵢ / |qᵢ|³.
      */
-    template<math::Real real>
-    Vec3<real> interaction(const Vec3<real>& q, const Vec3<real>& acceleration, real mu)
+    template<math::floating_point real>
+    vec3<real> interaction(const vec3<real>& q, const vec3<real>& acceleration, real mu)
     {
         const auto& [x, y, z] = q;
         const auto& [ax, ay, az] = acceleration;
         const real r = math::vec::magnitude(q);
-        if (!math::numeric::positive_finite(r))
+        if (!numeric::positive_finite(r))
             throw std::domain_error("Invalid Jacobi separation");
         const real scale = mu / r / r / r;
         return {ax + scale * x, ay + scale * y, az + scale * z};
     }
 
     /** The callback supplies full inertial accelerations, including the innermost pair. */
-    template<math::Real real>
-    void kick(State<real>& state, Vec3SoA<real>& acceleration,
-              const math::orbit::JacobiTransform<real>& transform, real dt)
+    template<math::floating_point real>
+    void kick(state<real>& state, vec3_soa<real>& acceleration,
+              const math::orbit::jacobi_transform<real>& transform, real dt)
     {
+        auto& [pos, vel] = state;
         transform.to_jacobi(acceleration);
         for (std::size_t i = 1; i < state.size(); ++i)
         {
             const auto mu = transform.gravitational_parameter(i);
-            acceleration.set(i, interaction(state.pos.at(i), acceleration.at(i), mu));
+            acceleration.set(i, interaction(pos.at(i), acceleration.at(i), mu));
         }
-        add_scaled(state.vel, acceleration, dt);
+        add_scaled(vel, acceleration, dt);
     }
 
     /** Reconstruct the full Cartesian state for the callback or the caller. */
-    template<math::Real real>
-    void to_inertial(State<real>& state, const math::orbit::JacobiTransform<real>& transform)
+    template<math::floating_point real>
+    void to_inertial(state<real>& state, const math::orbit::jacobi_transform<real>& transform)
     {
-        transform.to_inertial(state.pos);
-        transform.to_inertial(state.vel);
+        auto& [pos, vel] = state;
+        transform.to_inertial(pos);
+        transform.to_inertial(vel);
     }
 }

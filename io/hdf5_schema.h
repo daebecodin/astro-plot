@@ -4,7 +4,7 @@
 #include <array>
 #include <optional>
 
-namespace io::schema
+namespace astro::io::schema
 {
     inline constexpr unsigned version = 1;
     inline constexpr auto version_key = "schema_version";
@@ -25,19 +25,19 @@ namespace io::schema
     inline constexpr auto statistics = "statistics";
 }
 
-namespace io::detail
+namespace astro::io::detail
 {
-    using Axes = std::array<HighFive::DataSet, 3>;
+    using axis_datasets = std::array<HighFive::DataSet, 3>;
 
     /** Reader and writer keep handles in the same component order. */
-    struct Datasets
+    struct datasets_type
     {
         HighFive::DataSet times;
-        Axes positions;
-        std::optional<Axes> velocities;
+        axis_datasets positions;
+        std::optional<axis_datasets> velocities;
     };
 
-    inline Axes axes(const std::array<const char*, 3>& paths, auto&& dataset)
+    inline axis_datasets axes(const std::array<const char*, 3>& paths, auto&& dataset)
     {
         return {dataset(paths[0]), dataset(paths[1]), dataset(paths[2])};
     }

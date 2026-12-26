@@ -4,13 +4,22 @@
 #include "math/grav.h"
 #include "math/numerical.h"
 
-namespace nbody
+namespace astro::nbody
 {
-    enum class GravitySolver { Direct, BarnesHut };
+    enum class gravity_solver { direct, barnes_hut };
+
+    /** User choices independent of the particle unit system. */
+    template<math::floating_point real = double>
+    struct system_options
+    {
+        real softening{};
+        gravity_solver gravity = gravity_solver::direct;
+        real opening_angle = real{0.5};
+    };
 
     /** Gravity parameters in the simulation's unit system. */
-    template<math::Real real = double>
-    struct SystemConfig
+    template<math::floating_point real = double>
+    struct system_config
     {
         /** Gravitational constant in the selected unit system. */
         math::grav::constant_type<real> G {math::grav::G};
@@ -18,22 +27,22 @@ namespace nbody
         /** Gravitational softening length. */
         real softening {};
 
-        GravitySolver gravity = GravitySolver::Direct;
+        gravity_solver gravity = gravity_solver::direct;
         real opening_angle = real{0.5};
     };
 
     /** Require finite G > 0 and finite nonnegative softening and opening angle. */
-    template<math::Real real>
-    [[nodiscard]] constexpr bool valid_config(const SystemConfig<real>& config)
+    template<math::floating_point real>
+    [[nodiscard]] constexpr bool valid_config(const system_config<real>& config)
     {
         const auto& [G, softening, gravity, angle] = config;
 
-        const bool valid_G = math::numeric::positive_finite(G);
-        const bool valid_softening = math::numeric::nonnegative_finite(softening);
+        const bool valid_G = numeric::positive_finite(G);
+        const bool valid_softening = numeric::nonnegative_finite(softening);
 
-        const bool known_solver = gravity == GravitySolver::Direct ||
-                                  gravity == GravitySolver::BarnesHut;
-        const bool valid_angle = math::numeric::nonnegative_finite(angle);
+        const bool known_solver = gravity == gravity_solver::direct ||
+                                  gravity == gravity_solver::barnes_hut;
+        const bool valid_angle = numeric::nonnegative_finite(angle);
         return valid_G && valid_softening && known_solver && valid_angle;
     }
 }

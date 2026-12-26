@@ -5,22 +5,22 @@
 #include "ode/util/ode_erk.h"
 #include "ode/util/coefficients/rkf_78.h"
 
-namespace ode
+namespace astro::ode
 {
     /** Fehlberg 7(8) embedded Runge–Kutta pair. */
-    template<math::Real real = double>
-    class OdeRKF78 : public OdeEmbedded<OdeRKF78<real>, real>,
-                     private OdeRK<real, 13>,
-                     private OdeERK<real>
+    template<math::floating_point real = double>
+    class ode_rkf78 : public ode_embedded<ode_rkf78<real>, real>,
+                     private ode_rk<real, 13>,
+                     private ode_erk<real>
     {
-        using Base = OdeEmbedded<OdeRKF78<real>, real>;
-        friend Base;
+        using base_type = ode_embedded<ode_rkf78<real>, real>;
+        friend base_type;
 
         public:
-            explicit OdeRKF78(real dt);
+            explicit ode_rkf78(real dt);
 
         private:
-            using Coefficients = coefficients::RKF78<real>;
+            using coefficient_type = coefficients::rkf78<real>;
     };
 }
 

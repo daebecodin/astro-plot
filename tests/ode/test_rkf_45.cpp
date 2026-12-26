@@ -8,12 +8,13 @@
 
 namespace
 {
-    template<math::Real real>
+    using namespace astro;
+    template<math::floating_point real>
     class RKF45Test : public ::testing::Test
     {
         protected:
-            ode::State<real> initial;
-            ode::OdeRKF45<real> solver{1};
+            ode::state<real> initial;
+            ode::ode_rkf45<real> solver{1};
 
             void SetUp() override
             {
@@ -22,7 +23,7 @@ namespace
                 solver.initialize(0, initial);
             }
 
-            static void oscillator(real, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void oscillator(real, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 out.drdt = state.vel;
                 out.dvdt.set(0, {-state.pos.x[0], 0, 0});
@@ -131,7 +132,7 @@ namespace
     {
         auto& solver = this->solver;
         solver.step(this->oscillator, 0.125);
-        ode::State<TypeParam> stationary;
+        ode::state<TypeParam> stationary;
         stationary.resize(3);
         solver.initialize(0, stationary);
         solver.set_dt(0.125);

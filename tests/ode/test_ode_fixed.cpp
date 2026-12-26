@@ -9,9 +9,10 @@
 
 namespace
 {
+    using namespace astro;
     using ode::testing::TestIntegrator;
     using ode::testing::TestSystem;
-    using ode::EndpointPolicy;
+    using ode::endpoint_policy;
 
     /* Give each test a fresh one-particle state and a quarter-unit timestep. */
     template<typename real>
@@ -20,7 +21,7 @@ namespace
         protected:
             TestIntegrator<real> solver{real{0.25}};
             const TestSystem<real> system{};
-            ode::State<real> initial;
+            ode::state<real> initial;
 
             void SetUp() override
             {
@@ -56,7 +57,7 @@ namespace
     {
         std::vector<TypeParam> times;
         auto accepted = [&] { times.push_back(this->solver.get_t()); };
-        this->solver.solve(this->system, 0.375, accepted, EndpointPolicy::Exact);
+        this->solver.solve(this->system, 0.375, accepted, endpoint_policy::exact);
         this->solver.solve_steps(this->system, 0, accepted);
         this->solver.solve_steps(this->system, 1, accepted);
         EXPECT_EQ(times, (std::vector<TypeParam>{0.25, 0.375, 0.625}));
@@ -104,7 +105,7 @@ namespace
             EXPECT_EQ(&state, &this->solver.get_sol());
             this->system(t, state, out);
         };
-        this->solver.solve(rhs, 0.375, EndpointPolicy::Exact);
+        this->solver.solve(rhs, 0.375, endpoint_policy::exact);
         const std::vector<TypeParam> expected{0, 0.125, 0.25, 0.3125};
         EXPECT_EQ(times, expected);
     }
@@ -127,7 +128,7 @@ namespace
 
     TYPED_TEST(OdeFixedTest, ExactEndpoint)
     {
-        this->solver.solve(this->system, 0.625, EndpointPolicy::Exact);
+        this->solver.solve(this->system, 0.625, endpoint_policy::exact);
         EXPECT_EQ(this->solver.get_t(), 0.625);
         EXPECT_EQ(this->solver.get_nstep(), 3u);
         EXPECT_EQ(this->solver.get_neval(), 6u);
@@ -136,7 +137,7 @@ namespace
 
     TYPED_TEST(OdeFixedTest, BeforeEndpoint)
     {
-        this->solver.solve(this->system, 0.6875, EndpointPolicy::FixedStepBefore);
+        this->solver.solve(this->system, 0.6875, endpoint_policy::fixed_step_before);
         EXPECT_EQ(this->solver.get_t(), 0.5);
         EXPECT_EQ(this->solver.get_nstep(), 2u);
         EXPECT_EQ(this->solver.get_neval(), 4u);
@@ -145,7 +146,7 @@ namespace
 
     TYPED_TEST(OdeFixedTest, AfterEndpoint)
     {
-        this->solver.solve(this->system, 0.5625, EndpointPolicy::FixedStepAfter);
+        this->solver.solve(this->system, 0.5625, endpoint_policy::fixed_step_after);
         EXPECT_EQ(this->solver.get_t(), 0.75);
         EXPECT_EQ(this->solver.get_nstep(), 3u);
         EXPECT_EQ(this->solver.get_neval(), 6u);
@@ -154,18 +155,18 @@ namespace
 
     TYPED_TEST(OdeFixedTest, NearestEndpoint)
     {
-        this->solver.solve(this->system, 0.6875, EndpointPolicy::FixedStepNearest);
+        this->solver.solve(this->system, 0.6875, endpoint_policy::fixed_step_nearest);
         EXPECT_EQ(this->solver.get_t(), 0.75);
         EXPECT_EQ(this->solver.get_nstep(), 3u);
         EXPECT_EQ(this->solver.get_neval(), 6u);
         EXPECT_EQ(this->solver.get_dt(), 0.25);
-        this->solver.solve(this->system, 0.5625, EndpointPolicy::FixedStep);
+        this->solver.solve(this->system, 0.5625, endpoint_policy::fixed_step);
         EXPECT_EQ(this->solver.get_t(), 1.25);
     }
 
     TYPED_TEST(OdeFixedTest, NearestMidpointTie)
     {
-        this->solver.solve(this->system, 0.625, EndpointPolicy::FixedStepNearest);
+        this->solver.solve(this->system, 0.625, endpoint_policy::fixed_step_nearest);
         EXPECT_EQ(this->solver.get_t(), 0.5);
         EXPECT_EQ(this->solver.get_nstep(), 2u);
         EXPECT_EQ(this->solver.get_neval(), 4u);
@@ -178,7 +179,7 @@ namespace
         EXPECT_EQ(this->solver.get_t(), 0);
         EXPECT_EQ(this->solver.get_nstep(), 0u);
         EXPECT_EQ(this->solver.get_neval(), 0u);
-        this->solver.solve(this->system, 0.0625, EndpointPolicy::Exact);
+        this->solver.solve(this->system, 0.0625, endpoint_policy::exact);
         EXPECT_EQ(this->solver.get_t(), 0.0625);
         EXPECT_EQ(this->solver.get_nstep(), 1u);
     }
@@ -193,7 +194,7 @@ namespace
 
     TYPED_TEST(OdeFixedTest, ConsecutiveSolves)
     {
-        this->solver.solve(this->system, 0.375, EndpointPolicy::Exact);
+        this->solver.solve(this->system, 0.375, endpoint_policy::exact);
         this->solver.solve(this->system, 0.5);
         EXPECT_EQ(this->solver.get_t(), 0.875);
         EXPECT_EQ(this->solver.get_nstep(), 4u);
@@ -243,7 +244,7 @@ namespace
     TYPED_TEST(OdeFixedTest, AvoidsExtraFractionalStep)
     {
         this->solver.set_dt(static_cast<TypeParam>(0.1));
-        this->solver.solve(this->system, 1, EndpointPolicy::Exact);
+        this->solver.solve(this->system, 1, endpoint_policy::exact);
         constexpr auto tolerance = 16 * std::numeric_limits<TypeParam>::epsilon();
         EXPECT_NEAR(this->solver.get_t(), 1, tolerance);
         EXPECT_EQ(this->solver.get_nstep(), 10u);

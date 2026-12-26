@@ -4,9 +4,12 @@
 
 #include <array>
 
-template<math::Arithmetic real>
-struct Vec2SoA
+namespace astro
 {
-    std::array<real, 3> x;
-    std::array<real, 3> y;
-};
+    template<math::arithmetic real>
+    struct vec2_soa
+    {
+        std::array<real, 3> x;
+        std::array<real, 3> y;
+    };
+}

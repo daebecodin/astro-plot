@@ -2,31 +2,32 @@
 
 #include "ode_adaptive.h"
 
-namespace ode
+namespace astro::ode
 {
     /** Embedded Runge–Kutta pairs estimate error by comparing two solution orders. */
-    template<typename Integrator, math::Real real = double>
-    class OdeEmbedded : public OdeAdaptive<Integrator, real>
+    template<typename Integrator, math::floating_point real = double>
+    class ode_embedded : public ode_adaptive<Integrator, real>
     {
         protected:
-            using Base = OdeAdaptive<Integrator, real>;
-            using Base::Base;
-            using typename Base::StepResult;
+            using base_type = ode_adaptive<Integrator, real>;
+            using base_type::base_type;
+            using typename base_type::step_result;
 
             /* The higher-order candidate stays in the concrete solver's trial buffer. */
-            State<real> low_;
+            state<real> low_;
 
             /** Compare both estimates and propose a step for a lower-order method of order p. */
-            [[nodiscard]] StepResult estimate(const State<real>& high, real dt, unsigned p) const;
+            [[nodiscard]] step_result estimate(const state<real>& high, real dt, unsigned p) const;
 
         private:
-            friend Base;
+            friend base_type;
 
-            StepResult step_(OdeFunction<real> auto& function, real dt);
+            step_result step_(ode_function<real> auto& function, real dt);
             void commit_() noexcept;
 
-            [[nodiscard]] real field_error(const Vec3SoA<real>& initial, const Vec3SoA<real>& high,
-                                           const Vec3SoA<real>& low) const;
+            [[nodiscard]] real field_error(const vec3_soa<real>& initial,
+                                           const vec3_soa<real>& high,
+                                           const vec3_soa<real>& low) const;
     };
 }
 

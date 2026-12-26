@@ -7,7 +7,7 @@
 
 #include <span>
 
-namespace nbody
+namespace astro::nbody
 {
     /**
      * Update both bodies once per pair in O(N²) time and O(1) extra space.
@@ -16,10 +16,10 @@ namespace nbody
      * Supply separate, matching output storage. Discard partial output on failure,
      * including coincident positions with zero softening.
      */
-    template<math::Real real>
-    void direct_acceleration(const Vec3SoA<real>& positions,
+    template<math::floating_point real>
+    void direct_acceleration(const vec3_soa<real>& positions,
                              std::span<const real> masses,
-                             Vec3SoA<real>& acceleration,
+                             vec3_soa<real>& acceleration,
                              math::grav::constant_type<real> G,
                              real softening);
 }

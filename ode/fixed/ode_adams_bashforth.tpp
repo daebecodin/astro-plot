@@ -6,11 +6,11 @@
 
 #include <utility>
 
-namespace ode
+namespace astro::ode
 {
-    template<math::Real real>
-    OdeAdamsBashforth<real>::OdeAdamsBashforth(real dt)
-        : Base("Adams-Bashforth", "AB4", dt)
+    template<math::floating_point real>
+    ode_adams_bashforth<real>::ode_adams_bashforth(real dt)
+        : base_type("Adams-Bashforth", "AB4", dt)
     {
     }
 
@@ -18,13 +18,14 @@ namespace ode
      * RK4 advances one startup step. Only its first stage lies at the start of the
      * interval, so only that slope enters the equally spaced AB4 history.
      */
-    template<math::Real real>
+    template<math::floating_point real>
     template<typename Function>
-    void OdeAdamsBashforth<real>::start(Function& function, real dt)
+    void ode_adams_bashforth<real>::start(Function& function, real dt)
     {
-        OdeRK4<real> starter(dt);
+        ode_rk4<real> starter(dt);
         starter.initialize(this->t_, this->sol_);
-        auto rhs = [&, first = true](real t, const State<real>& state, Derivative<real>& out) mutable
+        auto rhs =
+            [&, first = true](real t, const state<real>& state, derivative<real>& out) mutable
         {
             this->evaluate(function, t, state, out);
             if (std::exchange(first, false))
@@ -35,9 +36,9 @@ namespace ode
     }
 
     /** With three previous slopes available, one new evaluation completes the stencil. */
-    template<math::Real real>
+    template<math::floating_point real>
     template<typename Function>
-    void OdeAdamsBashforth<real>::advance(Function& function, real dt)
+    void ode_adams_bashforth<real>::advance(Function& function, real dt)
     {
         current_.resize(this->get_size());
         this->evaluate(function, this->t_, this->sol_, current_);
@@ -45,12 +46,12 @@ namespace ode
     }
 
     /** Apply the four weights from the newest slope to the oldest. */
-    template<math::Real real>
-    void OdeAdamsBashforth<real>::extrapolate(real dt)
+    template<math::floating_point real>
+    void ode_adams_bashforth<real>::extrapolate(real dt)
     {
-        using Coefficients = coefficients::AdamsBashforth4<real>;
-        constexpr auto& w = Coefficients::weights;
-        const real scale = dt / Coefficients::divisor;
+        using coefficient_type = coefficients::adams_bashforth4<real>;
+        constexpr auto& w = coefficient_type::weights;
+        const real scale = dt / coefficient_type::divisor;
         const auto& [previous, two_back, three_back] = history_;
 
         trial_ = this->sol_;
@@ -61,8 +62,8 @@ namespace ode
     }
 
     /** Store the current slope at the front and reuse the oldest buffer next time. */
-    template<math::Real real>
-    void OdeAdamsBashforth<real>::commit_step(real dt, std::size_t count)
+    template<math::floating_point real>
+    void ode_adams_bashforth<real>::commit_step(real dt, std::size_t count)
     {
         auto& [previous, two_back, three_back] = history_;
         /* Rotate buffers without copying particle arrays. */
@@ -75,8 +76,8 @@ namespace ode
     }
 
     /** A reset or change in dt requires three new equally spaced startup slopes. */
-    template<math::Real real>
-    void OdeAdamsBashforth<real>::step_(OdeFunction<real> auto& function, real dt)
+    template<math::floating_point real>
+    void ode_adams_bashforth<real>::step_(ode_function<real> auto& function, real dt)
     {
         /* Keep the old history intact if a different step length fails. */
         const bool restart = this->get_nstep() == 0 || dt != spacing_;

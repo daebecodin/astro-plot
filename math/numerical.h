@@ -17,73 +17,73 @@
 #include <type_traits>
 #include <vector>
 
-namespace math::numeric
+namespace astro::numeric
 {
     /** Exact equality, including for floating-point arguments. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool equal_to(real first, real second)
     {
         return std::equal_to<real>{}(first, second);
     }
 
     /** Strict ordering, first < second. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool less_than(real first, real second)
     {
         return std::less<real>{}(first, second);
     }
 
     /** Inclusive upper bound, first ≤ second. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool less_than_or_equal(real first, real second)
     {
         return std::less_equal<real>{}(first, second);
     }
 
     /** Strict ordering, first > second. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool greater_than(real first, real second)
     {
         return std::greater<real>{}(first, second);
     }
 
     /** Inclusive lower bound, first ≥ second. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool greater_than_or_equal(real first, real second)
     {
         return std::greater_equal<real>{}(first, second);
     }
 
     /** Both endpoints belong to [lower, upper]. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool in_closed_range(real value, real lower, real upper)
     {
         return greater_than_or_equal(value, lower) && less_than_or_equal(value, upper);
     }
 
     /** Exclude the upper endpoint of [lower, upper). */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool in_half_open_range(real value, real lower, real upper)
     {
         return greater_than_or_equal(value, lower) && less_than(value, upper);
     }
 
     /** Exact zero, including negative zero. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool zero(real value)
     {
         return equal_to(value, real{0});
     }
 
     /** Exact comparison against zero. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool nonzero(real value)
     {
         return std::not_equal_to<real>{}(value, real{0});
     }
 
     /** Strictly greater than zero. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool positive(real value)
     {
         return greater_than(value, real{0});
@@ -96,7 +96,7 @@ namespace math::numeric
     }
 
     /** Reject infinities and NaNs, including during constant evaluation. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool finite(real value)
     {
         /* std::isfinite is not constexpr in C++20. */
@@ -107,15 +107,28 @@ namespace math::numeric
         return std::isfinite(value);
     }
 
+    /** Guard unit conversions against overflow and loss of a nonzero value to zero. */
+    template<math::floating_point Target, math::floating_point Source>
+    [[nodiscard]] constexpr Target checked_cast(Source value)
+    {
+        constexpr auto limit = std::numeric_limits<Target>::max();
+        if (!finite(value) || value > limit || value < -limit)
+            throw std::invalid_argument("Value exceeds simulation precision");
+        const auto result = static_cast<Target>(value);
+        if (nonzero(value) && zero(result))
+            throw std::invalid_argument("Value below simulation precision");
+        return result;
+    }
+
     /** Finite and at least zero. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool nonnegative_finite(real value)
     {
         return greater_than_or_equal(value, real{0}) && finite(value);
     }
 
     /** Finite and strictly positive. */
-    template<math::Arithmetic real>
+    template<math::arithmetic real>
     constexpr bool positive_finite(real value)
     {
         return positive(value) && finite(value);
@@ -123,7 +136,7 @@ namespace math::numeric
 
     /** Every argument must be finite and strictly positive. */
     template<typename... real>
-        requires (math::Arithmetic<real> && ...)
+        requires (math::arithmetic<real> && ...)
         constexpr bool all_positive_finite(real... values)
         {
             return (positive_finite(values) && ...);
@@ -131,7 +144,7 @@ namespace math::numeric
 
     /** Absolute value for signed integers and floating-point values. */
     template<typename real>
-        requires math::Real<real> || std::signed_integral<real>
+        requires math::floating_point<real> || std::signed_integral<real>
         constexpr real absolute_value(real value)
         {
             /* std::abs for floating-point types is not constexpr in C++20. */
@@ -150,15 +163,15 @@ namespace math::numeric
         }
 
     /** Inverse square, 1 / x². */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real inv_square(real x)
     {
         return real{1} / (x * x);
     }
 
     /** Compare both coordinates exactly. */
-    template<math::Arithmetic real>
-    constexpr bool equal_to(const Vec2<real>& first, const Vec2<real>& second)
+    template<math::arithmetic real>
+    constexpr bool equal_to(const vec2<real>& first, const vec2<real>& second)
     {
         const auto& [ax, ay] = first;
         const auto& [bx, by] = second;
@@ -166,8 +179,8 @@ namespace math::numeric
     }
 
     /** Compare all three coordinates exactly. */
-    template<math::Arithmetic real>
-    constexpr bool equal_to(const Vec3<real>& first, const Vec3<real>& second)
+    template<math::arithmetic real>
+    constexpr bool equal_to(const vec3<real>& first, const vec3<real>& second)
     {
         const auto& [ax, ay, az] = first;
         const auto& [bx, by, bz] = second;
@@ -175,69 +188,69 @@ namespace math::numeric
     }
 
     /** Both coordinates must be zero. */
-    template<math::Arithmetic real>
-    constexpr bool zero(const Vec2<real>& value)
+    template<math::arithmetic real>
+    constexpr bool zero(const vec2<real>& value)
     {
         const auto& [x, y] = value;
         return zero(x) && zero(y);
     }
 
     /** All three coordinates must be zero. */
-    template<math::Arithmetic real>
-    constexpr bool zero(const Vec3<real>& value)
+    template<math::arithmetic real>
+    constexpr bool zero(const vec3<real>& value)
     {
         const auto& [x, y, z] = value;
         return zero(x) && zero(y) && zero(z);
     }
 
     /** At least one component differs from zero. */
-    template<math::Arithmetic real>
-    constexpr bool nonzero(const Vec2<real>& value)
+    template<math::arithmetic real>
+    constexpr bool nonzero(const vec2<real>& value)
     {
         const auto& [x, y] = value;
         return nonzero(x) || nonzero(y);
     }
 
     /** At least one component differs from zero. */
-    template<math::Arithmetic real>
-    constexpr bool nonzero(const Vec3<real>& value)
+    template<math::arithmetic real>
+    constexpr bool nonzero(const vec3<real>& value)
     {
         const auto& [x, y, z] = value;
         return nonzero(x) || nonzero(y) || nonzero(z);
     }
 
     /** Both coordinates must be finite. */
-    template<math::Arithmetic real>
-    constexpr bool finite(const Vec2<real>& value)
+    template<math::arithmetic real>
+    constexpr bool finite(const vec2<real>& value)
     {
         const auto& [x, y] = value;
         return finite(x) && finite(y);
     }
 
     /** All three coordinates must be finite. */
-    template<math::Arithmetic real>
-    constexpr bool finite(const Vec3<real>& value)
+    template<math::arithmetic real>
+    constexpr bool finite(const vec3<real>& value)
     {
         const auto& [x, y, z] = value;
         return finite(x) && finite(y) && finite(z);
     }
 
     /** Radians = degrees × π / 180. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real degrees_to_radians(real degrees)
     {
         return degrees * (std::numbers::pi_v<real> / real{180});
     }
 
     /** Degrees = radians × 180 / π. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real radians_to_degrees(real radians)
     {
         return radians * (real{180} / std::numbers::pi_v<real>);
     }
 
     /** Wrap radians into [0, 2π). */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real wrap_angle(real radians)
     {
         real full_turn { real{2} * std::numbers::pi_v<real> };
@@ -252,15 +265,15 @@ namespace math::numeric
     }
 
     /** Linear interpolation, a + t(b − a). */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real linear_interpolation(real a, real b, real t)
     {
         return std::lerp(a, b, t);
     }
 
     /** Interpolate both components with the same t. */
-    template<math::Real real>
-    constexpr Vec2<real> linear_interpolation(const Vec2<real>& a, const Vec2<real>& b, real t)
+    template<math::floating_point real>
+    constexpr vec2<real> linear_interpolation(const vec2<real>& a, const vec2<real>& b, real t)
     {
         const auto& [ax, ay] = a;
         const auto& [bx, by] = b;
@@ -268,8 +281,8 @@ namespace math::numeric
     }
 
     /** Interpolate all three components with the same t. */
-    template<math::Real real>
-    constexpr Vec3<real> linear_interpolation(const Vec3<real>& a, const Vec3<real>& b, real t)
+    template<math::floating_point real>
+    constexpr vec3<real> linear_interpolation(const vec3<real>& a, const vec3<real>& b, real t)
     {
         const auto& [ax, ay, az] = a;
         const auto& [bx, by, bz] = b;
@@ -278,7 +291,7 @@ namespace math::numeric
 
     namespace detail
     {
-        template<Real real>
+        template<math::floating_point real>
         constexpr void check_root_value(real value)
         {
             if (!finite(value))
@@ -286,14 +299,14 @@ namespace math::numeric
         }
 
         /** All polynomial coefficients must be finite. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_quadratic_coefficients(real a, real b, real c)
         {
             return finite(a) && finite(b) && finite(c);
         }
 
         /** Zero at either endpoint already gives a root. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool opposite_signs(real a, real b)
         {
             return (positive(a) && less_than(b, real{0})) ||
@@ -301,22 +314,23 @@ namespace math::numeric
         }
 
         /** Require a finite ordered bracket, positive tolerance and nonzero iteration limit. */
-        template<math::Real real>
-        constexpr bool valid_bisection_inputs(real lower, real upper, real tolerance, std::size_t max_iterations)
+        template<math::floating_point real>
+        constexpr bool valid_bisection_inputs(real lower, real upper, real tolerance,
+                                              std::size_t max_iterations)
         {
             return finite(lower) && finite(upper) && less_than_or_equal(lower, upper) &&
                    positive_finite(tolerance) && positive(max_iterations);
         }
 
         /** Stop at the requested tolerance or when the midpoint rounds to an endpoint. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool bisection_converged(real lower, real midpoint, real upper, real tolerance)
         {
             return less_than_or_equal(std::max(midpoint - lower, upper - midpoint), tolerance) ||
                    equal_to(midpoint, lower) || equal_to(midpoint, upper);
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr real checked_sum(real sum, real value)
         {
             if (!finite(value))
@@ -328,7 +342,7 @@ namespace math::numeric
             return next;
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr std::vector<real> linear_roots(real b, real c)
         {
             if (nonzero(b))
@@ -340,7 +354,7 @@ namespace math::numeric
             return {};
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr std::vector<real> distinct_roots(real a, real b, real c, real discriminant)
         {
             real root { std::sqrt(discriminant) };
@@ -351,7 +365,7 @@ namespace math::numeric
             return {std::min(first, second), std::max(first, second)};
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr std::vector<real> quadratic_roots(real a, real b, real c)
         {
             real discriminant { b * b - real{4} * a * c };
@@ -364,7 +378,7 @@ namespace math::numeric
         }
 
         /** Preserve exact bracket endpoints when exp(log(x)) would round to a nearby value. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr real from_log(real root, real lower, real upper, real log_lower, real log_upper)
         {
             if (equal_to(root, log_lower))
@@ -375,8 +389,9 @@ namespace math::numeric
             return std::clamp(std::exp(root), lower, upper);
         }
 
-        template<math::Real real>
-        constexpr void narrow_bracket(real& lower, real& upper, real& lower_value, real midpoint, real middle_value)
+        template<math::floating_point real>
+        constexpr void narrow_bracket(real& lower, real& upper, real& lower_value, real midpoint,
+                                      real middle_value)
         {
             if (opposite_signs(lower_value, middle_value))
                 upper = midpoint;
@@ -387,7 +402,7 @@ namespace math::numeric
             }
         }
 
-        template<math::Real real, typename Function>
+        template<math::floating_point real, typename Function>
         constexpr bool bisect_once(Function& function, real& lower, real& upper, real& lower_value,
                                    real tolerance, real midpoint)
         {
@@ -402,7 +417,7 @@ namespace math::numeric
             return false;
         }
 
-        template<math::Real real, typename Function>
+        template<math::floating_point real, typename Function>
         constexpr real bisect(Function& function, real lower, real upper, real lower_value,
                               real tolerance, std::size_t max_iterations)
         {
@@ -420,7 +435,7 @@ namespace math::numeric
             throw std::runtime_error("Bisection iteration limit reached");
         }
 
-        template<math::Real real, typename Function>
+        template<math::floating_point real, typename Function>
         constexpr real bracketed_root(Function& function, real lower, real upper, real lower_value,
                                       real upper_value, real tolerance, std::size_t max_iterations)
         {
@@ -433,17 +448,19 @@ namespace math::numeric
             return bisect(function, lower, upper, lower_value, tolerance, max_iterations);
         }
 
-        template<math::Real real>
-        constexpr void check_log_bracket(real lower, real upper, real tolerance, std::size_t max_iterations)
+        template<math::floating_point real>
+        constexpr void check_log_bracket(real lower, real upper, real tolerance,
+                                         std::size_t max_iterations)
         {
             if (!all_positive_finite(lower, upper))
-                throw std::invalid_argument("Logarithmic bisection requires finite, positive endpoints");
+                throw std::invalid_argument(
+                    "Logarithmic bisection requires finite, positive endpoints");
             if (!valid_bisection_inputs(lower, upper, tolerance, max_iterations))
                 throw std::invalid_argument("Invalid logarithmic bisection bracket or settings");
         }
 
         /** Neumaier correction retains low-order bits lost in addition. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr void compensated_add(real value, real& sum, real& correction)
         {
             const real next = checked_sum(sum, value);
@@ -461,7 +478,7 @@ namespace math::numeric
      * Return the real roots of ax² + bx + c = 0 in ascending order. Allow a = 0.
      * Reject non-finite coefficients and the identically zero polynomial.
      */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr std::vector<real> solve_quadratic(real a, real b, real c)
     {
         if (!detail::valid_quadratic_coefficients(a, b, c))
@@ -478,7 +495,7 @@ namespace math::numeric
      * Reject non-finite values and throw if the iteration limit is reached.
      */
     template<typename real, typename function_type>
-        requires math::Real<real> && std::invocable<function_type&, real> &&
+        requires math::floating_point<real> && std::invocable<function_type&, real> &&
                  std::convertible_to<std::invoke_result_t<function_type&, real>, real>
         constexpr real bisection(function_type&& function, real lower, real upper, real tolerance,
                                  std::size_t max_iterations = 200)
@@ -491,15 +508,16 @@ namespace math::numeric
             detail::check_root_value(lower_value);
             detail::check_root_value(upper_value);
 
-            return detail::bracketed_root(function, lower, upper, lower_value, upper_value, tolerance, max_iterations);
+            return detail::bracketed_root(function, lower, upper, lower_value, upper_value,
+                                          tolerance, max_iterations);
         }
 
     /** Bisect in log space using positive endpoints. Tolerance is in log units. */
-    template<typename real, typename function_type>
-        requires math::Real<real> && std::invocable<function_type&, real> &&
-                 std::convertible_to<std::invoke_result_t<function_type&, real>, real>
-        constexpr real logarithmic_bisection(function_type&& function, real lower, real upper, real tolerance,
-                                             std::size_t max_iterations = 200)
+        template<typename real, typename function_type>
+            requires math::floating_point<real> && std::invocable<function_type&, real> &&
+                     std::convertible_to<std::invoke_result_t<function_type&, real>, real>
+        constexpr real logarithmic_bisection(function_type&& function, real lower, real upper,
+                                             real tolerance, std::size_t max_iterations = 200)
         {
             detail::check_log_bracket(lower, upper, tolerance, max_iterations);
 
@@ -508,7 +526,8 @@ namespace math::numeric
 
             auto log_function = [&](real logarithm)
             {
-                return std::invoke(function, detail::from_log(logarithm, lower, upper, log_lower, log_upper));
+                return std::invoke(function,
+                                   detail::from_log(logarithm, lower, upper, log_lower, log_upper));
             };
 
             real root { bisection(log_function, log_lower, log_upper, tolerance, max_iterations) };
@@ -516,7 +535,7 @@ namespace math::numeric
         }
 
     /** Neumaier sum with a correction for roundoff. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real compensated_sum(std::span<const real> values)
     {
         real sum {};
@@ -528,11 +547,11 @@ namespace math::numeric
     }
 
     /** Accumulate a separate correction for each coordinate. */
-    template<math::Real real>
-    constexpr Vec2<real> compensated_sum(std::span<const Vec2<real>> values)
+    template<math::floating_point real>
+    constexpr vec2<real> compensated_sum(std::span<const vec2<real>> values)
     {
-        auto [sum_x, sum_y] = Vec2<real>{};
-        auto [correction_x, correction_y] = Vec2<real>{};
+        auto [sum_x, sum_y] = vec2<real>{};
+        auto [correction_x, correction_y] = vec2<real>{};
         for (const auto& [x, y] : values)
         {
             detail::compensated_add(x, sum_x, correction_x);
@@ -543,11 +562,11 @@ namespace math::numeric
     }
 
     /** Accumulate a separate correction for each coordinate. */
-    template<math::Real real>
-    constexpr Vec3<real> compensated_sum(std::span<const Vec3<real>> values)
+    template<math::floating_point real>
+    constexpr vec3<real> compensated_sum(std::span<const vec3<real>> values)
     {
-        auto [sum_x, sum_y, sum_z] = Vec3<real>{};
-        auto [correction_x, correction_y, correction_z] = Vec3<real>{};
+        auto [sum_x, sum_y, sum_z] = vec3<real>{};
+        auto [correction_x, correction_y, correction_z] = vec3<real>{};
         for (const auto& [x, y, z] : values)
         {
             detail::compensated_add(x, sum_x, correction_x);

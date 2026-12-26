@@ -8,12 +8,13 @@
 
 namespace
 {
+    using namespace astro;
     template<typename real>
     class EulerCromerTest : public ::testing::Test
     {
         protected:
-            ode::OdeEulerCromer<real> solver{real{0.25}};
-            ode::State<real> initial;
+            ode::ode_euler_cromer<real> solver{real{0.25}};
+            ode::state<real> initial;
 
             void SetUp() override
             {
@@ -23,7 +24,7 @@ namespace
             }
 
             /** Unit-frequency oscillator starting at rest at x = 1. */
-            static void oscillator(real, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void oscillator(real, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 const auto& [pos, vel] = state;
                 auto& [drdt, dvdt] = out;
@@ -31,7 +32,7 @@ namespace
                 dvdt.set(0, {-pos.x[0], 0, 0});
             }
 
-            static void time_acceleration(real t, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void time_acceleration(real t, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 auto& [drdt, dvdt] = out;
                 drdt = state.vel;
@@ -59,7 +60,7 @@ namespace
                 EXPECT_EQ(vel.y[0], -3);
             }
 
-            static void pair_acceleration(real, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void pair_acceleration(real, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 auto& [drdt, dvdt] = out;
                 drdt = state.vel;
@@ -79,7 +80,7 @@ namespace
                 EXPECT_EQ(pos.z[1], 3.75);
             }
 
-            void check_wrong_size(Vec3SoA<real>& target, Vec3SoA<real>& source)
+            void check_wrong_size(vec3_soa<real>& target, vec3_soa<real>& source)
             {
                 source.resize(1);
                 source.x[0] = 1;
@@ -104,7 +105,7 @@ namespace
         this->initial.vel.x[0] = 2;
         this->solver.reset(4, this->initial);
         this->solver.set_dt(0.5);
-        this->solver.solve(this->time_acceleration, 0.25, ode::EndpointPolicy::Exact);
+        this->solver.solve(this->time_acceleration, 0.25, ode::endpoint_policy::exact);
         this->expect_short_step();
     }
 
@@ -140,7 +141,7 @@ namespace
 
     TYPED_TEST(EulerCromerTest, VectorUpdateRejectsInvalidSizesBeforeWriting)
     {
-        Vec3SoA<TypeParam> target, source;
+        vec3_soa<TypeParam> target, source;
         target.resize(2);
         this->check_wrong_size(target, source);
         source.resize(2);

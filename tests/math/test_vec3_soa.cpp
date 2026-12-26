@@ -5,9 +5,10 @@
 
 namespace
 {
+    using namespace astro;
     TEST(Vec3SoATest, ViewBorrowsTheRequestedRange)
     {
-        Vec3SoA<double> field{{1, 2}, {3, 4}, {5, 6}};
+        vec3_soa<double> field{{1, 2}, {3, 4}, {5, 6}};
         const auto view = field.view(1, 1);
         EXPECT_EQ(view.x.data(), field.x.data() + 1);
         field.set(1, {7, 8, 9});
@@ -18,11 +19,11 @@ namespace
 
     TEST(Vec3SoATest, RejectsOverflowAndMismatchedAxes)
     {
-        Vec3SoA<float> field{{1}, {2}, {3}};
+        vec3_soa<float> field{{1}, {2}, {3}};
         const auto limit = std::numeric_limits<std::size_t>::max();
         EXPECT_THROW((void)field.view(1, limit), std::out_of_range);
         EXPECT_THROW((void)field.view(limit, 1), std::out_of_range);
-        Vec3SoA<float> invalid{{1}, {}, {3}};
+        vec3_soa<float> invalid{{1}, {}, {3}};
         EXPECT_THROW((void)invalid.view(0, 1), std::out_of_range);
         EXPECT_THROW(field.append(invalid), std::invalid_argument);
         EXPECT_EQ(field.size(), 1u);
@@ -30,7 +31,7 @@ namespace
 
     TEST(Vec3SoATest, AppendsAllAxesIncludingSelf)
     {
-        Vec3SoA<double> field{{1}, {2}, {3}};
+        vec3_soa<double> field{{1}, {2}, {3}};
         field.append({{4}, {5}, {6}});
         field.append(field);
         ASSERT_EQ(field.size(), 4u);

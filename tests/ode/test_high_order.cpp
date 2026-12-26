@@ -7,24 +7,25 @@
 
 namespace
 {
-    using Fixed = ode::Fixed<float>;
-    using Embedded = ode::Embedded<double>;
-    static_assert(std::same_as<Fixed::Euler, ode::OdeEuler<float>>);
-    static_assert(std::same_as<Fixed::EulerCromer, ode::OdeEulerCromer<float>>);
-    static_assert(std::same_as<Fixed::Leapfrog, ode::OdeLeapfrog<float>>);
-    static_assert(std::same_as<Fixed::RK4, ode::OdeRK4<float>>);
-    static_assert(std::same_as<Fixed::AdamsBashforth, ode::OdeAdamsBashforth<float>>);
-    static_assert(std::same_as<Fixed::WHFast, ode::OdeWHFast<float>>);
-    static_assert(std::same_as<Embedded::RKF45, ode::OdeRKF45<double>>);
-    static_assert(std::same_as<Embedded::DoPri54, ode::OdeDoPri54<double>>);
-    static_assert(std::same_as<Embedded::RKF78, ode::OdeRKF78<double>>);
-    static_assert(std::same_as<Embedded::Vern65, ode::OdeVern65<double>>);
+    using namespace astro;
+    using fixed_type = ode::fixed<float>;
+    using embedded = ode::embedded<double>;
+    static_assert(std::same_as<fixed_type::euler, ode::ode_euler<float>>);
+    static_assert(std::same_as<fixed_type::euler_cromer, ode::ode_euler_cromer<float>>);
+    static_assert(std::same_as<fixed_type::leapfrog, ode::ode_leapfrog<float>>);
+    static_assert(std::same_as<fixed_type::rk4, ode::ode_rk4<float>>);
+    static_assert(std::same_as<fixed_type::adams_bashforth, ode::ode_adams_bashforth<float>>);
+    static_assert(std::same_as<fixed_type::whfast, ode::ode_whfast<float>>);
+    static_assert(std::same_as<embedded::rkf45, ode::ode_rkf45<double>>);
+    static_assert(std::same_as<embedded::dopri54, ode::ode_dopri54<double>>);
+    static_assert(std::same_as<embedded::rkf78, ode::ode_rkf78<double>>);
+    static_assert(std::same_as<embedded::vern65, ode::ode_vern65<double>>);
 
     /** Integrating t^p from zero to one gives 1/(p+1). Hold h fixed to isolate the order. */
     template<class Solver>
     double global_error(double dt, int p)
     {
-        ode::State<double> initial;
+        ode::state<double> initial;
         initial.resize(1);
         Solver solver(dt);
         solver.initialize(0, initial);
@@ -41,23 +42,23 @@ namespace
 
     TEST(HighOrderTest, RKF78EighthOrderConvergence)
     {
-        const auto error = global_error<Embedded::RKF78>;
+        const auto error = global_error<embedded::rkf78>;
         EXPECT_NEAR(error(0.5, 8) / error(0.25, 8), 256, 1);
     }
 
     TEST(HighOrderTest, Vern65SixthOrderConvergence)
     {
-        const auto error = global_error<Embedded::Vern65>;
+        const auto error = global_error<embedded::vern65>;
         EXPECT_NEAR(error(0.5, 6) / error(0.25, 6), 64, 1);
     }
 
-    template<math::Real real>
+    template<math::floating_point real>
     class HighOrderStepTest : public ::testing::Test
     {
         protected:
             void check_step(auto& solver, const auto& times, bool endpoint_stage)
             {
-                ode::State<real> initial;
+                ode::state<real> initial;
                 initial.resize(1);
                 initial.pos.x[0] = 1;
                 solver.initialize(0, initial);
@@ -99,7 +100,7 @@ namespace
         using real = TypeParam;
         constexpr real times[] = {0, real{2}/27, real{1}/9, real{1}/6, real{5}/12, real{1}/2,
                                   real{5}/6, real{1}/6, real{2}/3, real{1}/3, 1, 0, 1};
-        ode::OdeRKF78<real> solver(1);
+        ode::ode_rkf78<real> solver(1);
         this->check_step(solver, times, false);
     }
 
@@ -108,15 +109,15 @@ namespace
         using real = TypeParam;
         constexpr real times[] = {0, real{0.06}, real{1439}/15000, real{0.1439}, real{0.4973},
                                   real{0.9725}, real{0.9995}, 1, 1};
-        ode::OdeVern65<real> solver(1);
+        ode::ode_vern65<real> solver(1);
         this->check_step(solver, times, true);
     }
 
     TEST(HighOrderTest, Vern65RejectsMalformedFloatSlope)
     {
-        ode::State<float> initial;
+        ode::state<float> initial;
         initial.resize(1);
-        ode::OdeVern65<float> solver(1);
+        ode::ode_vern65<float> solver(1);
         solver.initialize(0, initial);
         auto rhs = [](float, const auto&, auto& out) { out.dvdt.z.clear(); };
         EXPECT_THROW(solver.step(rhs), std::invalid_argument);

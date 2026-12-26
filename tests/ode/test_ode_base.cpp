@@ -8,16 +8,17 @@
 
 namespace
 {
+    using namespace astro;
     using ode::testing::TestIntegrator;
     using ode::testing::TestSystem;
 
-    using State = ode::State<double>;
-    using Output = ode::Derivative<double>;
-    static_assert(ode::OdeFunction<const TestSystem<double>, double>);
-    static_assert(ode::OdeFunction<void(double, const State&, Output&), double>);
-    static_assert(!ode::OdeFunction<void(double, State&, Output&), double>);
-    static_assert(!ode::OdeFunction<int(double, const State&, Output&), double>);
-    static_assert(!ode::OdeFunction<void(const State&, Output&), double>);
+    using state = ode::state<double>;
+    using Output = ode::derivative<double>;
+    static_assert(ode::ode_function<const TestSystem<double>, double>);
+    static_assert(ode::ode_function<void(double, const state&, Output&), double>);
+    static_assert(!ode::ode_function<void(double, state&, Output&), double>);
+    static_assert(!ode::ode_function<int(double, const state&, Output&), double>);
+    static_assert(!ode::ode_function<void(const state&, Output&), double>);
 
     /* Start each case with two particles and an uninitialized solver. */
     template<typename real>
@@ -26,7 +27,7 @@ namespace
         protected:
             TestIntegrator<real> solver{real{0.25}};
             const TestSystem<real> system{};
-            ode::State<real> initial;
+            ode::state<real> initial;
 
             void SetUp() override
             {

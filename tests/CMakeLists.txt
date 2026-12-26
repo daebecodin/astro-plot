@@ -18,6 +18,7 @@ add_executable(ode_tests
     ode/test_whfast.cpp
     math/test_distribution.cpp
     math/test_gravity.cpp
+    math/test_units.cpp
     math/test_mechanics.cpp
     analysis/test_conservation.cpp
     math/test_vec3_soa.cpp
@@ -27,6 +28,7 @@ add_executable(ode_tests
     system/test_barnes_hut.cpp
     system/test_system.cpp
     simulation/test_simulation.cpp
+    simulation/test_api.cpp
     simulation/test_recorder.cpp
     simulation/test_trajectory.cpp
 )

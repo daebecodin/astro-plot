@@ -2,11 +2,11 @@
 
 #include "ode_euler.h"
 
-namespace ode
+namespace astro::ode
 {
-    template<math::Real real>
-    OdeEuler<real>::OdeEuler(real dt)
-        : Base("Euler", "Forward Euler", dt)
+    template<math::floating_point real>
+    ode_euler<real>::ode_euler(real dt)
+        : base_type("Euler", "Forward Euler", dt)
     {
     }
 
@@ -14,8 +14,8 @@ namespace ode
      * Evaluate both derivatives at the old state before updating either field.
      * r_next = r + dt v,  v_next = v + dt a.
      */
-    template<math::Real real>
-    void OdeEuler<real>::step_(OdeFunction<real> auto& function, real dt)
+    template<math::floating_point real>
+    void ode_euler<real>::step_(ode_function<real> auto& function, real dt)
     {
         this->prepare_workspace(this->get_size());
         auto& [slope] = this->k_;

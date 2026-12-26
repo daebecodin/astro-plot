@@ -2,6 +2,8 @@
 #pragma once
 
 #include "particle_validation.h"
+#include "math/units.h"
+#include "math/orbit.h"
 #include "particle_id.h"
 #include "ode/core/ode_state.h"
 
@@ -12,36 +14,68 @@
 #include <string>
 #include <vector>
 
-namespace particle
+namespace astro::particle
 {
     /**
      * A batch owns its initial conditions. IDs are local and stable across slot changes.
      * Reacquire views and slot indices after modifying the batch.
      */
-    template<math::Real real = double>
-    class ParticleBatch
+    template<math::floating_point real = double>
+    class particle_batch
     {
         public:
+            particle_batch() = default;
+
+            /** Inputs already use these units. Omitted units imply SI. */
+            explicit particle_batch(astro::units units) : units_(units) {}
+
+            particle_batch(astro::units scales, const body_properties& primary)
+                : particle_batch(scales)
+            {
+                set_primary(primary);
+            }
+
+            [[nodiscard]] auto units() const noexcept { return units_; }
+
             /**
              * Append with a fresh ID that this batch never reuses. Failure preserves particles and
              * IDs, but an allocation attempt can invalidate borrowed views.
              */
-            ParticleId add(const Particle<real>& particle);
+            particle_id add(const particle<real>& particle);
+
+            /** Select an existing particle or insert a new primary once. */
+            particle_id set_primary(particle_id id);
+            particle_id set_primary(const body_properties& body);
+
+            template<std::same_as<particle<real>> body_type>
+            particle_id set_primary(const body_type& body);
+
+            [[nodiscard]] auto primary() const noexcept { return primary_; }
+
+            template<typename Axis = length_input>
+            particle_id add(const body_properties& body,
+                            const math::orbit::orbital_elements<real, Axis>& orbit);
+
+            template<typename Axis = length_input>
+            particle_id add(particle_id primary, const body_properties& body,
+                            const math::orbit::orbital_elements<real, Axis>& orbit);
+
+            void move_to_center_of_mass();
 
             /**
              * Return the former slot or nullopt. Later slots shift down in order and IDs stay
              * stable.
              */
-            std::optional<std::size_t> erase(ParticleId id);
+            std::optional<std::size_t> erase(particle_id id);
 
             /** Reserve space for n active particles without changing the size. */
             void reserve(std::size_t n);
 
             /** Unknown or erased IDs throw std::out_of_range. */
-            [[nodiscard]] std::size_t slot_for(ParticleId id) const;
+            [[nodiscard]] std::size_t slot_for(particle_id id) const;
 
             /** Borrow the active IDs in storage order. */
-            [[nodiscard]] std::span<const ParticleId> ids() const noexcept { return ids_; }
+            [[nodiscard]] std::span<const particle_id> ids() const noexcept { return ids_; }
 
             /** Borrow the names in storage order. */
             [[nodiscard]] std::span<const std::string> names() const noexcept { return names_; }
@@ -53,29 +87,36 @@ namespace particle
             [[nodiscard]] std::span<const real> radii() const noexcept { return radii_; }
 
             /** Borrow the initial positions and velocities in storage order. */
-            [[nodiscard]] const ode::State<real>& initial_state() const noexcept { return initial_state_; }
+            [[nodiscard]] const ode::state<real>& initial_state() const noexcept
+            {
+                return initial_state_;
+            }
 
             /** Return the number of active particles. */
             [[nodiscard]] std::size_t size() const noexcept { return ids_.size(); }
 
         private:
+            std::optional<astro::units> units_;
+            std::optional<particle_id> primary_;
+            particle<real> resolve(const body_properties& body) const;
+
             /* Insertion and rollback keep every particle field at the same length. */
-            void insert_at(ParticleId id, const Particle<real>& body, std::size_t slot);
-            void invalidate(ParticleId id, std::size_t slot);
+            void insert_at(particle_id id, const particle<real>& body, std::size_t slot);
+            void invalidate(particle_id id, std::size_t slot);
             void reserve_ids(std::size_t extra);
-            void append(ParticleId id, const Particle<real>& body);
+            void append(particle_id id, const particle<real>& body);
             void truncate(std::size_t slot);
             void erase_fields(std::size_t slot);
 
             /** Return the active slot, or std::nullopt for an unknown or erased ID. */
-            [[nodiscard]] std::optional<std::size_t> find_slot(ParticleId id) const noexcept;
+            [[nodiscard]] std::optional<std::size_t> find_slot(particle_id id) const noexcept;
 
             /* For each active slot i, slots_[ids_[i].value] == i. Erased IDs have no active slot. */
-            std::vector<ParticleId> ids_; /**< Active IDs indexed by storage slot. */
+            std::vector<particle_id> ids_; /**< Active IDs indexed by storage slot. */
             std::vector<std::string> names_;
             std::vector<real> masses_;
             std::vector<real> radii_;
-            ode::State<real> initial_state_;
+            ode::state<real> initial_state_;
 
             /** Indexed by ID. Its length gives the next ID to issue. */
             std::vector<std::size_t> slots_;
@@ -86,12 +127,14 @@ namespace particle
     };
 
     /** Return true when the batch has no active particles. */
-    template<math::Real real>
-    [[nodiscard]] bool is_empty(const ParticleBatch<real>& batch) noexcept;
+    template<math::floating_point real>
+    [[nodiscard]] bool is_empty(const particle_batch<real>& batch) noexcept;
 
     /** Copy the initial particle. Unknown or erased IDs throw std::out_of_range. */
-    template<math::Real real>
-    [[nodiscard]] Particle<real> get_particle(const ParticleBatch<real>& batch, ParticleId id);
+    template<math::floating_point real>
+    [[nodiscard]] particle<real> get_particle(const particle_batch<real>& batch, particle_id id);
 }
 
 #include "particle_batch.tpp"
+
+#include "orbital_initialization.tpp"

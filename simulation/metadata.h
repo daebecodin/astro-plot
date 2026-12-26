@@ -4,76 +4,77 @@
 
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
-namespace nbody
+namespace astro::nbody
 {
     /** Labels describe the supplied numerical values. Empty labels mean unspecified. */
-    struct UnitLabels
+    struct unit_labels
     {
         std::string length, mass, time;
 
-        bool operator==(const UnitLabels&) const = default;
+        bool operator==(const unit_labels&) const = default;
     };
 
-    template<math::Real real>
-    struct RecordedParticle
+    template<math::floating_point real>
+    struct recorded_particle
     {
-        particle::ParticleId id;
+        particle::particle_id id;
         std::string name;
         real mass, radius;
     };
 
-    template<math::Real real>
-    struct AdaptiveSettings
+    template<math::floating_point real>
+    struct adaptive_settings
     {
         real atol, rtol, min_dt, max_dt;
         std::size_t max_retries;
         std::string controller;
 
-        bool operator==(const AdaptiveSettings&) const = default;
+        bool operator==(const adaptive_settings&) const = default;
     };
 
     /** Immutable settings shared by a recorder and its output without retaining the system. */
-    template<math::Real real>
-    struct RunSettings
+    template<math::floating_point real>
+    struct run_settings
     {
         std::string name, method;
         real initial_dt;
-        std::optional<AdaptiveSettings<real>> adaptive;
-        SystemConfig<real> gravity;
-        UnitLabels units;
+        std::optional<adaptive_settings<real>> adaptive;
+        system_config<real> gravity;
+        unit_labels units;
         std::size_t system_size;
-        std::vector<RecordedParticle<real>> particles;
+        std::vector<recorded_particle<real>> particles;
         std::size_t save_every;
         std::optional<real> save_interval;
         std::vector<real> save_times;
         bool velocities, initial, final;
     };
 
-    struct RunCounts
+    struct run_counts
     {
         std::size_t accepted{}, rejected{}, evaluations{};
 
-        bool operator==(const RunCounts&) const = default;
+        bool operator==(const run_counts&) const = default;
     };
 
     /** Times bound the recorded run, even if boundary samples are disabled. */
-    template<math::Real real>
-    struct RunMetadata
+    template<math::floating_point real>
+    struct run_metadata
     {
-        std::shared_ptr<const RunSettings<real>> settings;
+        std::shared_ptr<const run_settings<real>> settings;
         real start_time, end_time;
-        RunCounts counts{};
+        run_counts counts{};
         std::size_t samples{};
     };
 
     namespace detail
     {
-        inline RunCounts solver_counts(const auto& solver)
+        inline run_counts solver_counts(const auto& solver)
         {
-            RunCounts counts{solver.get_nstep(), 0, solver.get_neval()};
+            run_counts counts{solver.get_nstep(), 0, solver.get_neval()};
             if constexpr (requires { solver.get_nreject(); })
                 counts.rejected = solver.get_nreject();
             return counts;
@@ -83,18 +84,18 @@ namespace nbody
         {
             if constexpr (requires { solver.get_controller(); })
             {
-                using Controller = decltype(solver.get_controller());
-                return solver.get_controller() == Controller::PRS23 ? "PRS23" : "Global";
+                using controller = decltype(solver.get_controller());
+                return solver.get_controller() == controller::prs23 ? "PRS23" : "Global";
             }
             return {};
         }
 
-        template<math::Real real>
-        auto adaptive_settings(const auto& solver) -> std::optional<AdaptiveSettings<real>>
+        template<math::floating_point real>
+        auto make_adaptive_settings(const auto& solver) -> std::optional<adaptive_settings<real>>
         {
             if constexpr (requires { solver.get_atol(); })
             {
-                return AdaptiveSettings<real>{
+                return adaptive_settings<real>{
                     .atol = solver.get_atol(),
                     .rtol = solver.get_rtol(),
                     .min_dt = solver.get_dt_min(),
@@ -105,11 +106,11 @@ namespace nbody
             return std::nullopt;
         }
 
-        template<math::Real real>
-        auto recorded_particles(const particle::ParticleBatch<real>& bodies,
-                                std::span<const particle::ParticleId> ids)
+        template<math::floating_point real>
+        auto recorded_particles(const particle::particle_batch<real>& bodies,
+                                std::span<const particle::particle_id> ids)
         {
-            std::vector<RecordedParticle<real>> result;
+            std::vector<recorded_particle<real>> result;
             result.reserve(ids.size());
             for (const auto id : ids)
             {
@@ -119,22 +120,37 @@ namespace nbody
             return result;
         }
 
-        template<math::Real real>
-        auto run_settings(const System<real>& system, const auto& solver, const auto& recorder)
+        /** A label override must agree with the physical units used to compute gravity. */
+        inline unit_labels recording_units(std::optional<astro::units> units,
+                                           const unit_labels& labels)
+        {
+            if (!units || units->is_normalized())
+                return labels;
+
+            const auto& [length, mass, time] = *units;
+            unit_labels result{std::string(length.symbol), std::string(mass.symbol),
+                               std::string(time.symbol)};
+            if (labels != unit_labels{} && labels != result)
+                throw std::invalid_argument("Recording labels conflict with particle units");
+            return result;
+        }
+
+        template<math::floating_point real>
+        auto make_run_settings(const system<real>& system, const auto& solver, const auto& recorder)
         {
             const auto& options = recorder.options();
             const auto& bodies = system.particles();
-            return RunSettings<real>{
+            return run_settings<real>{
                 .name = solver.get_name(),
                 .method = solver.get_method(),
                 .initial_dt = solver.get_dt(),
-                .adaptive = adaptive_settings<real>(solver),
+                .adaptive = make_adaptive_settings<real>(solver),
                 .gravity = system.config(),
-                .units = options.units,
+                .units = recording_units(bodies.units(), options.units),
                 .system_size = bodies.size(),
                 .particles = recorded_particles(bodies, recorder.ids()),
                 .save_every = options.save_every,
-                .save_interval = options.save_interval,
+                .save_interval = recorder.save_interval(),
                 .save_times = recorder.save_times(),
                 .velocities = options.velocities,
                 .initial = options.initial,

@@ -3,13 +3,13 @@
 #include <compare>
 #include <cstddef>
 
-namespace particle
+namespace astro::particle
 {
     /** Stable within one batch, independent of the current storage slot. */
-    struct ParticleId
+    struct particle_id
     {
         std::size_t value {};
 
-        constexpr auto operator<=>(const ParticleId&) const = default;
+        constexpr auto operator<=>(const particle_id&) const = default;
     };
 }

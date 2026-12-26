@@ -4,10 +4,10 @@
 
 #include <type_traits>
 
-namespace ode::coefficients
+namespace astro::ode::coefficients
 {
-    template<math::Real real>
-    struct Vern65
+    template<math::floating_point real>
+    struct vern65
     {
         static constexpr unsigned lower_order = 5;
 
@@ -23,7 +23,7 @@ namespace ode::coefficients
             -weight{176.4831190242986576152L}, weight{172.3641334014150730294L}, 0
         };
 
-        static constexpr ButcherTableau<weight, 9> tableau {
+        static constexpr butcher_tableau<weight, 9> tableau {
             .a = {{
                 {},
                 {weight{0.06L}},

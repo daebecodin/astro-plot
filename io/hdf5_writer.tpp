@@ -2,9 +2,9 @@
 
 #include "hdf5_writer.h"
 
-namespace io {
-    template<math::Real real>
-    void HDF5Writer<real>::initialize(std::span<const Id> ids, bool velocities) {
+namespace astro::io {
+    template<math::floating_point real>
+    void hdf5_writer<real>::initialize(std::span<const id_type> ids, bool velocities) {
         auto& out = active();
         if (particle_count())
             throw std::logic_error("Writer already initialized");
@@ -13,16 +13,16 @@ namespace io {
         nbody::detail::build_slot_index(ids);
         ids_.assign(ids.begin(), ids.end());
         velocities_ = velocities;
-        out.capacity = Chunk::capacity(ids.size(), velocities);
+        out.capacity = chunk_type::capacity(ids.size(), velocities);
         commit([&] { create_datasets(out); });
         out.dirty = true;
     }
 
-    template<math::Real real> void HDF5Writer<real>::create_datasets(Output& out) {
+    template<math::floating_point real> void hdf5_writer<real>::create_datasets(output_state& out) {
         out.file.createAttribute(schema::version_key, schema::version);
         std::vector<std::uint64_t> values;
         values.reserve(particle_count());
-        std::ranges::transform(ids(), std::back_inserter(values), &Id::value);
+        std::ranges::transform(ids(), std::back_inserter(values), &id_type::value);
         out.file.createGroup(schema::particles);
         out.file.createDataSet(schema::ids, values);
         auto create = [&](const std::string& name, std::vector<std::size_t> shape) {
@@ -45,8 +45,8 @@ namespace io {
             out.datasets.velocities = detail::axes(schema::velocities, axis);
     }
 
-    template<math::Real real>
-    void HDF5Writer<real>::append(real time, const ode::State<real>& state) {
+    template<math::floating_point real>
+    void hdf5_writer<real>::append(real time, const ode::state<real>& state) {
         auto& out = active();
         if (!particle_count())
             throw std::logic_error("Initialize the writer before appending");
@@ -63,7 +63,7 @@ namespace io {
             drain(out);
     }
 
-    template<math::Real real> void HDF5Writer<real>::drain(Output& out) {
+    template<math::floating_point real> void hdf5_writer<real>::drain(output_state& out) {
         if (!out.chunk.times.empty()) {
             write_batch(out.chunk);
             out.chunk.clear();
@@ -71,29 +71,33 @@ namespace io {
     }
 
     /** Write coordinates first. Never retry partial HDF5 writes. */
-    template<math::Real real> void HDF5Writer<real>::write_batch(const Chunk& chunk) {
+    template<math::floating_point real>
+    void hdf5_writer<real>::write_batch(const chunk_type& chunk) {
         auto& out = active();
         commit([&] {
-            const auto rows = chunk.times.size();
+            const auto& [times, positions, velocities] = chunk;
+            const auto rows = times.size();
             const auto start = frame_count() - rows;
-            auto write = [&](detail::Axes& axes, const auto& data) {
-                const real* buffers[] = {data.x.data(), data.y.data(), data.z.data()};
+            auto write = [&](detail::axis_datasets& axes, const auto& data) {
+                const auto& [x, y, z] = data;
+                const real* buffers[] = {x.data(), y.data(), z.data()};
                 for (std::size_t i = 0; i < axes.size(); ++i) {
                     axes[i].resize({frame_count(), particle_count()});
                     axes[i].select({start, 0}, {rows, particle_count()}).write_raw(buffers[i]);
                 }
             };
-            write(out.datasets.positions, chunk.positions);
+            write(out.datasets.positions, positions);
             if (has_velocities())
-                write(*out.datasets.velocities, chunk.velocities);
+                write(*out.datasets.velocities, velocities);
             out.datasets.times.resize({frame_count()});
-            out.datasets.times.select({start}, {rows}).write_raw(chunk.times.data());
+            out.datasets.times.select({start}, {rows}).write_raw(times.data());
         });
     }
 
-    template<math::Real real> void HDF5Writer<real>::write(const nbody::Trajectory<real>& history) {
+    template<math::floating_point real>
+    void hdf5_writer<real>::write(const nbody::trajectory<real>& history) {
         initialize(history.ids(), history.has_velocities());
-        for (const auto& chunk : nbody::detail::TrajectoryAccess::chunks(history)) {
+        for (const auto& chunk : nbody::detail::trajectory_access::chunks(history)) {
             frames_ += chunk.times.size();
             output_->last = chunk.times.back();
             write_batch(chunk);
@@ -104,14 +108,14 @@ namespace io {
             flush();
     }
 
-    template<math::Real real> void HDF5Writer<real>::set_metadata(const Run& run) {
+    template<math::floating_point real> void hdf5_writer<real>::set_metadata(const run_type& run) {
         auto& out = active();
         nbody::detail::check_run(run, frame_count(), has_velocities());
         if (out.run && out.run->settings != run.settings)
             throw std::invalid_argument("Recording settings changed");
         if (!out.run) {
             nbody::detail::check_settings(*run.settings);
-            const auto id = &nbody::RecordedParticle<real>::id;
+            const auto id = &nbody::recorded_particle<real>::id;
             if (ids().empty() || !std::ranges::equal(run.settings->particles, ids(), {}, id))
                 throw std::invalid_argument("Mismatched particle order");
         }
@@ -123,8 +127,8 @@ namespace io {
             flush();
     }
 
-    template<math::Real real>
-    void HDF5Writer<real>::flush() {
+    template<math::floating_point real>
+    void hdf5_writer<real>::flush() {
         auto& out = active();
         if (!out.dirty)
             return;
@@ -138,7 +142,7 @@ namespace io {
                     detail::write_settings(out.file, *out.run->settings);
                     out.statistics = out.file.createGroup(schema::statistics);
                 }
-                detail::statistics(detail::WriteFields{*out.statistics}, *out.run);
+                detail::statistics(detail::write_fields{*out.statistics}, *out.run);
             }
             out.file.flush();
         });

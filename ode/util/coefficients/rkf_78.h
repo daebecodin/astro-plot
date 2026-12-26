@@ -2,15 +2,15 @@
 
 #include "ode/util/ode_tableau.h"
 
-namespace ode::coefficients
+namespace astro::ode::coefficients
 {
-    template<math::Real real>
-    struct RKF78
+    template<math::floating_point real>
+    struct rkf78
     {
         static constexpr unsigned lower_order = 7;
 
         /** Fehlberg 7(8). Stages 12 and 13 revisit the start and end times with new states. */
-        static constexpr ButcherTableau<real, 13> tableau {
+        static constexpr butcher_tableau<real, 13> tableau {
             .a = {{
                 {},
                 {real{2}/27},

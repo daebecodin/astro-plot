@@ -2,10 +2,10 @@
 
 #include "ode/util/ode_tableau.h"
 
-namespace ode::coefficients
+namespace astro::ode::coefficients
 {
-    template<math::Real real>
-    struct DoPri54
+    template<math::floating_point real>
+    struct dopri54
     {
         static constexpr unsigned lower_order = 4;
 
@@ -14,7 +14,7 @@ namespace ode::coefficients
             real{35}/384, 0, real{500}/1113, real{125}/192, -real{2187}/6784, real{11}/84, 0
         };
 
-        static constexpr ButcherTableau<real, 7> tableau {
+        static constexpr butcher_tableau<real, 7> tableau {
             .a = {{
                 {},
                 {real{1}/5},

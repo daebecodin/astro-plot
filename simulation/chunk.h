@@ -6,15 +6,15 @@
 #include <cstddef>
 #include <vector>
 
-namespace nbody::detail
+namespace astro::nbody::detail
 {
     /** Consecutive frames share coordinate buffers in the trajectory's particle order. */
-    template<math::Real real>
-    struct Chunk
+    template<math::floating_point real>
+    struct chunk_type
     {
         std::vector<real> times;
-        Vec3SoA<real> positions;
-        Vec3SoA<real> velocities;
+        vec3_soa<real> positions;
+        vec3_soa<real> velocities;
 
         /** Budget one timestamp and three or six coordinates per particle per frame. */
         [[nodiscard]] static constexpr std::size_t capacity(std::size_t particles,
@@ -41,9 +41,10 @@ namespace nbody::detail
         /** Both storage destinations copy a borrowed sample into a reserved batch. */
         void append(real time, const auto& state, bool record_velocities)
         {
-            positions.append(state.pos);
+            const auto& [pos, vel] = state;
+            positions.append(pos);
             if (record_velocities)
-                velocities.append(state.vel);
+                velocities.append(vel);
             times.push_back(time);
         }
 

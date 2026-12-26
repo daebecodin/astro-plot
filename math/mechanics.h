@@ -14,20 +14,20 @@
 #include <span>
 #include <stdexcept>
 
-namespace math::mech
+namespace astro::math::mech
 {
     namespace detail
     {
         using math::detail::check_size;
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr void check_mass(real mass)
         {
             if (!math::physical::valid_mass(mass))
                 throw std::invalid_argument("Mass must be finite and nonnegative");
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr real checked_total_mass(std::span<const real> masses)
         {
             real total_mass {};
@@ -42,8 +42,8 @@ namespace math::mech
             return total_mass;
         }
 
-        template<math::Real real>
-        constexpr void add_weighted(Vec2<real>& sum, const Vec2<real>& value, real weight)
+        template<math::floating_point real>
+        constexpr void add_weighted(vec2<real>& sum, const vec2<real>& value, real weight)
         {
             auto& [total_x, total_y] = sum;
             const auto& [x, y] = value;
@@ -51,16 +51,16 @@ namespace math::mech
             total_y += weight * y;
         }
 
-        template<math::Real real>
-        constexpr Vec2<real> relative(const Vec2<real>& value, const Vec2<real>& center)
+        template<math::floating_point real>
+        constexpr vec2<real> relative(const vec2<real>& value, const vec2<real>& center)
         {
             const auto& [x, y] = value;
             const auto& [cx, cy] = center;
             return {x - cx, y - cy};
         }
 
-        template<math::Real real>
-        constexpr void add_weighted(Vec3<real>& sum, const Vec3<real>& value, real weight)
+        template<math::floating_point real>
+        constexpr void add_weighted(vec3<real>& sum, const vec3<real>& value, real weight)
         {
             auto& [total_x, total_y, total_z] = sum;
             const auto& [x, y, z] = value;
@@ -69,8 +69,8 @@ namespace math::mech
             total_z += weight * z;
         }
 
-        template<math::Real real>
-        constexpr Vec3<real> relative(const Vec3<real>& value, const Vec3<real>& center)
+        template<math::floating_point real>
+        constexpr vec3<real> relative(const vec3<real>& value, const vec3<real>& center)
         {
             const auto& [x, y, z] = value;
             const auto& [cx, cy, cz] = center;
@@ -78,7 +78,7 @@ namespace math::mech
         }
 
         /** Normalize each weight by the checked total mass before accumulating vectors. */
-        template<math::Real real, typename Vectors>
+        template<math::floating_point real, typename Vectors>
         constexpr auto mass_weighted_average(std::span<const real> masses, const Vectors& vectors)
         {
             check_size(masses.size(), vectors.size());
@@ -90,7 +90,7 @@ namespace math::mech
         }
 
         /** Sum kinetic energies using the squared speed in the supplied dimension. */
-        template<math::Real real, typename Vectors>
+        template<math::floating_point real, typename Vectors>
         constexpr real kinetic_energy(std::span<const real> masses, const Vectors& velocities)
         {
             check_size(masses.size(), velocities.size());
@@ -104,7 +104,7 @@ namespace math::mech
         }
 
         /** Accumulate mass times velocity in particle order. */
-        template<math::Real real, typename Vectors>
+        template<math::floating_point real, typename Vectors>
         constexpr auto linear_momentum(std::span<const real> masses, const Vectors& velocities)
         {
             check_size(masses.size(), velocities.size());
@@ -118,7 +118,7 @@ namespace math::mech
         }
 
         /** L = Σmᵢ[(rᵢ − R) × (vᵢ − V)], signed in 2D and vector-valued in 3D. */
-        template<Real real>
+        template<floating_point real>
         constexpr auto angular_momentum(std::span<const real> masses, const auto& positions,
                                          const auto& velocities)
         {
@@ -129,7 +129,7 @@ namespace math::mech
             {
                 const auto r = relative(positions[i], center);
                 const auto v = relative(velocities[i], drift);
-                if constexpr (Real<decltype(momentum)>)
+                if constexpr (floating_point<decltype(momentum)>)
                     momentum += masses[i] * vec::cross(r, v);
                 else
                     add_weighted(momentum, vec::cross(r, v), masses[i]);
@@ -139,129 +139,129 @@ namespace math::mech
     }
 
     /** Kinetic energy in the supplied frame, K = ½ Σmᵢ|vᵢ|². */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real kinetic_energy(std::span<const real> masses,
-            std::span<const Vec2<real>> velocities)
+            std::span<const vec2<real>> velocities)
     {
         return detail::kinetic_energy(masses, velocities);
     }
 
     /** Use all three velocity components for K = ½ Σmᵢ|vᵢ|². */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real kinetic_energy(std::span<const real> masses,
-            std::span<const Vec3<real>> velocities)
+            std::span<const vec3<real>> velocities)
     {
         return detail::kinetic_energy(masses, velocities);
     }
 
     /** Mechanical energy, E = K + U. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real total_energy(real kinetic, real potential)
     {
         return kinetic + potential;
     }
 
     /** Total planar momentum, P = Σmᵢvᵢ. */
-    template<math::Real real>
-    constexpr Vec2<real> linear_momentum(std::span<const real> masses,
-            std::span<const Vec2<real>> velocities)
+    template<math::floating_point real>
+    constexpr vec2<real> linear_momentum(std::span<const real> masses,
+            std::span<const vec2<real>> velocities)
     {
         return detail::linear_momentum(masses, velocities);
     }
 
     /** Total spatial momentum, P = Σmᵢvᵢ. */
-    template<math::Real real>
-    constexpr Vec3<real> linear_momentum(std::span<const real> masses,
-            std::span<const Vec3<real>> velocities)
+    template<math::floating_point real>
+    constexpr vec3<real> linear_momentum(std::span<const real> masses,
+            std::span<const vec3<real>> velocities)
     {
         return detail::linear_momentum(masses, velocities);
     }
 
     /** Center of mass, R = Σmᵢrᵢ / Σmᵢ. Total mass must be positive and finite. */
-    template<math::Real real>
-    constexpr Vec2<real> center_of_mass(std::span<const real> masses,
-            std::span<const Vec2<real>> positions)
+    template<math::floating_point real>
+    constexpr vec2<real> center_of_mass(std::span<const real> masses,
+            std::span<const vec2<real>> positions)
     {
         return detail::mass_weighted_average(masses, positions);
     }
 
     /** Mass-weighted position. Total mass must be positive and finite. */
-    template<math::Real real>
-    constexpr Vec3<real> center_of_mass(std::span<const real> masses,
-            std::span<const Vec3<real>> positions)
+    template<math::floating_point real>
+    constexpr vec3<real> center_of_mass(std::span<const real> masses,
+            std::span<const vec3<real>> positions)
     {
         return detail::mass_weighted_average(masses, positions);
     }
 
     /** Center-of-mass velocity, V = Σmᵢvᵢ / Σmᵢ. Total mass must be positive and finite. */
-    template<math::Real real>
-    constexpr Vec2<real> center_of_mass_velocity(std::span<const real> masses,
-            std::span<const Vec2<real>> velocities)
+    template<math::floating_point real>
+    constexpr vec2<real> center_of_mass_velocity(std::span<const real> masses,
+            std::span<const vec2<real>> velocities)
     {
         return detail::mass_weighted_average(masses, velocities);
     }
 
     /** Mass-weighted velocity. Total mass must be positive and finite. */
-    template<math::Real real>
-    constexpr Vec3<real> center_of_mass_velocity(std::span<const real> masses,
-            std::span<const Vec3<real>> velocities)
+    template<math::floating_point real>
+    constexpr vec3<real> center_of_mass_velocity(std::span<const real> masses,
+            std::span<const vec3<real>> velocities)
     {
         return detail::mass_weighted_average(masses, velocities);
     }
 
     /** Signed angular momentum about the center of mass in the plane. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real angular_momentum(std::span<const real> masses,
-            std::span<const Vec2<real>> positions,
-            std::span<const Vec2<real>> velocities)
+            std::span<const vec2<real>> positions,
+            std::span<const vec2<real>> velocities)
     {
         return detail::angular_momentum(masses, positions, velocities);
     }
 
     /** Angular momentum about the center of mass, L = Σmᵢ[(rᵢ − R) × (vᵢ − V)]. */
-    template<math::Real real>
-    constexpr Vec3<real> angular_momentum(std::span<const real> masses,
-            std::span<const Vec3<real>> positions,
-            std::span<const Vec3<real>> velocities)
+    template<math::floating_point real>
+    constexpr vec3<real> angular_momentum(std::span<const real> masses,
+            std::span<const vec3<real>> positions,
+            std::span<const vec3<real>> velocities)
     {
         return detail::angular_momentum(masses, positions, velocities);
     }
 
     /** K = ½ Σmᵢ|vᵢ|², using the supplied reference frame. */
-    template<SoA Field>
+    template<soa Field>
     constexpr auto kinetic_energy(
-        std::span<const Coordinate<Field>> masses, const Field& velocities)
+        std::span<const coordinate_type<Field>> masses, const Field& velocities)
     {
         return detail::kinetic_energy(masses, math::detail::vectors(velocities));
     }
 
     /** P = Σmᵢvᵢ. */
-    template<SoA Field>
+    template<soa Field>
     constexpr auto linear_momentum(
-        std::span<const Coordinate<Field>> masses, const Field& velocities)
+        std::span<const coordinate_type<Field>> masses, const Field& velocities)
     {
         return detail::linear_momentum(masses, math::detail::vectors(velocities));
     }
 
     /** R = Σmᵢrᵢ / Σmᵢ. */
-    template<SoA Field>
+    template<soa Field>
     constexpr auto center_of_mass(
-        std::span<const Coordinate<Field>> masses, const Field& positions)
+        std::span<const coordinate_type<Field>> masses, const Field& positions)
     {
         return detail::mass_weighted_average(masses, math::detail::vectors(positions));
     }
 
     /** V = Σmᵢvᵢ / Σmᵢ. */
-    template<SoA Field>
-    constexpr auto center_of_mass_velocity(std::span<const Coordinate<Field>> masses,
+    template<soa Field>
+    constexpr auto center_of_mass_velocity(std::span<const coordinate_type<Field>> masses,
                                             const Field& velocities)
     {
         return center_of_mass(masses, velocities);
     }
 
     /** Angular momentum relative to the moving center of mass. */
-    template<SoA Field>
-    constexpr auto angular_momentum(std::span<const Coordinate<Field>> masses,
+    template<soa Field>
+    constexpr auto angular_momentum(std::span<const coordinate_type<Field>> masses,
                                     const Field& positions, const Field& velocities)
     {
         return detail::angular_momentum(masses, math::detail::vectors(positions),

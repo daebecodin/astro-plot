@@ -8,15 +8,16 @@
 #include <span>
 #include <utility>
 
-namespace ode
+namespace astro::ode
 {
     /** Every stage starts from the last accepted state and uses only earlier slopes. */
-    template<typename Integrator, math::Real real>
-    auto OdeEmbedded<Integrator, real>::step_(OdeFunction<real> auto& function, real dt) -> StepResult
+    template<typename Integrator, math::floating_point real>
+    auto ode_embedded<Integrator, real>::step_(ode_function<real> auto& function, real dt)
+        -> step_result
     {
         auto& method = this->integrator();
-        using Coefficients = typename Integrator::Coefficients;
-        constexpr auto& table = Coefficients::tableau;
+        using coefficient_type = typename Integrator::coefficient_type;
+        constexpr auto& table = coefficient_type::tableau;
         auto& trial = method.trial_;
         auto& slopes = method.k_;
         method.prepare_workspace(this->get_size());
@@ -32,38 +33,44 @@ namespace ode
         if constexpr (table.a.back() != table.b_high)
             method.combine_slopes(trial, this->sol_, dt, table.b_high, slopes.size());
         method.combine_slopes(low_, this->sol_, dt, table.b_low, slopes.size());
-        return estimate(trial, dt, Coefficients::lower_order);
+        return estimate(trial, dt, coefficient_type::lower_order);
     }
 
     /** Reuse the old solution buffer after the controller accepts the candidate. */
-    template<typename Integrator, math::Real real>
-    void OdeEmbedded<Integrator, real>::commit_() noexcept
+    template<typename Integrator, math::floating_point real>
+    void ode_embedded<Integrator, real>::commit_() noexcept
     {
         std::swap(this->sol_, this->integrator().trial_);
     }
 
     /** Reduce the three coordinate arrays in place without constructing particle vectors. */
-    template<typename Integrator, math::Real real>
-    real OdeEmbedded<Integrator, real>::field_error(const Vec3SoA<real>& initial,
-                                                   const Vec3SoA<real>& high,
-                                                   const Vec3SoA<real>& low) const
+    template<typename Integrator, math::floating_point real>
+    real ode_embedded<Integrator, real>::field_error(const vec3_soa<real>& initial,
+                                                   const vec3_soa<real>& high,
+                                                   const vec3_soa<real>& low) const
     {
         const auto error = [this](std::span<const real> start, std::span<const real> upper,
                                   std::span<const real> lower)
         {
-            return math::error::scaled_embedded_error(start, upper, lower, this->atol_, this->rtol_);
+            return math::error::scaled_embedded_error(start, upper, lower, this->atol_,
+                                                      this->rtol_);
         };
-        return std::max({error(initial.x, high.x, low.x), error(initial.y, high.y, low.y),
-                         error(initial.z, high.z, low.z)});
+        const auto& [x, y, z] = initial;
+        const auto& [hx, hy, hz] = high;
+        const auto& [lx, ly, lz] = low;
+        return std::max({error(x, hx, lx), error(y, hy, ly), error(z, hz, lz)});
     }
 
     /** The leading difference scales as dt^(p+1). Limit growth when the estimates agree. */
-    template<typename Integrator, math::Real real>
-    auto OdeEmbedded<Integrator, real>::estimate(const State<real>& high, real dt, unsigned p) const
-        -> StepResult
+    template<typename Integrator, math::floating_point real>
+    auto ode_embedded<Integrator, real>::estimate(const state<real>& high, real dt,
+                                                  unsigned p) const -> step_result
     {
-        const real error = std::max(field_error(this->sol_.pos, high.pos, low_.pos),
-                                    field_error(this->sol_.vel, high.vel, low_.vel));
+        const auto& [pos, vel] = this->sol_;
+        const auto& [high_pos, high_vel] = high;
+        const auto& [low_pos, low_vel] = low_;
+        const real error = std::max(field_error(pos, high_pos, low_pos),
+                                    field_error(vel, high_vel, low_vel));
         constexpr real safety = real{9} / 10;
         constexpr real shrink = real{1} / 5;
         constexpr real growth = real{5};

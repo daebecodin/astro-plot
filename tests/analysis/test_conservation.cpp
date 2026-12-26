@@ -5,17 +5,18 @@
 
 namespace
 {
+    using namespace astro;
     template<typename real>
     class ConservationTest : public ::testing::Test
     {
         protected:
             auto simulation()
             {
-                particle::ParticleBatch<real> bodies;
+                particle::particle_batch<real> bodies(units::normalized());
                 bodies.add({"A", 1, 0, {-1, 0, 0}, {2, -0.5, 0}});
                 bodies.add({"B", 1, 0, {1, 0, 0}, {2, 0.5, 0}});
-                return nbody::Simulation(nbody::make_system(bodies, {.G = 1}),
-                                         ode::OdeRK4<real>(0.015625));
+                return nbody::simulation(nbody::make_system(bodies),
+                                         ode::ode_rk4<real>(0.015625));
             }
     };
 
@@ -29,7 +30,7 @@ namespace
         const auto initial = analysis::measure(sim);
         EXPECT_EQ(initial.energy(), 3.75);
         EXPECT_EQ(initial.angular_momentum.z, 1);
-        nbody::Recorder<real> recorder({.particles = {{1}, {0}}, .velocities = true});
+        nbody::recorder<real> recorder({.particles = {{1}, {0}}, .velocities = true});
         const auto history = sim.record_steps(64, recorder);
         const auto current = analysis::measure(sim);
         const auto last = analysis::measure(history, 64);
@@ -50,7 +51,7 @@ namespace
 
     TYPED_TEST(ConservationTest, ZeroBaselineStillReportsAbsoluteErrors)
     {
-        analysis::Measurements<TypeParam> initial{};
+        analysis::measurements<TypeParam> initial{};
         auto current = initial;
         current.kinetic = 3;
         current.momentum = {3, 4, 0};
@@ -67,8 +68,8 @@ namespace
     TYPED_TEST(ConservationTest, RejectsMissingVelocitiesAndIncompleteSelections)
     {
         auto sim = this->simulation();
-        nbody::Recorder<TypeParam> positions;
-        nbody::Recorder<TypeParam> subset({.particles = {{0}}, .velocities = true});
+        nbody::recorder<TypeParam> positions;
+        nbody::recorder<TypeParam> subset({.particles = {{0}}, .velocities = true});
         auto history = sim.record_steps(1, positions);
         EXPECT_THROW((void)analysis::conservation(history), std::invalid_argument);
         history = sim.record_steps(1, subset);

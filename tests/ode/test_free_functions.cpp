@@ -9,11 +9,12 @@
 
 namespace
 {
+    using namespace astro;
     template<typename real>
     class FreeFunctionsTest : public ::testing::Test
     {
         protected:
-            void expect_valid_index(const ode::State<real>& state)
+            void expect_valid_index(const ode::state<real>& state)
             {
                 const auto& pos = state.pos;
                 EXPECT_TRUE(valid_size(state));
@@ -21,7 +22,7 @@ namespace
                 EXPECT_FALSE(valid_index(pos, 1));
             }
 
-            void check_missing_coordinate(ode::State<real>& state)
+            void check_missing_coordinate(ode::state<real>& state)
             {
                 auto& pos = state.pos;
                 pos.z.clear();
@@ -31,7 +32,7 @@ namespace
                 EXPECT_THROW(check_sol_integrity(state), std::logic_error);
             }
 
-            void check_infinite_velocity(ode::State<real>& state)
+            void check_infinite_velocity(ode::state<real>& state)
             {
                 state.pos.resize(1);
                 state.vel.y[0] = std::numeric_limits<real>::infinity();
@@ -39,7 +40,7 @@ namespace
                 EXPECT_THROW(check_sol_integrity(state), std::runtime_error);
             }
 
-            void prepare_slope(ode::State<real>& state, ode::Derivative<real>& slope)
+            void prepare_slope(ode::state<real>& state, ode::derivative<real>& slope)
             {
                 state.resize(1);
                 slope.resize(1);
@@ -47,7 +48,7 @@ namespace
                 slope.dvdt.z[0] = 4;
             }
 
-            void check_invalid_slope(ode::State<real>& state, ode::Derivative<real>& slope)
+            void check_invalid_slope(ode::state<real>& state, ode::derivative<real>& slope)
             {
                 slope.dvdt.resize(2);
                 EXPECT_FALSE(valid_size(slope));
@@ -55,29 +56,29 @@ namespace
                 EXPECT_EQ(state.pos.x[0], 6);
             }
 
-            void initialize_solver(ode::OdeEuler<real>& solver, const ode::testing::TestSystem<real>& system)
+            void initialize_solver(ode::ode_euler<real>& solver, const ode::testing::TestSystem<real>& system)
             {
                 EXPECT_NO_THROW(solve_steps(solver, system, 0));
                 EXPECT_THROW(solve(solver, system, 1), std::logic_error);
 
-                ode::State<real> initial;
+                ode::state<real> initial;
                 initial.resize(1);
                 initial.vel.x[0] = 2;
                 solver.initialize(0, initial);
                 solver.set_icheck(2);
             }
 
-            void mix_solve_calls(ode::OdeEuler<real>& solver, const ode::testing::TestSystem<real>& system)
+            void mix_solve_calls(ode::ode_euler<real>& solver, const ode::testing::TestSystem<real>& system)
             {
                 solve(solver, system, 1);
                 EXPECT_TRUE(should_check_integrity(solver));
                 solve_steps(solver, system, 1);
                 EXPECT_FALSE(should_check_integrity(solver));
                 solver.solve_steps(system, 1);
-                ode::solve(solver, system, 0.125, ode::EndpointPolicy::Exact);
+                ode::solve(solver, system, 0.125, ode::endpoint_policy::exact);
             }
 
-            void expect_final_state(const ode::OdeEuler<real>& solver)
+            void expect_final_state(const ode::ode_euler<real>& solver)
             {
                 EXPECT_EQ(solver.get_t(), 1.625);
                 EXPECT_EQ(solver.get_dt(), 0.25);
@@ -92,7 +93,7 @@ namespace
 
     TYPED_TEST(FreeFunctionsTest, ChecksAllComponentLengthsBeforeReading)
     {
-        ode::State<TypeParam> state;
+        ode::state<TypeParam> state;
         state.resize(1);
         this->expect_valid_index(state);
         this->check_missing_coordinate(state);
@@ -102,8 +103,8 @@ namespace
 
     TYPED_TEST(FreeFunctionsTest, ScalarConversionUsesStoragePrecision)
     {
-        ode::State<TypeParam> state;
-        ode::Derivative<TypeParam> slope;
+        ode::state<TypeParam> state;
+        ode::derivative<TypeParam> slope;
         this->prepare_slope(state, slope);
         add_scaled(state, slope, 2);
         ode::add_scaled(state.vel, slope.dvdt, -0.5);
@@ -114,7 +115,7 @@ namespace
 
     TYPED_TEST(FreeFunctionsTest, FreeAndMemberSolvesShareTheSameClockAndCounters)
     {
-        ode::OdeEuler<TypeParam> solver{TypeParam{0.25}};
+        ode::ode_euler<TypeParam> solver{TypeParam{0.25}};
         const ode::testing::TestSystem<TypeParam> system;
         this->initialize_solver(solver, system);
         this->mix_solve_calls(solver, system);

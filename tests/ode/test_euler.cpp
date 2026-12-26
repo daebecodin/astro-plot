@@ -7,11 +7,12 @@
 
 namespace
 {
+    using namespace astro;
     template<typename real>
     class EulerTest : public ::testing::Test
     {
         protected:
-            void initialize_pair(ode::State<real>& state, ode::Derivative<real>& slope)
+            void initialize_pair(ode::state<real>& state, ode::derivative<real>& slope)
             {
                 state.resize(2);
                 slope.resize(2);
@@ -23,7 +24,7 @@ namespace
                 dvdt.set(1, {-2, -4, -6});
             }
 
-            void expect_scaled_pair(const ode::State<real>& state)
+            void expect_scaled_pair(const ode::state<real>& state)
             {
                 const auto& [vel_x, vel_y, vel_z] = state.vel;
                 EXPECT_EQ(state.pos.x[0], 0);
@@ -35,7 +36,7 @@ namespace
                 EXPECT_EQ(vel_z[1], 12);
             }
 
-            void check_wrong_length(ode::State<real>& state, ode::Derivative<real>& slope)
+            void check_wrong_length(ode::state<real>& state, ode::derivative<real>& slope)
             {
                 state.resize(2);
                 slope.resize(1);
@@ -44,7 +45,7 @@ namespace
                 EXPECT_THROW(ode::add_scaled(state, slope, real{1}), std::invalid_argument);
             }
 
-            void set_motion(ode::State<real>& s)
+            void set_motion(ode::state<real>& s)
             {
                 s.resize(1);
                 auto& [start_pos, start_vel] = s;
@@ -52,14 +53,14 @@ namespace
                 start_vel.x[0] = 2;
             }
 
-            static void time_acceleration(real t, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void time_acceleration(real t, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 auto& [drdt, dvdt] = out;
                 drdt = state.vel;
                 dvdt.set(0, {t, 0, 0});
             }
 
-            void expect_short_step(const ode::OdeEuler<real>& solver)
+            void expect_short_step(const ode::ode_euler<real>& solver)
             {
                 const auto& [sol_pos, sol_vel] = solver.get_sol();
                 EXPECT_EQ(sol_pos.x[0], 1.5);
@@ -70,7 +71,7 @@ namespace
                 EXPECT_EQ(solver.get_nstep(), 1u);
             }
 
-            static void check_stage(const ode::Derivative<real>& out, std::size_t n, const real*& buffer)
+            static void check_stage(const ode::derivative<real>& out, std::size_t n, const real*& buffer)
             {
                 ASSERT_EQ(out.size(), n);
                 const auto& dvdt = out.dvdt;
@@ -92,14 +93,14 @@ namespace
                 };
             }
 
-            void expect_vertical_motion(const ode::OdeEuler<real>& solver)
+            void expect_vertical_motion(const ode::ode_euler<real>& solver)
             {
                 const auto& [sol_pos, sol_vel] = solver.get_sol();
                 EXPECT_EQ(sol_pos.z.back(), 0.25);
                 EXPECT_EQ(sol_vel.z.back(), 2);
             }
 
-            static void oscillator(real, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void oscillator(real, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 const auto& [pos, vel] = state;
                 auto& [drdt, dvdt] = out;
@@ -109,10 +110,10 @@ namespace
 
             static double error(std::size_t steps)
             {
-                ode::State<real> s;
+                ode::state<real> s;
                 s.resize(1);
                 s.pos.x[0] = 1;
-                ode::OdeEuler<real> solver{real{1} / steps};
+                ode::ode_euler<real> solver{real{1} / steps};
                 solver.initialize(0, s);
                 solver.solve_steps(oscillator, steps);
                 const auto& [pos, vel] = solver.get_sol();
@@ -124,8 +125,8 @@ namespace
 
     TYPED_TEST(EulerTest, SignedScaleUpdatesAllComponentsWithoutChangingSlope)
     {
-        ode::State<TypeParam> state;
-        ode::Derivative<TypeParam> slope;
+        ode::state<TypeParam> state;
+        ode::derivative<TypeParam> slope;
         this->initialize_pair(state, slope);
         ode::add_scaled(state, slope, TypeParam{-0.5});
         this->expect_scaled_pair(state);
@@ -134,8 +135,8 @@ namespace
 
     TYPED_TEST(EulerTest, RejectsMismatchedStorageBeforeWriting)
     {
-        ode::State<TypeParam> state;
-        ode::Derivative<TypeParam> slope;
+        ode::state<TypeParam> state;
+        ode::derivative<TypeParam> slope;
         this->check_wrong_length(state, slope);
         slope.resize(2);
         slope.dvdt.z.clear();
@@ -145,19 +146,19 @@ namespace
 
     TYPED_TEST(EulerTest, UsesInitialVelocityAndOneEvaluation)
     {
-        ode::State<TypeParam> s;
+        ode::state<TypeParam> s;
         this->set_motion(s);
-        ode::OdeEuler<TypeParam> solver{0.5};
+        ode::ode_euler<TypeParam> solver{0.5};
         solver.initialize(4, s);
-        solver.solve(this->time_acceleration, 0.25, ode::EndpointPolicy::Exact);
+        solver.solve(this->time_acceleration, 0.25, ode::endpoint_policy::exact);
         this->expect_short_step(solver);
         EXPECT_EQ(s.vel.x[0], 2);
     }
 
     TYPED_TEST(EulerTest, ReusesWorkspaceAndResizesAfterReset)
     {
-        ode::State<TypeParam> s;
-        ode::OdeEuler<TypeParam> solver{0.25};
+        ode::state<TypeParam> s;
+        ode::ode_euler<TypeParam> solver{0.25};
         for (std::size_t n : {1u, 5u, 2u})
         {
             s.resize(n);

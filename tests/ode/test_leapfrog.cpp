@@ -10,13 +10,14 @@
 
 namespace
 {
+    using namespace astro;
     /* Circular binary with G = 1, equal masses of 1/2 and unit separation. */
     template<typename real>
     class LeapfrogTest : public ::testing::Test
     {
         protected:
-            ode::State<real> initial;
-            ode::OdeLeapfrog<real> solver{real{0.25}};
+            ode::state<real> initial;
+            ode::ode_leapfrog<real> solver{real{0.25}};
 
             void SetUp() override
             {
@@ -27,7 +28,7 @@ namespace
                 solver.initialize(0, initial);
             }
 
-            static void binary(real, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void binary(real, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 const auto& [pos, vel] = state;
                 const real x = pos.x[1] - pos.x[0];
@@ -45,7 +46,7 @@ namespace
                 return real{0.5} / (r * r * r);
             }
 
-            static void constant_acceleration(real, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void constant_acceleration(real, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 auto& [drdt, dvdt] = out;
                 drdt = state.vel;
@@ -63,7 +64,7 @@ namespace
                 EXPECT_EQ(vel.z[0], 1.5);
             }
 
-            static void check_endpoint(int calls, real t, const ode::State<real>& state)
+            static void check_endpoint(int calls, real t, const ode::state<real>& state)
             {
                 EXPECT_EQ(t, calls == 0 ? 2.0 : 2.125);
                 if (calls == 1)
@@ -176,7 +177,7 @@ namespace
         this->solver.reset(2, this->initial);
         int calls = 0;
         auto rhs = this->endpoint_acceleration(calls);
-        this->solver.solve(rhs, 0.125, ode::EndpointPolicy::Exact);
+        this->solver.solve(rhs, 0.125, ode::endpoint_policy::exact);
         EXPECT_EQ(calls, 2);
         EXPECT_EQ(this->solver.get_sol().vel.x[0], 0.2578125);
         EXPECT_EQ(this->solver.get_dt(), 0.25);

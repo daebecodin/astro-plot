@@ -8,17 +8,17 @@
 #include <ranges>
 #include <stdexcept>
 
-namespace math
+namespace astro::math
 {
     template<typename Field>
-    using Coordinate = typename decltype(Field::x)::value_type;
+    using coordinate_type = typename decltype(Field::x)::value_type;
 
     /** Live fields and borrowed frames share the same component access. */
     template<typename Field>
-    concept SoA = Real<Coordinate<Field>> &&
-        (std::same_as<Field, Vec2SoA<Coordinate<Field>>> ||
-         std::same_as<Field, Vec3SoA<Coordinate<Field>>> ||
-         std::same_as<Field, Vec3SoAView<Coordinate<Field>>>);
+    concept soa = floating_point<coordinate_type<Field>> &&
+        (std::same_as<Field, vec2_soa<coordinate_type<Field>>> ||
+         std::same_as<Field, vec3_soa<coordinate_type<Field>>> ||
+         std::same_as<Field, vec3_soa_view<coordinate_type<Field>>>);
 
     namespace detail
     {
@@ -30,10 +30,10 @@ namespace math
         }
 
         /** Assemble one vector on demand. The returned range borrows the component arrays. */
-        template<SoA Field>
+        template<soa Field>
         constexpr auto vectors(const Field& field)
         {
-            using real = Coordinate<Field>;
+            using real = coordinate_type<Field>;
             check_size(field.x.size(), field.y.size());
             if constexpr (requires { field.z; })
                 check_size(field.x.size(), field.z.size());
@@ -42,9 +42,15 @@ namespace math
                  | std::views::transform([&field](std::size_t i)
             {
                 if constexpr (requires { field.z; })
-                    return Vec3<real>{field.x[i], field.y[i], field.z[i]};
+                {
+                    const auto& [x, y, z] = field;
+                    return vec3<real>{x[i], y[i], z[i]};
+                }
                 else
-                    return Vec2<real>{field.x[i], field.y[i]};
+                {
+                    const auto& [x, y] = field;
+                    return vec2<real>{x[i], y[i]};
+                }
             });
         }
     }

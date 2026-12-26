@@ -19,112 +19,115 @@
 #include <stdexcept>
 #include <vector>
 
-namespace math::stats
+namespace astro::math::stats
 {
     namespace detail
     {
-        template<Real real>
+        template<floating_point real>
         constexpr void check_height(real z)
         {
-            if (!math::numeric::finite(z))
+            if (!numeric::finite(z))
                 throw std::invalid_argument("Cartesian height must be finite");
         }
 
         /** Finite bounds with 0 ≤ r_min ≤ r_max. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_annulus_bounds(real r_min, real r_max)
         {
-            return math::numeric::nonnegative_finite(r_min) &&
-                math::numeric::nonnegative_finite(r_max) &&
-                math::numeric::less_than_or_equal(r_min, r_max);
+            return numeric::nonnegative_finite(r_min) &&
+                numeric::nonnegative_finite(r_max) &&
+                numeric::less_than_or_equal(r_min, r_max);
         }
 
         /** The inverse power law requires 0 < r_min ≤ r_max. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_power_law_bounds(real r_min, real r_max)
         {
-            return math::numeric::all_positive_finite(r_min, r_max) &&
-                math::numeric::less_than_or_equal(r_min, r_max);
+            return numeric::all_positive_finite(r_min, r_max) &&
+                numeric::less_than_or_equal(r_min, r_max);
         }
 
         /** Deterministic transforms accept both endpoints of [0, 1]. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_unit_sample(real u)
         {
-            return math::numeric::in_closed_range(u, real{0}, real{1});
+            return numeric::in_closed_range(u, real{0}, real{1});
         }
 
         /** Require a nonnegative radius and a finite angle in radians. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_polar_coordinates(real radius, real angle)
         {
-            return math::numeric::nonnegative_finite(radius) && math::numeric::finite(angle);
+            return numeric::nonnegative_finite(radius) && numeric::finite(angle);
         }
 
         /** Require a finite mean and a positive, finite standard deviation. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_gaussian_parameters(real mean, real sigma)
         {
-            return math::numeric::finite(mean) && math::numeric::positive_finite(sigma);
+            return numeric::finite(mean) && numeric::positive_finite(sigma);
         }
 
         /** Statistics require at least one observation and all values must be finite. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_observations(std::span<const real> values)
         {
-            return math::numeric::positive(values.size()) &&
+            return numeric::positive(values.size()) &&
                 std::ranges::all_of(values, [](real value) constexpr
                         {
-                        return math::numeric::finite(value);
+                        return numeric::finite(value);
                         });
         }
 
         /** An even sample count has two middle values. */
         constexpr bool even_count(std::size_t count)
         {
-            return math::numeric::zero(std::modulus<std::size_t>{}(count, std::size_t{2}));
+            return numeric::zero(std::modulus<std::size_t>{}(count, std::size_t{2}));
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr void check_annulus_bounds(real r_min, real r_max)
         {
             if (!valid_annulus_bounds(r_min, r_max))
-                throw std::invalid_argument("Annulus radii must be finite, nonnegative and ordered");
+                throw std::invalid_argument(
+                    "Annulus radii must be finite, nonnegative and ordered");
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr void check_power_law_bounds(real r_min, real r_max)
         {
             if (!valid_power_law_bounds(r_min, r_max))
                 throw std::invalid_argument("Power-law radii must be finite, positive and ordered");
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr void check_gaussian_parameters(real mean, real sigma)
         {
             if (!valid_gaussian_parameters(mean, sigma))
-                throw std::invalid_argument("Gaussian mean must be finite and sigma must be finite and positive");
+                throw std::invalid_argument(
+                    "Gaussian mean must be finite and sigma must be finite and positive");
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr void check_unit_sample(real u)
         {
             if (!valid_unit_sample(u))
                 throw std::invalid_argument("Uniform sample must be in [0, 1]");
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr void check_observations(std::span<const real> values)
         {
             if (!valid_observations(values))
-                throw std::invalid_argument("Statistics require a nonempty collection of finite values");
+                throw std::invalid_argument(
+                    "Statistics require a nonempty collection of finite values");
         }
     }
 
     /* Deterministic sampling transformations. */
 
     /** Sample uniformly by area. r² = r_min² + u(r_max² − r_min²). */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real annulus_radius(real r_min, real r_max, real u)
     {
         detail::check_annulus_bounds(r_min, r_max);
@@ -135,7 +138,7 @@ namespace math::stats
     }
 
     /** Azimuth in radians, θ = 2πu. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real azimuth(real u)
     {
         detail::check_unit_sample(u);
@@ -143,8 +146,8 @@ namespace math::stats
     }
 
     /** Polar to Cartesian in radians, (x, y) = (r cos θ, r sin θ). */
-    template<math::Real real>
-    constexpr Vec2<real> polar_to_cartesian(real radius, real angle)
+    template<math::floating_point real>
+    constexpr vec2<real> polar_to_cartesian(real radius, real angle)
     {
         if (!detail::valid_polar_coordinates(radius, angle))
             throw std::invalid_argument("Invalid polar coordinates");
@@ -153,8 +156,8 @@ namespace math::stats
     }
 
     /** Keep the supplied height above the xy-plane. */
-    template<math::Real real>
-    constexpr Vec3<real> polar_to_cartesian(real radius, real angle, real z)
+    template<math::floating_point real>
+    constexpr vec3<real> polar_to_cartesian(real radius, real angle, real z)
     {
         detail::check_height(z);
 
@@ -163,7 +166,7 @@ namespace math::stats
     }
 
     /** For density proportional to r^(-3/2), interpolate 1/√r uniformly and invert. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real power_law_radius(real r_min, real r_max, real u)
     {
         detail::check_power_law_bounds(r_min, r_max);
@@ -172,15 +175,15 @@ namespace math::stats
         real inverse_root_min { real{1} / std::sqrt(r_min) };
         real inverse_root_max { real{1} / std::sqrt(r_max) };
         real inverse_root { std::lerp(inverse_root_min, inverse_root_max, u) };
-        return math::numeric::inv_square(inverse_root);
+        return numeric::inv_square(inverse_root);
     }
 
     /** Transform a standard normal sample z into x = μ + σz. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real gaussian(real mean, real sigma, real standard_sample)
     {
         detail::check_gaussian_parameters(mean, sigma);
-        if (!math::numeric::finite(standard_sample))
+        if (!numeric::finite(standard_sample))
             throw std::invalid_argument("Standard normal sample must be finite");
 
         return mean + sigma * standard_sample;
@@ -189,7 +192,7 @@ namespace math::stats
     /* Runtime random sampling. The caller supplies and owns the engine. */
 
     /** Draw u from [0, 1). */
-    template<math::Real real, std::uniform_random_bit_generator generator>
+    template<math::floating_point real, std::uniform_random_bit_generator generator>
     real uniform_sample(generator& engine)
     {
         std::uniform_real_distribution<real> uniform {real{0}, real{1}};
@@ -197,7 +200,7 @@ namespace math::stats
     }
 
     /** Draw a radius uniformly by annulus area. */
-    template<math::Real real, std::uniform_random_bit_generator generator>
+    template<math::floating_point real, std::uniform_random_bit_generator generator>
     real annulus_radius(real r_min, real r_max, generator& engine)
     {
         detail::check_annulus_bounds(r_min, r_max);
@@ -205,15 +208,15 @@ namespace math::stats
     }
 
     /** Draw an angle in [0, 2π). */
-    template<math::Real real, std::uniform_random_bit_generator generator>
+    template<math::floating_point real, std::uniform_random_bit_generator generator>
     real azimuth(generator& engine)
     {
         return azimuth(uniform_sample<real>(engine));
     }
 
     /** Draw radius and azimuth independently for uniform area density. */
-    template<math::Real real, std::uniform_random_bit_generator generator>
-    Vec2<real> sample_annulus_position(real r_min, real r_max, generator& engine)
+    template<math::floating_point real, std::uniform_random_bit_generator generator>
+    vec2<real> sample_annulus_position(real r_min, real r_max, generator& engine)
     {
         real radius { annulus_radius(r_min, r_max, engine) };
         real angle { azimuth<real>(engine) };
@@ -221,8 +224,8 @@ namespace math::stats
     }
 
     /** Sample the same annulus at a fixed height. */
-    template<math::Real real, std::uniform_random_bit_generator generator>
-    Vec3<real> sample_annulus_position(real r_min, real r_max, real z, generator& engine)
+    template<math::floating_point real, std::uniform_random_bit_generator generator>
+    vec3<real> sample_annulus_position(real r_min, real r_max, real z, generator& engine)
     {
         detail::check_height(z);
 
@@ -231,7 +234,7 @@ namespace math::stats
     }
 
     /** Draw a radius with density proportional to r^(-3/2). */
-    template<math::Real real, std::uniform_random_bit_generator generator>
+    template<math::floating_point real, std::uniform_random_bit_generator generator>
     real power_law_radius(real r_min, real r_max, generator& engine)
     {
         detail::check_power_law_bounds(r_min, r_max);
@@ -239,7 +242,7 @@ namespace math::stats
     }
 
     /** Draw a Gaussian sample with standard deviation sigma. */
-    template<math::Real real, std::uniform_random_bit_generator generator>
+    template<math::floating_point real, std::uniform_random_bit_generator generator>
     real gaussian(real mean, real sigma, generator& engine)
     {
         detail::check_gaussian_parameters(mean, sigma);
@@ -250,7 +253,7 @@ namespace math::stats
     /* Descriptive statistics. */
 
     /** Arithmetic mean, Σxᵢ / N. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real mean(std::span<const real> values)
     {
         detail::check_observations(values);
@@ -259,7 +262,7 @@ namespace math::stats
     }
 
     /** Sort a copy and average the middle pair for even counts. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real median(std::span<const real> values)
     {
         detail::check_observations(values);
@@ -274,7 +277,7 @@ namespace math::stats
     }
 
     /** Population variance, Σ(xᵢ − μ)² / N. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real variance(std::span<const real> values)
     {
         real average { mean(values) };
@@ -289,7 +292,7 @@ namespace math::stats
     }
 
     /** Population standard deviation, √variance. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real standard_deviation(std::span<const real> values)
     {
         return std::sqrt(variance(values));

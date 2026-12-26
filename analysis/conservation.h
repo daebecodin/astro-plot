@@ -11,14 +11,14 @@
 #include <stdexcept>
 #include <vector>
 
-namespace analysis
+namespace astro::analysis
 {
     /** Snapshot of an isolated system. Angular momentum is about the center of mass. */
-    template<math::Real real>
-    struct Measurements
+    template<math::floating_point real>
+    struct measurements
     {
         real time, kinetic, potential;
-        Vec3<real> momentum, angular_momentum, center, center_velocity;
+        vec3<real> momentum, angular_momentum, center, center_velocity;
 
         [[nodiscard]] constexpr real energy() const
         {
@@ -27,11 +27,11 @@ namespace analysis
     };
 
     /** Exact potential energy costs O(N²), including for Barnes–Hut trajectories. */
-    template<math::Real real, typename Field>
-        requires (std::same_as<Field, Vec3SoA<real>> || std::same_as<Field, Vec3SoAView<real>>)
-    [[nodiscard]] constexpr Measurements<real> measure(
+    template<math::floating_point real, typename Field>
+        requires (std::same_as<Field, vec3_soa<real>> || std::same_as<Field, vec3_soa_view<real>>)
+    [[nodiscard]] constexpr measurements<real> measure(
         real time, std::span<const std::type_identity_t<real>> masses,
-        const Field& positions, const Field& velocities, const nbody::SystemConfig<real>& config)
+        const Field& positions, const Field& velocities, const nbody::system_config<real>& config)
     {
         using namespace math::mech;
         return {
@@ -45,8 +45,8 @@ namespace analysis
             .center_velocity = center_of_mass_velocity(masses, velocities)};
     }
 
-    template<math::Real real, typename Solver>
-    [[nodiscard]] Measurements<real> measure(const nbody::Simulation<real, Solver>& sim)
+    template<math::floating_point real, typename Solver>
+    [[nodiscard]] measurements<real> measure(const nbody::simulation<real, Solver>& sim)
     {
         const auto& system = sim.system();
         const auto& state = sim.state();
@@ -55,8 +55,8 @@ namespace analysis
     }
 
     /** Drift magnitudes. Relative energy error is undefined when the reference energy is zero. */
-    template<math::Real real>
-    struct Conservation
+    template<math::floating_point real>
+    struct conservation_error
     {
         real time, energy_error;
         std::optional<real> relative_energy_error;
@@ -64,17 +64,17 @@ namespace analysis
     };
 
     /** Compare R(t) with the inertial trajectory R₀ + V₀(t − t₀). */
-    template<math::Real real>
-    [[nodiscard]] constexpr Conservation<real> conservation(const Measurements<real>& initial,
-                                                           const Measurements<real>& current)
+    template<math::floating_point real>
+    [[nodiscard]] constexpr conservation_error<real> conservation(const measurements<real>& initial,
+                                                           const measurements<real>& current)
     {
         using math::error::absolute_error;
         const auto dt = current.time - initial.time;
         const auto& [x, y, z] = initial.center;
         const auto& [vx, vy, vz] = initial.center_velocity;
-        const Vec3<real> expected{x + dt * vx, y + dt * vy, z + dt * vz};
+        const vec3<real> expected{x + dt * vx, y + dt * vy, z + dt * vz};
         std::optional<real> relative;
-        if (!math::numeric::zero(initial.energy()))
+        if (!numeric::zero(initial.energy()))
             relative = math::error::relative_error(current.energy(), initial.energy());
 
         return {
@@ -90,20 +90,20 @@ namespace analysis
     namespace detail
     {
         /** Extract masses once in recorded column order, even for a reordered full selection. */
-        template<math::Real real>
-        class RecordedSystem
+        template<math::floating_point real>
+        class recorded_system
         {
-            const nbody::Trajectory<real>& history_;
+            const nbody::trajectory<real>& history_;
             std::vector<real> masses_;
 
             public:
-                explicit RecordedSystem(const nbody::Trajectory<real>& history) : history_(history)
+                explicit recorded_system(const nbody::trajectory<real>& history) : history_(history)
                 {
                     const auto& run = history.metadata();
                     if (!run || !run->settings || !history.has_velocities())
                         throw std::invalid_argument("Missing run metadata or velocities");
                     const auto& settings = *run->settings;
-                    const auto id = &nbody::RecordedParticle<real>::id;
+                    const auto id = &nbody::recorded_particle<real>::id;
                     const bool complete = settings.system_size == history.particle_count() &&
                         std::ranges::equal(settings.particles, history.ids(), {}, id);
                     if (!complete)
@@ -114,7 +114,7 @@ namespace analysis
                         masses_.push_back(particle.mass);
                 }
 
-                Measurements<real> at(std::size_t index) const
+                measurements<real> at(std::size_t index) const
                 {
                     const auto frame = history_.frame(index);
                     return measure(frame.time, masses_, frame.positions, *frame.velocities,
@@ -123,24 +123,24 @@ namespace analysis
         };
     }
 
-    template<math::Real real>
-    [[nodiscard]] Measurements<real> measure(const nbody::Trajectory<real>& history,
+    template<math::floating_point real>
+    [[nodiscard]] measurements<real> measure(const nbody::trajectory<real>& history,
                                              std::size_t index)
     {
-        return detail::RecordedSystem(history).at(index);
+        return detail::recorded_system(history).at(index);
     }
 
     /** Use the first saved frame as the reference, which may be later than the run start. */
-    template<math::Real real>
-    [[nodiscard]] std::vector<Conservation<real>> conservation(
-        const nbody::Trajectory<real>& history)
+    template<math::floating_point real>
+    [[nodiscard]] std::vector<conservation_error<real>> conservation(
+        const nbody::trajectory<real>& history)
     {
         if (!history.frame_count())
             return {};
 
-        const detail::RecordedSystem system(history);
+        const detail::recorded_system system(history);
         const auto initial = system.at(0);
-        std::vector<Conservation<real>> result;
+        std::vector<conservation_error<real>> result;
         result.reserve(history.frame_count());
         result.push_back(conservation(initial, initial));
         for (std::size_t i = 1; i < history.frame_count(); ++i)

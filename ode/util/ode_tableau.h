@@ -5,11 +5,11 @@
 #include <array>
 #include <cstddef>
 
-namespace ode
+namespace astro::ode
 {
     /** The concrete Runge–Kutta pair fixes the number of stages and all weights. */
-    template<math::Real real, std::size_t stages>
-    struct ButcherTableau
+    template<math::floating_point real, std::size_t stages>
+    struct butcher_tableau
     {
         static_assert(stages > 0);
 

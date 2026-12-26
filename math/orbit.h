@@ -16,106 +16,111 @@
 #include <stdexcept>
 #include <utility>
 
-namespace math::orbit
+namespace astro::math::orbit
 {
     /**
      * Undefined node and periapsis angles default to zero. Measure true anomaly from the
      * remaining reference direction. Only bound orbits have a period.
      */
-    template<math::Real real>
-    struct OrbitalElements
+    template<math::floating_point real, typename Axis = real>
+    struct orbital_elements
     {
-        real semi_major_axis;
-        real eccentricity;
-        real inclination;
-        real longitude_of_ascending_node;
-        real argument_of_periapsis;
-        real true_anomaly;
-        std::optional<real> orbital_period;
+        Axis semi_major_axis{};
+        real eccentricity{};
+        real inclination{};
+        real longitude_of_ascending_node{};
+        real argument_of_periapsis{};
+        real true_anomaly{};
+        std::optional<real> orbital_period{};
     };
 
     namespace detail
     {
-        template<Real real>
+        template<floating_point real>
         constexpr void check_orbital_parameters(real radius, real mu)
         {
             if (!math::physical::valid_orbital_parameters(radius, mu))
-                throw std::domain_error("Orbital radius and gravitational parameter must be finite and positive");
+                throw std::domain_error(
+                    "Orbital radius and gravitational parameter must be finite and positive");
         }
 
         /** Require finite relative coordinates and positive, finite μ. */
-        template<math::Real real>
-        constexpr bool valid_cartesian_state(const Vec3<real>& position, const Vec3<real>& velocity, real mu)
+        template<math::floating_point real>
+        constexpr bool valid_cartesian_state(const vec3<real>& position, const vec3<real>& velocity,
+                                             real mu)
         {
-            return math::numeric::finite(position) && math::numeric::finite(velocity) &&
-                   math::numeric::positive_finite(mu);
+            return numeric::finite(position) && numeric::finite(velocity) &&
+                   numeric::positive_finite(mu);
         }
 
         /** Signed angle about the plane normal, atan2(n · (â × b̂), â · b̂). */
-        template<math::Real real>
-        constexpr real oriented_angle(const Vec3<real>& from, const Vec3<real>& to, const Vec3<real>& normal)
+        template<math::floating_point real>
+        constexpr real oriented_angle(const vec3<real>& from, const vec3<real>& to,
+                                      const vec3<real>& normal)
         {
-            Vec3<real> a { math::vec::normalize(from) };
-            Vec3<real> b { math::vec::normalize(to) };
+            vec3<real> a { math::vec::normalize(from) };
+            vec3<real> b { math::vec::normalize(to) };
             real sine { math::vec::dot(normal, math::vec::cross(a, b)) };
             real cosine { math::vec::dot(a, b) };
             return std::atan2(sine, cosine);
         }
 
         /** A finite semimajor axis requires positive μ and nonzero specific energy. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_semi_major_axis_inputs(real mu, real energy)
         {
-            return math::numeric::positive_finite(mu) && math::numeric::finite(energy) &&
-                math::numeric::nonzero(energy);
+            return numeric::positive_finite(mu) && numeric::finite(energy) &&
+                numeric::nonzero(energy);
         }
 
         /** Elliptic Kepler equation with finite anomaly and 0 ≤ e < 1. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_kepler_equation_inputs(real eccentric_anomaly, real e)
         {
-            return math::numeric::in_half_open_range(e, real{0}, real{1}) &&
-                math::numeric::finite(eccentric_anomaly);
+            return numeric::in_half_open_range(e, real{0}, real{1}) &&
+                numeric::finite(eccentric_anomaly);
         }
 
         /** Require finite a and finite, nonnegative e before computing p. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_semi_latus_rectum_inputs(real a, real e)
         {
-            return math::numeric::finite(a) && math::numeric::nonnegative_finite(e);
+            return numeric::finite(a) && numeric::nonnegative_finite(e);
         }
 
         /** Require positive p, nonnegative e and finite true anomaly. */
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool valid_orbital_radius_inputs(real p, real e, real true_anomaly)
         {
-            return math::numeric::positive_finite(p) && math::numeric::nonnegative_finite(e) &&
-                math::numeric::finite(true_anomaly);
+            return numeric::positive_finite(p) && numeric::nonnegative_finite(e) &&
+                numeric::finite(true_anomaly);
         }
 
         /** Validate the conic, radius and gravity before computing velocity. */
-        template<math::Real real>
-        constexpr bool valid_perifocal_state_inputs(real p, real radius, real e, real true_anomaly, real mu)
+        template<math::floating_point real>
+        constexpr bool valid_perifocal_state_inputs(real p, real radius, real e, real true_anomaly,
+                                                    real mu)
         {
             return valid_orbital_radius_inputs(p, e, true_anomaly) &&
                 math::physical::valid_orbital_parameters(radius, mu);
         }
 
         /** Inclination must be in [0, π]. Both other angles must be finite. */
-        template<math::Real real>
-        constexpr bool valid_perifocal_basis_inputs(real inclination, real ascending_node, real periapsis)
+        template<math::floating_point real>
+        constexpr bool valid_perifocal_basis_inputs(real inclination, real ascending_node,
+                                                    real periapsis)
         {
-            return math::numeric::in_closed_range(inclination, real{0}, std::numbers::pi_v<real>) &&
-                math::numeric::finite(ascending_node) && math::numeric::finite(periapsis);
+            return numeric::in_closed_range(inclination, real{0}, std::numbers::pi_v<real>) &&
+                numeric::finite(ascending_node) && numeric::finite(periapsis);
         }
     }
 
     /** Outward radial speed, vᵣ = (r · v) / |r|. Requires nonzero separation. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real radial_velocity(real rx, real ry, real rz, real vx, real vy, real vz)
     {
         real radius { math::vec::magnitude(rx, ry, rz) };
-        if (!math::numeric::positive_finite(radius))
+        if (!numeric::positive_finite(radius))
             throw std::domain_error("Orbital radius must be finite and positive");
 
         real dot_prod { math::vec::dot(rx, ry, rz, vx, vy, vz) };
@@ -123,8 +128,8 @@ namespace math::orbit
     }
 
     /** Eccentricity vector, e = v × (r × v) / μ − r / |r|. */
-    template<math::Real real>
-    constexpr Vec3<real> eccentricity_vector(real rx, real ry, real rz,
+    template<math::floating_point real>
+    constexpr vec3<real> eccentricity_vector(real rx, real ry, real rz,
             real vx, real vy, real vz, real mu)
     {
         real radius { math::vec::magnitude(rx, ry, rz) };
@@ -139,14 +144,14 @@ namespace math::orbit
     }
 
     /** Scalar eccentricity is the length of the eccentricity vector. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real eccentricity(real ex, real ey, real ez)
     {
         return math::vec::magnitude(ex, ey, ez);
     }
 
     /** Specific orbital energy, ε = |v|² / 2 − μ / |r|. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real specific_orbital_energy(real rx, real ry, real rz,
             real vx, real vy, real vz, real mu)
     {
@@ -158,58 +163,61 @@ namespace math::orbit
     }
 
     /** Signed semimajor axis, a = −μ / (2ε). Parabolic energy is excluded. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real semi_major_axis(real mu, real energy)
     {
         if (!detail::valid_semi_major_axis_inputs(mu, energy))
-            throw std::domain_error("Semi-major axis requires positive gravity and finite, nonzero energy");
+            throw std::domain_error(
+                "Semi-major axis requires positive gravity and finite, nonzero energy");
 
         return -(mu / real{2}) / energy;
     }
 
     /** Bound orbit period, T = 2π√(a³ / μ) for positive a and μ. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real orbital_period(real a, real mu)
     {
-        if (!math::numeric::all_positive_finite(a, mu))
-            throw std::domain_error("Orbital period requires a finite, positive semi-major axis and gravity");
+        if (!numeric::all_positive_finite(a, mu))
+            throw std::domain_error(
+                "Orbital period requires a finite, positive semi-major axis and gravity");
 
         return real{2} * std::numbers::pi_v<real> * a * std::sqrt(a / mu);
     }
 
     /** Elliptic mean anomaly, M = E − e sin E for 0 ≤ e < 1. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real kepler_equation(real eccentric_anomaly, real e)
     {
         if (!detail::valid_kepler_equation_inputs(eccentric_anomaly, e))
-            throw std::domain_error("Kepler's equation requires an elliptical orbit and a finite anomaly");
+            throw std::domain_error(
+                "Kepler's equation requires an elliptical orbit and a finite anomaly");
 
         return eccentric_anomaly - e * std::sin(eccentric_anomaly);
     }
 
     /** Semi-latus rectum, p = a(1 − e²) for an ellipse or hyperbola. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real semi_latus_rectum(real a, real e)
     {
         if (!detail::valid_semi_latus_rectum_inputs(a, e))
             throw std::domain_error("Invalid semi-major axis or eccentricity");
 
         real p { a * (real{1} - e) * (real{1} + e) };
-        if (!math::numeric::positive_finite(p))
+        if (!numeric::positive_finite(p))
             throw std::domain_error("Elements must describe an elliptical or hyperbolic orbit");
 
         return p;
     }
 
     /** Radius at true anomaly ν, r = p / (1 + e cos ν). The denominator must be positive. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr real orbital_radius(real p, real e, real true_anomaly)
     {
         if (!detail::valid_orbital_radius_inputs(p, e, true_anomaly))
             throw std::domain_error("Invalid orbital geometry or anomaly");
 
         real denominator { real{1} + e * std::cos(true_anomaly) };
-        if (!math::numeric::positive(denominator))
+        if (!numeric::positive(denominator))
             throw std::domain_error("True anomaly must correspond to a physical orbital radius");
 
         return p / denominator;
@@ -218,8 +226,8 @@ namespace math::orbit
     /**
      * Return position r(cos ν, sin ν) and velocity √(μ/p)(−sin ν, e + cos ν) in the orbital plane.
      */
-    template<math::Real real>
-    constexpr std::pair<Vec2<real>, Vec2<real>> perifocal_state(
+    template<math::floating_point real>
+    constexpr std::pair<vec2<real>, vec2<real>> perifocal_state(
             real p, real radius, real e, real true_anomaly, real mu)
     {
         if (!detail::valid_perifocal_state_inputs(p, radius, e, true_anomaly, mu))
@@ -229,32 +237,32 @@ namespace math::orbit
         real sin_anomaly { std::sin(true_anomaly) };
         real speed_scale { std::sqrt(mu / p) };
 
-        Vec2<real> position {radius * cos_anomaly, radius * sin_anomaly};
-        Vec2<real> velocity {-speed_scale * sin_anomaly, speed_scale * (e + cos_anomaly)};
+        vec2<real> position {radius * cos_anomaly, radius * sin_anomaly};
+        vec2<real> velocity {-speed_scale * sin_anomaly, speed_scale * (e + cos_anomaly)};
 
         return {position, velocity};
     }
 
     namespace detail
     {
-        template<math::Real real>
-        constexpr Vec3<real> perifocal_axis(real cos_node, real sin_node, real cos_inc, real sin_inc,
-                                             real cos_peri, real sin_peri)
+        template<math::floating_point real>
+        constexpr vec3<real> perifocal_axis(real cos_node, real sin_node, real cos_inc,
+                                            real sin_inc, real cos_peri, real sin_peri)
         {
             return {cos_node * cos_peri - sin_node * sin_peri * cos_inc,
                     sin_node * cos_peri + cos_node * sin_peri * cos_inc,
                     sin_peri * sin_inc};
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr std::pair<real, real> cosine_sine(real angle)
         {
             return {std::cos(angle), std::sin(angle)};
         }
     }
     /** The first two columns of Rz(Ω) Rx(i) Rz(ω) give the periapsis and transverse axes. */
-    template<math::Real real>
-    constexpr std::pair<Vec3<real>, Vec3<real>> perifocal_basis(
+    template<math::floating_point real>
+    constexpr std::pair<vec3<real>, vec3<real>> perifocal_basis(
             real inclination, real ascending_node, real periapsis)
     {
         if (!detail::valid_perifocal_basis_inputs(inclination, ascending_node, periapsis))
@@ -268,9 +276,9 @@ namespace math::orbit
     }
 
     /** Map (x, y) to x p̂ + y q̂ in the Cartesian frame. */
-    template<math::Real real>
-    constexpr Vec3<real> perifocal_to_cartesian(const Vec2<real>& vector,
-            const Vec3<real>& p_axis, const Vec3<real>& q_axis)
+    template<math::floating_point real>
+    constexpr vec3<real> perifocal_to_cartesian(const vec2<real>& vector,
+            const vec3<real>& p_axis, const vec3<real>& q_axis)
     {
         const auto& [x, y] = vector;
         const auto& [px, py, pz] = p_axis;
@@ -284,8 +292,8 @@ namespace math::orbit
      * Return relative position and velocity for an ellipse or hyperbola.
      * Rotate both perifocal vectors by the same Rz(Ω) Rx(i) Rz(ω) basis.
      */
-    template<math::Real real>
-    constexpr std::pair<Vec3<real>, Vec3<real>> keplerian_to_cartesian(
+    template<math::floating_point real>
+    constexpr std::pair<vec3<real>, vec3<real>> keplerian_to_cartesian(
             real a, real e, real inclination, real ascending_node,
             real periapsis, real true_anomaly, real mu)
     {
@@ -302,14 +310,14 @@ namespace math::orbit
         auto [p_axis, q_axis] = perifocal_basis(inclination, ascending_node, periapsis);
 
         /* 5. Transform both perifocal vectors into Cartesian coordinates. */
-        Vec3<real> position { perifocal_to_cartesian(position_pf, p_axis, q_axis) };
-        Vec3<real> velocity { perifocal_to_cartesian(velocity_pf, p_axis, q_axis) };
+        vec3<real> position { perifocal_to_cartesian(position_pf, p_axis, q_axis) };
+        vec3<real> velocity { perifocal_to_cartesian(velocity_pf, p_axis, q_axis) };
         return {position, velocity};
     }
 
     /** Planar radial speed, positive outward. */
-    template<math::Real real>
-    constexpr real radial_velocity(const Vec2<real>& position, const Vec2<real>& velocity)
+    template<math::floating_point real>
+    constexpr real radial_velocity(const vec2<real>& position, const vec2<real>& velocity)
     {
         const auto& [rx, ry] = position;
         const auto& [vx, vy] = velocity;
@@ -317,8 +325,8 @@ namespace math::orbit
     }
 
     /** Spatial radial speed, positive outward. */
-    template<math::Real real>
-    constexpr real radial_velocity(const Vec3<real>& position, const Vec3<real>& velocity)
+    template<math::floating_point real>
+    constexpr real radial_velocity(const vec3<real>& position, const vec3<real>& velocity)
     {
         const auto& [rx, ry, rz] = position;
         const auto& [vx, vy, vz] = velocity;
@@ -326,8 +334,9 @@ namespace math::orbit
     }
 
     /** Planar eccentricity vector pointing toward periapsis when e > 0. */
-    template<math::Real real>
-    constexpr Vec2<real> eccentricity_vector(const Vec2<real>& position, const Vec2<real>& velocity, real mu)
+    template<math::floating_point real>
+    constexpr vec2<real> eccentricity_vector(const vec2<real>& position, const vec2<real>& velocity,
+                                             real mu)
     {
         const auto& [rx, ry] = position;
         const auto& [vx, vy] = velocity;
@@ -336,8 +345,9 @@ namespace math::orbit
     }
 
     /** Spatial eccentricity vector pointing toward periapsis when e > 0. */
-    template<math::Real real>
-    constexpr Vec3<real> eccentricity_vector(const Vec3<real>& position, const Vec3<real>& velocity, real mu)
+    template<math::floating_point real>
+    constexpr vec3<real> eccentricity_vector(const vec3<real>& position, const vec3<real>& velocity,
+                                             real mu)
     {
         const auto& [rx, ry, rz] = position;
         const auto& [vx, vy, vz] = velocity;
@@ -345,24 +355,25 @@ namespace math::orbit
     }
 
     /** Length of the planar eccentricity vector. */
-    template<math::Real real>
-    constexpr real eccentricity(const Vec2<real>& e)
+    template<math::floating_point real>
+    constexpr real eccentricity(const vec2<real>& e)
     {
         const auto& [ex, ey] = e;
         return eccentricity(ex, ey, real{0});
     }
 
     /** Length of the spatial eccentricity vector. */
-    template<math::Real real>
-    constexpr real eccentricity(const Vec3<real>& e)
+    template<math::floating_point real>
+    constexpr real eccentricity(const vec3<real>& e)
     {
         const auto& [ex, ey, ez] = e;
         return eccentricity(ex, ey, ez);
     }
 
     /** Specific energy of the planar relative state. */
-    template<math::Real real>
-    constexpr real specific_orbital_energy(const Vec2<real>& position, const Vec2<real>& velocity, real mu)
+    template<math::floating_point real>
+    constexpr real specific_orbital_energy(const vec2<real>& position, const vec2<real>& velocity,
+                                           real mu)
     {
         const auto& [rx, ry] = position;
         const auto& [vx, vy] = velocity;
@@ -370,8 +381,9 @@ namespace math::orbit
     }
 
     /** Specific energy of the spatial relative state. */
-    template<math::Real real>
-    constexpr real specific_orbital_energy(const Vec3<real>& position, const Vec3<real>& velocity, real mu)
+    template<math::floating_point real>
+    constexpr real specific_orbital_energy(const vec3<real>& position, const vec3<real>& velocity,
+                                           real mu)
     {
         const auto& [rx, ry, rz] = position;
         const auto& [vx, vy, vz] = velocity;
@@ -379,82 +391,87 @@ namespace math::orbit
     }
 
     /** Rotate position and velocity by the periapsis angle measured from +x. */
-    template<math::Real real>
-    constexpr std::pair<Vec2<real>, Vec2<real>> keplerian_to_cartesian(
+    template<math::floating_point real>
+    constexpr std::pair<vec2<real>, vec2<real>> keplerian_to_cartesian(
             real a, real e, real periapsis, real true_anomaly, real mu)
     {
-        auto [position, velocity] = keplerian_to_cartesian(a, e, real{0}, real{0}, periapsis, true_anomaly, mu);
+        auto [position, velocity] =
+            keplerian_to_cartesian(a, e, real{0}, real{0}, periapsis, true_anomaly, mu);
         const auto& [rx, ry, rz] = position;
         const auto& [vx, vy, vz] = velocity;
-        return {Vec2<real>{rx, ry}, Vec2<real>{vx, vy}};
+        return {vec2<real>{rx, ry}, vec2<real>{vx, vy}};
     }
 
     namespace detail
     {
-        template<math::Real real>
-        constexpr Vec3<real> orbital_normal(const Vec3<real>& position, const Vec3<real>& velocity, real mu)
+        template<math::floating_point real>
+        constexpr vec3<real> orbital_normal(const vec3<real>& position, const vec3<real>& velocity,
+                                            real mu)
         {
             if (!detail::valid_cartesian_state(position, velocity, mu))
                 throw std::domain_error("Invalid relative Cartesian state");
 
-            Vec3<real> h { math::vec::cross(position, velocity) };
+            vec3<real> h { math::vec::cross(position, velocity) };
             real h_magnitude { math::vec::magnitude(h) };
-            if (!math::numeric::positive_finite(h_magnitude))
-                throw std::domain_error("Orbital elements require nonzero, finite angular momentum");
+            if (!numeric::positive_finite(h_magnitude))
+                throw std::domain_error(
+                    "Orbital elements require nonzero, finite angular momentum");
             return math::vec::normalize(h);
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr real checked_eccentricity(real e, real energy)
         {
-            if (!math::numeric::finite(e))
+            if (!numeric::finite(e))
                 throw std::domain_error("Orbital eccentricity must be finite");
-            if (!math::numeric::finite(energy))
+            if (!numeric::finite(energy))
                 throw std::domain_error("Specific orbital energy must be finite");
             return e;
         }
 
         /** Near the equatorial plane the node direction is unreliable. Use +x instead. */
-        template<math::Real real>
-        constexpr Vec3<real> set_reference_axis(OrbitalElements<real>& elements, const Vec3<real>& normal, real tolerance)
+        template<math::floating_point real>
+        constexpr vec3<real> set_reference_axis(orbital_elements<real>& elements,
+                                                const vec3<real>& normal, real tolerance)
         {
             const auto& [nx, ny, nz] = normal;
-            Vec3<real> node {-ny, nx, real{0}};
+            vec3<real> node {-ny, nx, real{0}};
             real node_magnitude { math::vec::magnitude(node) };
             elements.inclination = std::atan2(node_magnitude, nz);
-            if (!math::numeric::greater_than(node_magnitude, tolerance))
+            if (!numeric::greater_than(node_magnitude, tolerance))
                 return {real{1}, real{0}, real{0}};
-            elements.longitude_of_ascending_node = math::numeric::wrap_angle(std::atan2(nx, -ny));
+            elements.longitude_of_ascending_node = numeric::wrap_angle(std::atan2(nx, -ny));
             return node;
         }
 
-        template<math::Real real>
-        constexpr void set_angles(OrbitalElements<real>& elements, const Vec3<real>& normal,
-                                const Vec3<real>& position, const Vec3<real>& e_vector)
+        template<math::floating_point real>
+        constexpr void set_angles(orbital_elements<real>& elements, const vec3<real>& normal,
+                                const vec3<real>& position, const vec3<real>& e_vector)
         {
             constexpr real tolerance { real{32} * std::numeric_limits<real>::epsilon() };
             const auto axis = set_reference_axis(elements, normal, tolerance);
             /* A circular orbit has no unique periapsis. Measure its phase from the reference axis. */
-            const bool circular = !math::numeric::greater_than(elements.eccentricity, tolerance);
+            const bool circular = !numeric::greater_than(elements.eccentricity, tolerance);
             if (circular)
                 elements.eccentricity = real{0};
             else
-                elements.argument_of_periapsis = math::numeric::wrap_angle(oriented_angle(axis, e_vector, normal));
+                elements.argument_of_periapsis =
+                    numeric::wrap_angle(oriented_angle(axis, e_vector, normal));
             elements.true_anomaly = oriented_angle(circular ? axis : e_vector, position, normal);
         }
 
-        template<math::Real real>
-        constexpr void set_orbit_size(OrbitalElements<real>& elements, real energy, real mu)
+        template<math::floating_point real>
+        constexpr void set_orbit_size(orbital_elements<real>& elements, real energy, real mu)
         {
             elements.semi_major_axis = std::numeric_limits<real>::infinity();
-            if (math::numeric::nonzero(energy))
+            if (numeric::nonzero(energy))
                 elements.semi_major_axis = semi_major_axis(mu, energy);
             else
                 elements.eccentricity = real{1};
-            if (math::numeric::less_than(energy, real{0}))
+            if (numeric::less_than(energy, real{0}))
             {
                 elements.orbital_period = orbital_period(elements.semi_major_axis, mu);
-                elements.true_anomaly = math::numeric::wrap_angle(elements.true_anomaly);
+                elements.true_anomaly = numeric::wrap_angle(elements.true_anomaly);
             }
         }
     }
@@ -464,13 +481,13 @@ namespace math::orbit
      * Undefined angles default to zero. True anomaly is in [0, 2π) for bound orbits and signed
      * otherwise.
      */
-    template<math::Real real>
-    constexpr OrbitalElements<real> cartesian_to_keplerian(const Vec3<real>& position,
-                                                          const Vec3<real>& velocity, real mu)
+    template<math::floating_point real>
+    constexpr orbital_elements<real> cartesian_to_keplerian(const vec3<real>& position,
+                                                          const vec3<real>& velocity, real mu)
     {
         const auto normal = detail::orbital_normal(position, velocity, mu);
         const auto e_vector = eccentricity_vector(position, velocity, mu);
-        OrbitalElements<real> elements{};
+        orbital_elements<real> elements{};
         const real energy = specific_orbital_energy(position, velocity, mu);
         elements.eccentricity = detail::checked_eccentricity(eccentricity(e_vector), energy);
         detail::set_angles(elements, normal, position, e_vector);
@@ -479,28 +496,29 @@ namespace math::orbit
     }
 
     /** Treat the xy-plane as the orbital plane. */
-    template<math::Real real>
-    constexpr OrbitalElements<real> cartesian_to_keplerian(const Vec2<real>& position,
-                                                          const Vec2<real>& velocity, real mu)
+    template<math::floating_point real>
+    constexpr orbital_elements<real> cartesian_to_keplerian(const vec2<real>& position,
+                                                          const vec2<real>& velocity, real mu)
     {
         const auto& [rx, ry] = position;
         const auto& [vx, vy] = velocity;
-        return cartesian_to_keplerian(Vec3<real>{rx, ry, real{0}},
-                                      Vec3<real>{vx, vy, real{0}}, mu);
+        return cartesian_to_keplerian(vec3<real>{rx, ry, real{0}},
+                                      vec3<real>{vx, vy, real{0}}, mu);
     }
 
     /** Convert relative Cartesian components to orbital elements. */
-    template<math::Real real>
-    constexpr OrbitalElements<real> cartesian_to_keplerian(real rx, real ry, real rz,
+    template<math::floating_point real>
+    constexpr orbital_elements<real> cartesian_to_keplerian(real rx, real ry, real rz,
                                                           real vx, real vy, real vz, real mu)
     {
-        return cartesian_to_keplerian(Vec3<real>{rx, ry, rz}, Vec3<real>{vx, vy, vz}, mu);
+        return cartesian_to_keplerian(vec3<real>{rx, ry, rz}, vec3<real>{vx, vy, vz}, mu);
     }
 
     /** Use zero z position and velocity for a planar orbit. */
-    template<math::Real real>
-    constexpr OrbitalElements<real> cartesian_to_keplerian(real rx, real ry, real vx, real vy, real mu)
+    template<math::floating_point real>
+    constexpr orbital_elements<real> cartesian_to_keplerian(real rx, real ry, real vx, real vy,
+                                                            real mu)
     {
-        return cartesian_to_keplerian(Vec2<real>{rx, ry}, Vec2<real>{vx, vy}, mu);
+        return cartesian_to_keplerian(vec2<real>{rx, ry}, vec2<real>{vx, vy}, mu);
     }
 }

@@ -2,8 +2,11 @@
 
 #include "concepts.h"
 
-template<math::Arithmetic real>
-struct Vec3
+namespace astro
 {
-    real x, y, z;
-};
+    template<math::arithmetic real>
+    struct vec3
+    {
+        real x, y, z;
+    };
+}

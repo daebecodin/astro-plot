@@ -6,12 +6,13 @@
 
 namespace
 {
+    using namespace astro;
     /** t^15 is the first monomial beyond the exactness of eight-node Radau quadrature. */
     double quadrature_error(double dt)
     {
-        ode::State<double> initial;
+        ode::state<double> initial;
         initial.resize(1);
-        ode::OdeGR15<double> solver(dt);
+        ode::ode_gr15<double> solver(dt);
         solver.initialize(0, initial);
         solver.set_dt_bounds(dt, dt);
         solver.set_tolerances(100, 0);
@@ -31,9 +32,9 @@ namespace
 
     TEST(GR15Test, SeventhCoefficientControlsRetries)
     {
-        ode::State<double> initial;
+        ode::state<double> initial;
         initial.resize(1);
-        ode::OdeGR15<double> solver(1, ode::OdeGR15<double>::Controller::Global);
+        ode::ode_gr15<double> solver(1, ode::ode_gr15<double>::controller::global);
         solver.initialize(0, initial);
         solver.set_tolerances(1.0 / 128, 0);
         auto rhs = [](double t, const auto& state, auto& out)
@@ -50,10 +51,10 @@ namespace
 
     TEST(GR15Test, PRS23UsesShortestTimescaleAcrossBodiesAndAxes)
     {
-        using Solver = ode::OdeGR15<double>;
+        using Solver = ode::ode_gr15<double>;
         Solver solver(1);
-        EXPECT_EQ(solver.get_controller(), Solver::Controller::PRS23);
-        ode::State<double> initial;
+        EXPECT_EQ(solver.get_controller(), Solver::controller::prs23);
+        ode::state<double> initial;
         initial.resize(3);
         solver.initialize(0, initial);
         auto rhs = [](double t, const auto& state, auto& out)
@@ -68,16 +69,16 @@ namespace
         solver.step(rhs);
         EXPECT_EQ(solver.get_t(), 1);
         EXPECT_NEAR(solver.get_dt(), 0.5, 1e-10);
-        solver.set_controller(Solver::Controller::Global);
-        EXPECT_EQ(solver.get_controller(), Solver::Controller::Global);
+        solver.set_controller(Solver::controller::global);
+        EXPECT_EQ(solver.get_controller(), Solver::controller::global);
         EXPECT_EQ(solver.get_t(), 1);
     }
 
     TEST(GR15Test, PRS23RetriesAnOversizedConvergedStep)
     {
-        ode::State<double> initial;
+        ode::state<double> initial;
         initial.resize(1);
-        ode::OdeGR15<double> solver(1);
+        ode::ode_gr15<double> solver(1);
         solver.initialize(0, initial);
         solver.set_tolerances(0, std::pow(0.125, 7) / 5040);
         auto rhs = [](double t, const auto& state, auto& out)
@@ -96,13 +97,13 @@ namespace
         /* For t^8 the extrapolation error repeats on equal intervals. After two
          * steps the corrected guess already fits all seven nonzero nodes.
          */
-        ode::State<double> initial;
+        ode::state<double> initial;
         initial.resize(1);
-        ode::OdeGR15<double> solver(1);
+        ode::ode_gr15<double> solver(1);
         solver.initialize(0, initial);
         solver.set_tolerances(1e6, 0);
         double first_guess = 0;
-        const double first_node = 2 + ode::coefficients::GR15<double>::nodes[1];
+        const double first_node = 2 + ode::coefficients::gr15<double>::nodes[1];
         auto rhs = [&](double t, const auto& state, auto& out)
         {
             if (t == first_node && first_guess == 0)
@@ -129,12 +130,12 @@ namespace
         EXPECT_NEAR(solver.get_sol().vel.x[0], std::pow(3., 9)/9, 1e-10);
     }
 
-    template<math::Real real>
+    template<math::floating_point real>
     class GR15StepTest : public ::testing::Test
     {
         protected:
-            ode::State<real> initial;
-            ode::OdeGR15<real> solver{1};
+            ode::state<real> initial;
+            ode::ode_gr15<real> solver{1};
 
             void SetUp() override
             {
@@ -143,7 +144,7 @@ namespace
                 solver.initialize(0, initial);
             }
 
-            static void drag(real, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void drag(real, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 out.drdt = state.vel;
                 out.dvdt.set(0, {0, -state.vel.y[0], 0});

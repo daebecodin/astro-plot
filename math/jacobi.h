@@ -13,27 +13,29 @@
 #include <stdexcept>
 #include <vector>
 
-namespace math::orbit
+namespace astro::math::orbit
 {
     /**
      * Order bodies from the primary outward. Slot zero stores the system barycenter.
      * For i > 0, qᵢ = rᵢ − Rᵢ₋₁ relative to the interior barycenter. Velocities use the same map.
      * Rebuild after changing masses, body order or G.
      */
-    template<Real real>
-    class JacobiTransform
+    template<floating_point real>
+    class jacobi_transform
     {
         public:
             /**
              * Precompute from positive G and a positive primary mass. Later masses may be zero.
              * The transform retains no reference to the input span.
              */
-            explicit JacobiTransform(std::span<const real> masses, grav::constant_type<real> G)
+            explicit jacobi_transform(std::span<const real> masses, grav::constant_type<real> G)
             {
-                const bool valid_primary = !masses.empty() && physical::valid_primary_mass(masses[0]);
+                const bool valid_primary =
+                    !masses.empty() && physical::valid_primary_mass(masses[0]);
                 if (!valid_primary || !physical::valid_gravitational_constant(G))
                 {
-                    throw std::invalid_argument("Jacobi coordinates require a positive primary mass and G");
+                    throw std::invalid_argument(
+                        "Jacobi coordinates require a positive primary mass and G");
                 }
 
                 entries_.reserve(masses.size());
@@ -56,7 +58,7 @@ namespace math::orbit
             }
 
             /** Convert inertial positions or velocities to Jacobi coordinates in place. */
-            void to_jacobi(Vec3SoA<real>& values) const
+            void to_jacobi(vec3_soa<real>& values) const
             {
                 validate(values);
                 auto& [x, y, z] = values;
@@ -74,7 +76,7 @@ namespace math::orbit
             }
 
             /** Undo the barycenter updates in reverse order. */
-            void to_inertial(Vec3SoA<real>& values) const
+            void to_inertial(vec3_soa<real>& values) const
             {
                 validate(values);
                 auto& [x, y, z] = values;
@@ -98,19 +100,20 @@ namespace math::orbit
                 const bool valid = physical::valid_mass(mass) && numeric::positive_finite(mu);
                 if (!valid)
                 {
-                    throw std::invalid_argument("Invalid mass or cumulative gravitational parameter");
+                    throw std::invalid_argument(
+                        "Invalid mass or cumulative gravitational parameter");
                 }
                 entries_.push_back({mass / total, mu});
             }
 
-            struct Entry
+            struct entry_type
             {
                 real fraction;
                 real mu;
             };
-            std::vector<Entry> entries_;
+            std::vector<entry_type> entries_;
 
-            void validate(const Vec3SoA<real>& values) const
+            void validate(const vec3_soa<real>& values) const
             {
                 const bool compatible = !entries_.empty() && equal_dimensions(values)
                                      && values.size() == entries_.size();

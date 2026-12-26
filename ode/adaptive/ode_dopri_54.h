@@ -5,22 +5,22 @@
 #include "ode/util/ode_erk.h"
 #include "ode/util/coefficients/dopri_54.h"
 
-namespace ode
+namespace astro::ode
 {
     /** Dormand–Prince 5(4) uses the fourth-order estimate to check the fifth-order solution. */
-    template<math::Real real = double>
-    class OdeDoPri54 : public OdeEmbedded<OdeDoPri54<real>, real>,
-                       private OdeRK<real, 7>,
-                       private OdeERK<real>
+    template<math::floating_point real = double>
+    class ode_dopri54 : public ode_embedded<ode_dopri54<real>, real>,
+                       private ode_rk<real, 7>,
+                       private ode_erk<real>
     {
-        using Base = OdeEmbedded<OdeDoPri54<real>, real>;
-        friend Base;
+        using base_type = ode_embedded<ode_dopri54<real>, real>;
+        friend base_type;
 
         public:
-            explicit OdeDoPri54(real dt);
+            explicit ode_dopri54(real dt);
 
         private:
-            using Coefficients = coefficients::DoPri54<real>;
+            using coefficient_type = coefficients::dopri54<real>;
     };
 }
 

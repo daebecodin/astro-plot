@@ -14,13 +14,13 @@
 #include <stdexcept>
 #include <utility>
 
-namespace math::orbit
+namespace astro::math::orbit
 {
     namespace detail
     {
         /** Universal functions of the dimensionless anomaly x. */
-        template<Real real>
-        struct UniversalFunctions
+        template<floating_point real>
+        struct universal_functions
         {
             real u1; /**< x − αU₃ for the velocity update. */
             real u2; /**< x² C(αx²), the scaled second Stumpff function. */
@@ -28,15 +28,15 @@ namespace math::orbit
         };
 
         /** Signed time residual in the scaled Kepler equation. */
-        template<Real real>
-        [[nodiscard]] constexpr real residual(const UniversalFunctions<real>& functions,
+        template<floating_point real>
+        [[nodiscard]] constexpr real residual(const universal_functions<real>& functions,
                                               real sigma, real tau)
         {
             const auto& [u1, u2, u3] = functions;
             return u1 + sigma * u2 + u3 - tau;
         }
 
-        template<Real real>
+        template<floating_point real>
         constexpr bool series_term(real z, int k, real& c, real& s, real& dc, real& ds)
         {
             dc *= -z / (k * (k - 1));
@@ -46,8 +46,8 @@ namespace math::orbit
             return std::abs(dc) <= std::numeric_limits<real>::epsilon() * c;
         }
 
-        template<Real real>
-        constexpr UniversalFunctions<real> stumpff_series(real x, real z)
+        template<floating_point real>
+        constexpr universal_functions<real> stumpff_series(real x, real z)
         {
             real c = real{1} / 2;
             real s = real{1} / 6;
@@ -61,8 +61,8 @@ namespace math::orbit
             return {x * (1 - z * s), x * x * c, x * x * x * s};
         }
 
-        template<math::Real real>
-        constexpr UniversalFunctions<real> conic_functions(real x, real alpha)
+        template<math::floating_point real>
+        constexpr universal_functions<real> conic_functions(real x, real alpha)
         {
             const real root = std::sqrt(std::abs(alpha));
             const real angle = root * x;
@@ -73,8 +73,8 @@ namespace math::orbit
         }
 
         /** Evaluate the universal functions at anomaly x and inverse semimajor axis alpha. */
-        template<Real real>
-        constexpr UniversalFunctions<real> universal_functions(real x, real alpha)
+        template<floating_point real>
+        constexpr universal_functions<real> evaluate_universal(real x, real alpha)
         {
             const real z = alpha * x * x;
             /* Series avoid cancellation near the parabolic limit and for short steps. */
@@ -85,12 +85,12 @@ namespace math::orbit
         }
 
         /** Expand the upper anomaly until the time residual changes sign or reaches zero. */
-        template<Real real>
+        template<floating_point real>
         constexpr std::pair<real, real> bracket_anomaly(real tau, real alpha, real sigma)
         {
             real lo = 0;
             real hi = std::min(tau, real{1} / std::sqrt(std::max(real{1}, std::abs(alpha))));
-            while (residual(universal_functions(hi, alpha), sigma, tau) < 0)
+            while (residual(evaluate_universal(hi, alpha), sigma, tau) < 0)
             {
                 lo = hi;
                 hi *= 2;
@@ -103,7 +103,7 @@ namespace math::orbit
         }
 
         /** Tighten the bracket first. Accept a Newton step only inside the new interval. */
-        template<Real real>
+        template<floating_point real>
         constexpr real refine_anomaly(real x, real error, real radius, real& lo, real& hi)
         {
             if (error < 0)
@@ -116,18 +116,18 @@ namespace math::orbit
             return inside ? next : lo + (hi - lo) / 2;
         }
 
-        template<Real real>
+        template<floating_point real>
         constexpr bool converged(real error, real tau)
         {
             constexpr real tolerance = 8 * std::numeric_limits<real>::epsilon();
             return std::abs(error) <= tolerance * tau;
         }
 
-        template<math::Real real>
+        template<math::floating_point real>
         constexpr bool kepler_iteration(real tau, real alpha, real sigma, real& x,
-                                        real& lo, real& hi, UniversalFunctions<real>& u)
+                                        real& lo, real& hi, universal_functions<real>& u)
         {
-            u = universal_functions(x, alpha);
+            u = evaluate_universal(x, alpha);
             const real error = residual(u, sigma, tau);
             if (converged(error, tau))
                 return true;
@@ -140,20 +140,21 @@ namespace math::orbit
          * Solve U₁ + σU₂ + U₃ = τ for positive time. Newton's derivative is the scaled radius.
          * Fall back to bisection if a Newton step leaves the bracket.
          */
-        template<Real real>
-        constexpr UniversalFunctions<real> solve_kepler(real tau, real alpha, real sigma)
+        template<floating_point real>
+        constexpr universal_functions<real> solve_kepler(real tau, real alpha, real sigma)
         {
             auto [lo, hi] = bracket_anomaly(tau, alpha, sigma);
             real x = hi;
-            UniversalFunctions<real> u{};
+            universal_functions<real> u{};
             for (int iteration = 0; iteration < 128; ++iteration)
                 if (kepler_iteration(tau, alpha, sigma, x, lo, hi, u))
                     return u;
             throw std::runtime_error("Kepler iteration did not converge");
         }
 
-        template<Real real>
-        constexpr real initial_radius(const Vec3<real>& position, const Vec3<real>& velocity, real mu, real dt)
+        template<floating_point real>
+        constexpr real initial_radius(const vec3<real>& position, const vec3<real>& velocity,
+                                      real mu, real dt)
         {
             const real r0 = vec::magnitude(position);
             const bool valid = physical::valid_orbital_parameters(r0, mu)
@@ -166,7 +167,7 @@ namespace math::orbit
         }
 
         /** A bound orbit repeats every period. Use the nearest equivalent signed time. */
-        template<Real real>
+        template<floating_point real>
         constexpr real reduced_time(real tau, real alpha)
         {
             const bool representable = numeric::finite(alpha) && numeric::finite(tau) && tau != 0;
@@ -182,31 +183,31 @@ namespace math::orbit
             return tau;
         }
 
-        template<Real real>
-        constexpr Vec3<real> scaled_sum(const Vec3<real>& r, const Vec3<real>& v, real f, real g)
+        template<floating_point real>
+        constexpr vec3<real> scaled_sum(const vec3<real>& r, const vec3<real>& v, real f, real g)
         {
             const auto& [rx, ry, rz] = r;
             const auto& [vx, vy, vz] = v;
             return {f*rx + g*vx, f*ry + g*vy, f*rz + g*vz};
         }
 
-        template<Real real>
-        constexpr Vec3<real> divide(const Vec3<real>& value, real scale)
+        template<floating_point real>
+        constexpr vec3<real> divide(const vec3<real>& value, real scale)
         {
             const auto& [x, y, z] = value;
             return {x / scale, y / scale, z / scale};
         }
 
-        template<Real real>
-        constexpr Vec3<real> multiply(const Vec3<real>& value, real scale)
+        template<floating_point real>
+        constexpr vec3<real> multiply(const vec3<real>& value, real scale)
         {
             const auto& [x, y, z] = value;
             return {scale * x, scale * y, scale * z};
         }
 
-        template<Real real>
-        constexpr std::pair<Vec3<real>, Vec3<real>> restore_units(
-            const Vec3<real>& q, const Vec3<real>& w, real r0, real speed)
+        template<floating_point real>
+        constexpr std::pair<vec3<real>, vec3<real>> restore_units(
+            const vec3<real>& q, const vec3<real>& w, real r0, real speed)
         {
             const auto pos = multiply(q, r0);
             const auto vel = multiply(w, speed);
@@ -217,9 +218,9 @@ namespace math::orbit
             return {pos, vel};
         }
 
-        template<Real real>
-        constexpr std::pair<Vec3<real>, Vec3<real>> drift_orbit(
-            const Vec3<real>& r, const Vec3<real>& v, real alpha, real tau, real r0, real speed)
+        template<floating_point real>
+        constexpr std::pair<vec3<real>, vec3<real>> drift_orbit(
+            const vec3<real>& r, const vec3<real>& v, real alpha, real tau, real r0, real speed)
         {
             /* Solve for positive elapsed time and restore the direction in the drift coefficients. */
             const real sign = std::copysign(real{1}, tau);
@@ -234,9 +235,9 @@ namespace math::orbit
             return restore_units(q, w, r0, speed);
         }
 
-        template<math::Real real>
-        constexpr std::pair<Vec3<real>, Vec3<real>> propagate_scaled(
-            const Vec3<real>& position, const Vec3<real>& velocity, real r0, real speed, real dt)
+        template<math::floating_point real>
+        constexpr std::pair<vec3<real>, vec3<real>> propagate_scaled(
+            const vec3<real>& position, const vec3<real>& velocity, real r0, real speed, real dt)
         {
             const auto r = divide(position, r0);
             const auto v = divide(velocity, speed);
@@ -255,9 +256,9 @@ namespace math::orbit
      * the state.
      * A failed solve or unrepresentable result raises std::runtime_error.
      */
-    template<Real real>
-    [[nodiscard]] constexpr std::pair<Vec3<real>, Vec3<real>> propagate_kepler(
-        const Vec3<real>& position, const Vec3<real>& velocity, real mu, real dt)
+    template<floating_point real>
+    [[nodiscard]] constexpr std::pair<vec3<real>, vec3<real>> propagate_kepler(
+        const vec3<real>& position, const vec3<real>& velocity, real mu, real dt)
     {
         const real r0 = detail::initial_radius(position, velocity, mu, dt);
         if (dt == 0)

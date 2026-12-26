@@ -5,11 +5,11 @@
 #include <array>
 #include <cstddef>
 
-namespace ode::coefficients
+namespace astro::ode::coefficients
 {
     /** Left Radau nodes on [0, 1] and the Newton corrections for acceleration. */
-    template<math::Real real>
-    struct GR15
+    template<math::floating_point real>
+    struct gr15
     {
         /** 7! aligns PRS23 with the seventh coefficient for circular orbits. */
         static constexpr real prs23_scale = 5040;

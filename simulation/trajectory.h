@@ -11,81 +11,81 @@
 #include <vector>
 #include <utility>
 
-namespace nbody
+namespace astro::nbody
 {
-    namespace detail { struct TrajectoryAccess; }
+    namespace detail { struct trajectory_access; }
 
     /** Own sampled states in frame-major order. All frames share one particle order. */
-    template<math::Real real = double>
-    class Trajectory
+    template<math::floating_point real = double>
+    class trajectory
     {
         public:
-            using Coordinates = Vec3SoAView<real>;
+            using coordinates_type = vec3_soa_view<real>;
 
             /** Borrow one frame without copying its coordinate arrays. */
-            struct Frame
+            struct frame_type
             {
                 real time;
-                Coordinates positions;
-                std::optional<Coordinates> velocities;
+                coordinates_type positions;
+                std::optional<coordinates_type> velocities;
             };
 
-            explicit Trajectory(std::span<const particle::ParticleId> ids,
+            explicit trajectory(std::span<const particle::particle_id> ids,
                                 bool record_velocities = false);
 
             [[nodiscard]] std::size_t frame_count() const noexcept { return frame_count_; }
             [[nodiscard]] std::size_t particle_count() const noexcept { return ids_.size(); }
             [[nodiscard]] bool has_velocities() const noexcept { return record_velocities_; }
-            [[nodiscard]] std::span<const particle::ParticleId> ids() const noexcept
+            [[nodiscard]] std::span<const particle::particle_id> ids() const noexcept
             {
                 return ids_;
             }
 
             /** Manually appended trajectories may have no solver metadata. */
             [[nodiscard]] const auto& metadata() const noexcept { return metadata_; }
-            void set_metadata(const RunMetadata<real>& run) { metadata_ = run; }
+            void set_metadata(const run_metadata<real>& run) { metadata_ = run; }
 
             /** Supply the recorded particles in ids() order at strictly increasing times. */
-            void append(real time, const ode::State<real>& state);
+            void append(real time, const ode::state<real>& state);
 
-            [[nodiscard]] Frame frame(std::size_t index) const;
-            [[nodiscard]] Vec3<real> position(std::size_t index, particle::ParticleId id) const;
-            [[nodiscard]] Vec3<real> velocity(std::size_t index, particle::ParticleId id) const;
+            [[nodiscard]] frame_type frame(std::size_t index) const;
+            [[nodiscard]] vec3<real> position(std::size_t index, particle::particle_id id) const;
+            [[nodiscard]] vec3<real> velocity(std::size_t index, particle::particle_id id) const;
 
             /** Lazy position samples up to the current frame count. Keep the trajectory alive. */
-            [[nodiscard]] auto path(particle::ParticleId id) const &;
-            auto path(particle::ParticleId) const && = delete;
+            [[nodiscard]] auto path(particle::particle_id id) const &;
+            auto path(particle::particle_id) const && = delete;
 
         private:
-            friend struct detail::TrajectoryAccess;
-            using Chunk = detail::Chunk<real>;
+            friend struct detail::trajectory_access;
+            using chunk_type = detail::chunk_type<real>;
 
-            void append(Chunk&& chunk);
+            void append(chunk_type&& chunk);
 
-            std::optional<RunMetadata<real>> metadata_;
-            std::vector<Chunk> chunks_;
-            std::vector<particle::ParticleId> ids_;
+            std::optional<run_metadata<real>> metadata_;
+            std::vector<chunk_type> chunks_;
+            std::vector<particle::particle_id> ids_;
             std::vector<std::size_t> slots_by_id_;
             std::size_t frame_count_{};
             std::size_t frames_per_chunk_{};
             bool record_velocities_;
 
-            [[nodiscard]] std::size_t slot_for(particle::ParticleId id) const;
-            void check_sample(real time, const ode::State<real>& state) const;
-            [[nodiscard]] Chunk& writable_chunk();
+            [[nodiscard]] std::size_t slot_for(particle::particle_id id) const;
+            void check_sample(real time, const ode::state<real>& state) const;
+            [[nodiscard]] chunk_type& writable_chunk();
     };
 
     /** Storage backends transfer whole chunks without exposing them on Trajectory. */
-    struct detail::TrajectoryAccess
+    struct detail::trajectory_access
     {
-        template<math::Real real>
-        static std::span<const detail::Chunk<real>> chunks(const Trajectory<real>& history)
+        template<math::floating_point real>
+        static std::span<const detail::chunk_type<real>> chunks(const trajectory<real>& history)
         {
             return history.chunks_;
         }
 
-        template<math::Real real>
-        static void append(Trajectory<real>& history, Chunk<real>&& chunk)
+        template<math::floating_point real>
+        static void append(trajectory<real>& history, chunk_type<real>&& chunk)
         {
             history.append(std::move(chunk));
         }

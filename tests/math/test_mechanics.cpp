@@ -7,6 +7,7 @@
 
 namespace
 {
+    using namespace astro;
     using namespace math::mech;
     using math::grav::gravitational_potential_energy;
 
@@ -15,8 +16,8 @@ namespace
     {
         protected:
             std::array<real, 3> masses{1, 3, 0};
-            Vec3SoA<real> pos{{-3, 1, 1}, {0, 0, 0}, {0, 0, 0}};
-            Vec3SoA<real> vel{{2, 2, 90}, {-3, 1, 80}, {1, 1, 70}};
+            vec3_soa<real> pos{{-3, 1, 1}, {0, 0, 0}, {0, 0, 0}};
+            vec3_soa<real> vel{{2, 2, 90}, {-3, 1, 80}, {1, 1, 70}};
     };
 
     using Scalars = ::testing::Types<float, double>;
@@ -26,9 +27,9 @@ namespace
     {
         using real = TypeParam;
         const std::span<const real> masses(this->masses);
-        const std::array<Vec3<real>, 3> p{{{-3, 0, 0}, {1, 0, 0}, {1, 0, 0}}};
-        const std::array<Vec3<real>, 3> v{{{2, -3, 1}, {2, 1, 1}, {90, 80, 70}}};
-        const std::span<const Vec3<real>> positions(p), velocities(v);
+        const std::array<vec3<real>, 3> p{{{-3, 0, 0}, {1, 0, 0}, {1, 0, 0}}};
+        const std::array<vec3<real>, 3> v{{{2, -3, 1}, {2, 1, 1}, {90, 80, 70}}};
+        const std::span<const vec3<real>> positions(p), velocities(v);
         const auto check = [&](const auto& pos, const auto& vel)
         {
             EXPECT_EQ(kinetic_energy(masses, vel), 16);
@@ -52,13 +53,13 @@ namespace
     {
         using real = TypeParam;
         const std::array<real, 3> masses{1, 2, 3};
-        Vec2SoA<real> p{{0, 3, 0}, {0, 0, 4}};
-        const Vec2SoA<real> v{{0, 0, 0}, {0, 1, 0}};
-        const std::array<Vec2<real>, 3> data{{{0, 0}, {3, 0}, {0, 4}}};
+        vec2_soa<real> p{{0, 3, 0}, {0, 0, 4}};
+        const vec2_soa<real> v{{0, 0, 0}, {0, 1, 0}};
+        const std::array<vec2<real>, 3> data{{{0, 0}, {3, 0}, {0, 4}}};
         const auto expected = -2.0 * (2.0 / 3 + 3.0 / 4 + 6.0 / 5);
         EXPECT_NEAR(gravitational_potential_energy(masses, p, 0, 2), expected, 1e-6);
         EXPECT_NEAR(gravitational_potential_energy(std::span<const real>(masses),
-                    std::span<const Vec2<real>>(data), 0, 2), expected, 1e-6);
+                    std::span<const vec2<real>>(data), 0, 2), expected, 1e-6);
         EXPECT_NEAR(angular_momentum(masses, p, v), 4, 4 * std::numeric_limits<real>::epsilon());
         EXPECT_EQ(kinetic_energy(masses, v), 1);
     }

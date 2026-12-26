@@ -8,12 +8,13 @@
 
 namespace
 {
+    using namespace astro;
     template<typename real>
     class RK4Test : public ::testing::Test
     {
         protected:
-            ode::State<real> initial;
-            ode::OdeRK4<real> solver{real{1}};
+            ode::state<real> initial;
+            ode::ode_rk4<real> solver{real{1}};
 
             void SetUp() override
             {
@@ -22,7 +23,7 @@ namespace
                 solver.initialize(2, initial);
             }
 
-            static void oscillator(real, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void oscillator(real, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 const auto& [pos, vel] = state;
                 auto& [drdt, dvdt] = out;
@@ -30,7 +31,7 @@ namespace
                 dvdt.set(0, {-pos.x[0], 0, 0});
             }
 
-            void check_stage(int calls, real t, const ode::State<real>& state)
+            void check_stage(int calls, real t, const ode::state<real>& state)
             {
                 const real times[] = {2, 2.25, 2.25, 2.5};
                 const real positions[] = {1, 1, 0.9375, 0.875};
@@ -72,7 +73,7 @@ namespace
                 EXPECT_EQ(solver.get_neval(), 7u);
             }
 
-            static void linear_acceleration(real t, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void linear_acceleration(real t, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 ASSERT_EQ(out.size(), 2u);
                 auto& [drdt, dvdt] = out;
@@ -101,7 +102,7 @@ namespace
     {
         int calls = 0;
         auto rhs = this->checked_stages(calls);
-        this->solver.solve(rhs, TypeParam{0.5}, ode::EndpointPolicy::Exact);
+        this->solver.solve(rhs, TypeParam{0.5}, ode::endpoint_policy::exact);
         EXPECT_EQ(calls, 4);
         EXPECT_EQ(this->solver.get_t(), 2.5);
         EXPECT_EQ(this->solver.get_nstep(), 1u);
@@ -136,7 +137,7 @@ namespace
     {
         const auto error = [&](std::size_t steps)
         {
-            ode::OdeRK4<TypeParam> solver(TypeParam{1} / static_cast<TypeParam>(steps));
+            ode::ode_rk4<TypeParam> solver(TypeParam{1} / static_cast<TypeParam>(steps));
             solver.initialize(0, this->initial);
             solver.solve_steps(this->oscillator, steps);
             EXPECT_EQ(solver.get_neval(), 4 * steps);

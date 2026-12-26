@@ -6,48 +6,49 @@
 #include <stdexcept>
 #include <utility>
 
-namespace nbody
+namespace astro::nbody
 {
     namespace detail
     {
-        template<math::Real real>
-        void check_system(const particle::ParticleBatch<real>& particles, const SystemConfig<real>& config)
+        template<math::floating_point real>
+        system_config<real> resolve_config(const particle::particle_batch<real>& particles,
+                                           system_options<real> options)
         {
-            if (!valid_config(config))
-                throw std::invalid_argument("Invalid system configuration");
-
             if (is_empty(particles))
                 throw std::invalid_argument("Empty particle batch");
+
+            const auto units = particles.units().value_or(astro::units::si());
+            const auto [softening, gravity, angle] = options;
+            system_config<real> config{units.G(), softening, gravity, angle};
+            if (!valid_config(config))
+                throw std::invalid_argument("Invalid system configuration");
+            return config;
         }
     }
 
-    /** The system owns the initial batch. Solvers borrow it when copying their initial state. */
-    template<math::Real real>
-    System<real>::System(particle::ParticleBatch<real> particles, SystemConfig<real> config)
-        : particles_{std::move(particles)}, config_{config}
-    {
-        detail::check_system(particles_, config_);
-    }
+    template<math::floating_point real>
+    system<real>::system(particle::particle_batch<real>&& particles, system_options<real> options)
+        : config_{detail::resolve_config(particles, options)}, particles_{std::move(particles)}
+    {}
 
-    /** Check before the by-value constructor takes ownership so callers can fix invalid input. */
-    template<math::Real real>
-    std::shared_ptr<const System<real>>
-    make_system(particle::ParticleBatch<real>& particles, SystemConfig<real> config)
+    /** Validate before taking ownership so a failed call preserves all particle storage. */
+    template<math::floating_point real>
+    std::shared_ptr<const system<real>>
+    make_system(particle::particle_batch<real>& particles, system_options<real> options)
     {
-        detail::check_system(particles, config);
-        return std::make_shared<const System<real>>(std::move(particles), config);
+        return std::make_shared<const system<real>>(std::move(particles), options);
     }
 
     /**
      * Newtonian gravity here has no explicit time dependence. Each stage supplies its own
      * positions and velocities, while masses and force settings come from the system.
      */
-    template<math::Real real>
-    void System<real>::operator()(real, const ode::State<real>& state,
-                                  ode::Derivative<real>& out, BarnesHut<real>& tree) const
+    template<math::floating_point real>
+    void system<real>::operator()(real, const ode::state<real>& state,
+                                  ode::derivative<real>& out, barnes_hut<real>& tree) const
     {
-        const bool compatible = valid_size(state) && valid_size(out) && state.size() == particles_.size()
-                             && out.size() == state.size();
+        const bool compatible = valid_size(state) && valid_size(out) &&
+                                state.size() == particles_.size() && out.size() == state.size();
         if (!compatible)
             throw std::invalid_argument("Incompatible system dimensions");
 
@@ -56,7 +57,7 @@ namespace nbody
 
         drdt = vel;
         const auto masses = particles_.masses();
-        if (config_.gravity == GravitySolver::BarnesHut)
+        if (config_.gravity == gravity_solver::barnes_hut)
             tree(pos, masses, dvdt, config_.G, config_.softening, config_.opening_angle);
         else
             direct_acceleration(pos, masses, dvdt, config_.G, config_.softening);

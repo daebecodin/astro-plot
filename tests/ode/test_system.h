@@ -5,14 +5,14 @@
 #include <cstddef>
 #include <gtest/gtest.h>
 
-namespace ode::testing
+namespace astro::ode::testing
 {
     /* Supply velocity and zero acceleration for every particle. */
-    template<math::Real real = double>
+    template<math::floating_point real = double>
     struct TestSystem
     {
         /* Fill all derivative components, including reused output slots. */
-        void operator()(real, const State<real>& state, Derivative<real>& out) const
+        void operator()(real, const state<real>& state, derivative<real>& out) const
         {
             auto& [drdt, dvdt] = out;
             drdt = state.vel;
@@ -27,13 +27,13 @@ namespace ode::testing
     };
 
     /** Verify that repeated evaluations use the same derivative buffer. */
-    template<math::Real real>
+    template<math::floating_point real>
     struct CheckedStage
     {
         std::size_t expected_size;
         const real* buffer{};
 
-        void operator()(real t, const State<real>& state, Derivative<real>& out)
+        void operator()(real t, const state<real>& state, derivative<real>& out)
         {
             ASSERT_TRUE(out.valid_size());
             ASSERT_EQ(out.size(), expected_size);

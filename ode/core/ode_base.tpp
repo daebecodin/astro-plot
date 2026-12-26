@@ -6,10 +6,10 @@
 #include <stdexcept>
 #include <utility>
 
-namespace ode
+namespace astro::ode
 {
-    template<typename Integrator, math::Real real>
-    OdeBase<Integrator, real>::OdeBase(std::string name, std::string method, real dt)
+    template<typename Integrator, math::floating_point real>
+    ode_base<Integrator, real>::ode_base(std::string name, std::string method, real dt)
         : name_{std::move(name)}, method_{std::move(method)}, dt_{dt}
     {
         /* Establish the same timestep constraints that set_dt() enforces later. */
@@ -18,10 +18,10 @@ namespace ode
 
     namespace detail
     {
-        template<math::Real real>
-        void check_initial_conditions(real t, const State<real>& initial_state)
+        template<math::floating_point real>
+        void check_initial_conditions(real t, const state<real>& initial_state)
         {
-            const bool t_finite = math::numeric::finite(t);
+            const bool t_finite = numeric::finite(t);
             if (!t_finite)
             {
                 throw std::invalid_argument("t must be finite");
@@ -36,8 +36,8 @@ namespace ode
         }
     }
 
-    template<typename Integrator, math::Real real>
-    void OdeBase<Integrator, real>::initialize(real t, const State<real>& initial_state)
+    template<typename Integrator, math::floating_point real>
+    void ode_base<Integrator, real>::initialize(real t, const state<real>& initial_state)
     {
         detail::check_initial_conditions(t, initial_state);
 
@@ -45,7 +45,7 @@ namespace ode
          * Copy into independent storage first. If allocation fails, the previous
          * solution, time and counters remain intact.
          */
-        State<real> temp {initial_state};
+        state<real> temp {initial_state};
         sol_ = std::move(temp);
         t_ = t;
         nstep_ = 0;
@@ -56,25 +56,25 @@ namespace ode
     }
 
     /** Count a derivative evaluation only after the callback returns successfully. */
-    template<typename Integrator, math::Real real>
-    void OdeBase<Integrator, real>::evaluate(OdeFunction<real> auto& function, real t,
-                                             const State<real>& state, Derivative<real>& out)
+    template<typename Integrator, math::floating_point real>
+    void ode_base<Integrator, real>::evaluate(ode_function<real> auto& function, real t,
+                                             const state<real>& state, derivative<real>& out)
     {
         function(t, state, out);
         ++neval_;
     }
 
     /** Check the step interval. Zero disables periodic checks. */
-    template<typename Integrator, math::Real real>
-    [[nodiscard]] bool should_check_integrity(const OdeBase<Integrator, real>& solver) noexcept
+    template<typename Integrator, math::floating_point real>
+    [[nodiscard]] bool should_check_integrity(const ode_base<Integrator, real>& solver) noexcept
     {
         const std::size_t interval = solver.get_icheck();
         return interval != 0 && solver.get_nstep() % interval == 0;
     }
 
     /** Validate the starting state and timestep even when periodic checks are off. */
-    template<typename Integrator, math::Real real>
-    void check_pre_solve(const OdeBase<Integrator, real>& solver)
+    template<typename Integrator, math::floating_point real>
+    void check_pre_solve(const ode_base<Integrator, real>& solver)
     {
         check_initialized(solver.is_initialized());
         if (!valid_timestep(solver.get_dt()))
@@ -85,11 +85,11 @@ namespace ode
     }
 
     /** Adaptive retries remain inside step and never reach the observer. */
-    template<typename Integrator, math::Real real>
-    void OdeBase<Integrator, real>::solve_steps(OdeFunction<real> auto& function,
-                                               std::size_t steps, StepObserver auto&& accepted)
+    template<typename Integrator, math::floating_point real>
+    void ode_base<Integrator, real>::solve_steps(ode_function<real> auto& function,
+                                               std::size_t steps, step_observer auto&& accepted)
     {
-        if (math::numeric::zero(steps))
+        if (numeric::zero(steps))
             return;
         check_pre_solve(*this);
         for (std::size_t i = 0; i < steps; ++i)
@@ -99,8 +99,8 @@ namespace ode
         }
     }
 
-    template<typename Integrator, math::Real real, OdeFunction<real> Function>
-    void solve_steps(OdeBase<Integrator, real>& solver, Function& function, std::size_t steps)
+    template<typename Integrator, math::floating_point real, ode_function<real> Function>
+    void solve_steps(ode_base<Integrator, real>& solver, Function& function, std::size_t steps)
     {
         solver.solve_steps(function, steps);
     }

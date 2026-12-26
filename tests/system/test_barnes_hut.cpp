@@ -8,12 +8,32 @@
 
 namespace
 {
+    using namespace astro;
+    TEST(Octree, ChildCentersMatchOctantsAndFacesAreInclusive)
+    {
+        using namespace math::octree;
+        constexpr cube<double> root{{2, -3, 5}, 4};
+        static_assert(contains(root, {6, -7, 9}));
+        static_assert(!contains(root, {7, -3, 5}));
+        static_assert(!contains(root, {2, -8, 5}));
+        static_assert(!contains(root, {2, -3, 10}));
+        static_assert(octant(root.center, root.center) == 0b111);
+        for (std::size_t i = 0; i < 8; ++i)
+        {
+            const auto [center, half_width] = child(root, i);
+            EXPECT_EQ(half_width, 2);
+            EXPECT_EQ(octant(center, root.center), i);
+            EXPECT_TRUE(contains(root, center));
+        }
+        EXPECT_THROW((void)child(root, 8), std::out_of_range);
+    }
+
     template<typename real>
     class BarnesHutTest : public ::testing::Test
     {
         protected:
-            nbody::BarnesHut<real> tree;
-            Vec3SoA<real> pos, acc, exact;
+            nbody::barnes_hut<real> tree;
+            vec3_soa<real> pos, acc, exact;
             std::vector<real> masses;
 
             void populate(std::size_t n)

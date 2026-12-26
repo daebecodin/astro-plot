@@ -12,13 +12,13 @@
 #include <utility>
 #include <stdexcept>
 
-namespace ode
+namespace astro::ode
 {
     /**
      * Each solver owns its state, clock and counters. CRTP dispatches to the concrete integrator.
      */
-    template<typename Integrator, math::Real real = double>
-        class OdeBase
+    template<typename Integrator, math::floating_point real = double>
+        class ode_base
         {
 
             public:
@@ -28,13 +28,16 @@ namespace ode
                  * A failed copy preserves the previous solution. Pre-solve validation checks
                  * component values.
                  */
-                void initialize(real t, const State<real>& initial_state);
+                void initialize(real t, const state<real>& initial_state);
 
                 /**
                  * Restart with new initial conditions, retaining the name, method, timestep and
                  * check interval.
                  */
-                void reset(real t, const State<real>& initial_state) { initialize(t, initial_state); }
+                void reset(real t, const state<real>& initial_state)
+                {
+                    initialize(t, initial_state);
+                }
 
                 /** User-assigned run name. */
                 [[nodiscard]] const std::string& get_name() const noexcept { return name_; }
@@ -49,7 +52,7 @@ namespace ode
                 [[nodiscard]] real get_dt() const noexcept { return dt_; }
 
                 /** Borrow the live solution. Copy it to keep a snapshot across steps. */
-                [[nodiscard]] const State<real>& get_sol() const noexcept { return sol_; }
+                [[nodiscard]] const state<real>& get_sol() const noexcept { return sol_; }
 
                 /** Number of particles in the current solution. */
                 [[nodiscard]] std::size_t get_size() const noexcept { return sol_.size(); }
@@ -83,35 +86,38 @@ namespace ode
                 }
 
                 /** Count accepted steps only. Zero skips all checks. */
-                void solve_steps(OdeFunction<real> auto& function, std::size_t steps)
+                void solve_steps(ode_function<real> auto& function, std::size_t steps)
                 {
                     solve_steps(function, steps, [] {});
                 }
 
                 /** Notify the caller after each accepted step. */
-                void solve_steps(OdeFunction<real> auto& function, std::size_t steps,
-                                 StepObserver auto&& accepted);
+                void solve_steps(ode_function<real> auto& function, std::size_t steps,
+                                 step_observer auto&& accepted);
 
             protected:
                 std::string name_;       /**< User-assigned solver name. */
                 std::string method_;     /**< Numerical integration method. */
                 real t_ {};              /**< Simulation time of the current solution. */
                 real dt_ {};             /**< Current positive, finite timestep. */
-                State<real> sol_;        /**< Solver-owned positions and velocities. */
+                state<real> sol_;        /**< Solver-owned positions and velocities. */
                 std::size_t nstep_ {};   /**< Completed integration steps. */
                 std::size_t neval_ {};   /**< Derivative evaluations. */
                 std::size_t icheck_ {100}; /**< Periodic check interval in steps. */
                 bool initialized_ {false}; /**< Whether initial conditions have been loaded. */
 
                 /** Set the run name, method and positive, finite timestep before initialization. */
-                OdeBase(std::string name, std::string method, real dt);
+                ode_base(std::string name, std::string method, real dt);
 
                 /** Evaluate at a possibly intermediate state and count only successful calls. */
-                void evaluate(OdeFunction<real> auto& function, real t, const State<real>& state,
-                              Derivative<real>& out);
+                void evaluate(ode_function<real> auto& function, real t, const state<real>& state,
+                              derivative<real>& out);
 
                 /** The enclosing object must be a live instance of Integrator. */
-                [[nodiscard]] Integrator& integrator() noexcept { return static_cast<Integrator&>(*this); }
+                [[nodiscard]] Integrator& integrator() noexcept
+                {
+                    return static_cast<Integrator&>(*this);
+                }
 
                 /** Read-only access to the same concrete integrator. */
                 [[nodiscard]] const Integrator& integrator() const noexcept

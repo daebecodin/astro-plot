@@ -6,14 +6,14 @@
 #include <concepts>
 #include <utility>
 
-namespace io::detail {
+namespace astro::io::detail {
     using HighFive::DataSet;
     using HighFive::File;
     using HighFive::Group;
-    using Id = particle::ParticleId;
+    using id_type = particle::particle_id;
 
     /** Store flags and counters with the same widths on every platform. */
-    struct WriteFields {
+    struct write_fields {
         Group group;
         template<typename T> void operator()(const char* key, const T& value) {
             if (group.hasAttribute(key))
@@ -27,7 +27,7 @@ namespace io::detail {
         }
     };
 
-    struct ReadFields {
+    struct read_fields {
         Group group;
         template<typename T> void operator()(const char* key, T& value) const {
             auto attr = group.getAttribute(key);
@@ -82,7 +82,7 @@ namespace io::detail {
     }
 
     /** Older schema 1 recordings used direct gravity and have neither attribute. */
-    inline void gravity_method(ReadFields fields, auto& config) {
+    inline void gravity_method(read_fields fields, auto& config) {
         const bool method = fields.group.hasAttribute("solver");
         const bool angle = fields.group.hasAttribute("opening_angle");
         if (method != angle)
@@ -94,13 +94,13 @@ namespace io::detail {
         fields("solver", name);
         fields("opening_angle", config.opening_angle);
         if (name == "BarnesHut")
-            config.gravity = nbody::GravitySolver::BarnesHut;
+            config.gravity = nbody::gravity_solver::barnes_hut;
         else if (name != "Direct")
             throw std::invalid_argument("Unknown gravity solver");
     }
 
-    inline void gravity_method(WriteFields fields, const auto& config) {
-        const bool tree = config.gravity == nbody::GravitySolver::BarnesHut;
+    inline void gravity_method(write_fields fields, const auto& config) {
+        const bool tree = config.gravity == nbody::gravity_solver::barnes_hut;
         fields("solver", std::string(tree ? "BarnesHut" : "Direct"));
         fields("opening_angle", config.opening_angle);
     }
@@ -114,27 +114,27 @@ namespace io::detail {
         units("time", settings.units.time);
     }
 
-    template<math::Real real>
-    void write_settings(File& file, const nbody::RunSettings<real>& settings) {
+    template<math::floating_point real>
+    void write_settings(File& file, const nbody::run_settings<real>& settings) {
         auto particles = file.getGroup(schema::particles);
-        using Body = nbody::RecordedParticle<real>;
-        const auto column = [&]<typename T>(const char* name, T Body::* member) {
+        using body_type = nbody::recorded_particle<real>;
+        const auto column = [&]<typename T>(const char* name, T body_type::* member) {
             std::vector<T> values;
             values.reserve(settings.particles.size());
             for (const auto& body : settings.particles)
                 values.push_back(body.*member);
             particles.createDataSet(name, values);
         };
-        column("name", &Body::name);
-        column("mass", &Body::mass);
-        column("radius", &Body::radius);
-        solver_fields(WriteFields{file.createGroup(schema::solver)}, settings);
+        column("name", &body_type::name);
+        column("mass", &body_type::mass);
+        column("radius", &body_type::radius);
+        solver_fields(write_fields{file.createGroup(schema::solver)}, settings);
         auto recording = file.createGroup(schema::recording);
-        recording_fields(WriteFields{recording}, settings);
+        recording_fields(write_fields{recording}, settings);
         if (!settings.save_times.empty())
             recording.createDataSet(schema::save_times, settings.save_times);
-        physical_fields(WriteFields{file.createGroup(schema::gravity)},
-                        WriteFields{file.createGroup(schema::units)}, settings);
+        physical_fields(write_fields{file.createGroup(schema::gravity)},
+                        write_fields{file.createGroup(schema::units)}, settings);
     }
 
     inline std::size_t vector_length(const DataSet& data) {
@@ -151,8 +151,9 @@ namespace io::detail {
         return data.read<std::vector<T>>();
     }
 
-    template<math::Real real> auto read_settings(const File& file, std::span<const Id> ids) {
-        auto settings = std::make_shared<nbody::RunSettings<real>>();
+    template<math::floating_point real>
+    auto read_settings(const File& file, std::span<const id_type> ids) {
+        auto settings = std::make_shared<nbody::run_settings<real>>();
         const auto particles = file.getGroup(schema::particles);
         auto names = column<std::string>(particles, "name", ids.size());
         const auto masses = column<real>(particles, "mass", ids.size());
@@ -164,19 +165,19 @@ namespace io::detail {
         auto solver = file.getGroup(schema::solver);
         if (solver.hasAttribute("atol"))
             settings->adaptive.emplace();
-        solver_fields(ReadFields{solver}, *settings);
+        solver_fields(read_fields{solver}, *settings);
         const auto recording = file.getGroup(schema::recording);
         if (recording.hasAttribute("save_interval"))
             settings->save_interval.emplace();
-        recording_fields(ReadFields{recording}, *settings);
+        recording_fields(read_fields{recording}, *settings);
         if (recording.exist(schema::save_times)) {
             auto data = recording.getDataSet(schema::save_times);
             if (!vector_length(data))
                 throw std::invalid_argument("Empty recording schedule");
             settings->save_times = data.read<std::vector<real>>();
         }
-        physical_fields(ReadFields{file.getGroup(schema::gravity)},
-                        ReadFields{file.getGroup(schema::units)}, *settings);
+        physical_fields(read_fields{file.getGroup(schema::gravity)},
+                        read_fields{file.getGroup(schema::units)}, *settings);
         nbody::detail::check_settings(*settings);
         return settings;
     }

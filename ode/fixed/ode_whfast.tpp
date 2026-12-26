@@ -6,17 +6,17 @@
 #include <algorithm>
 #include <utility>
 
-namespace ode
+namespace astro::ode
 {
-    template<math::Real real>
-    OdeWHFast<real>::OdeWHFast(real dt)
-        : Base("WHFast", "WHFast", dt)
+    template<math::floating_point real>
+    ode_whfast<real>::ode_whfast(real dt)
+        : base_type("WHFast", "WHFast", dt)
     {
     }
 
     /** Invalidate the old transform first so a failed rebuild cannot leave stale coefficients. */
-    template<math::Real real>
-    void OdeWHFast<real>::refresh_transform(std::span<const real> masses, Constant G)
+    template<math::floating_point real>
+    void ode_whfast<real>::refresh_transform(std::span<const real> masses, constant_type G)
     {
         transform_.reset();
         masses_.assign(masses.begin(), masses.end());
@@ -25,8 +25,8 @@ namespace ode
     }
 
     /** Jacobi mass fractions and Kepler parameters depend on the ordered masses and G. */
-    template<math::Real real>
-    void OdeWHFast<real>::prepare_workspace(std::span<const real> masses, Constant G)
+    template<math::floating_point real>
+    void ode_whfast<real>::prepare_workspace(std::span<const real> masses, constant_type G)
     {
         if (masses.size() != this->get_size())
             throw std::invalid_argument("WHFast requires one mass per particle");
@@ -37,20 +37,21 @@ namespace ode
     }
 
     /** Apply the same linear coordinate change to positions and velocities on a working copy. */
-    template<math::Real real>
-    void OdeWHFast<real>::initialize_trial()
+    template<math::floating_point real>
+    void ode_whfast<real>::initialize_trial()
     {
         trial_ = this->sol_;
-        transform_->to_jacobi(trial_.pos);
-        transform_->to_jacobi(trial_.vel);
+        auto& [pos, vel] = trial_;
+        transform_->to_jacobi(pos);
+        transform_->to_jacobi(vel);
     }
 
     /**
      * Evaluate the full inertial gravity at the midpoint. The kick converts it to Jacobi
      * coordinates and removes the Kepler acceleration already covered by the drifts.
      */
-    template<math::Real real>
-    void OdeWHFast<real>::kick(const NBodySystem<real> auto& system, real dt)
+    template<math::floating_point real>
+    void ode_whfast<real>::kick(const nbody_system<real> auto& system, real dt)
     {
         midpoint_ = trial_;
         whfast::to_inertial(midpoint_, *transform_);
@@ -62,8 +63,8 @@ namespace ode
      * A half drift on each side of the full interaction kick gives a symmetric step.
      * Return to Cartesian coordinates before replacing the solver state.
      */
-    template<math::Real real>
-    void OdeWHFast<real>::step_(const NBodySystem<real> auto& system, real dt)
+    template<math::floating_point real>
+    void ode_whfast<real>::step_(const nbody_system<real> auto& system, real dt)
     {
         prepare_workspace(system.particles().masses(), system.config().G);
         initialize_trial();

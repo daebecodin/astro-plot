@@ -5,53 +5,53 @@
 #include <algorithm>
 #include <utility>
 
-namespace ode
+namespace astro::ode
 {
-    template<typename Integrator, math::Real real>
-    OdeAdaptive<Integrator, real>::OdeAdaptive(std::string name, std::string method, real dt)
-        : OdeBase<Integrator, real>(std::move(name), std::move(method), dt)
+    template<typename Integrator, math::floating_point real>
+    ode_adaptive<Integrator, real>::ode_adaptive(std::string name, std::string method, real dt)
+        : ode_base<Integrator, real>(std::move(name), std::move(method), dt)
     {
         /* The default minimum excludes positive subnormal timesteps. */
         check_timestep(*this, dt);
     }
 
     /** Preserve the current relative tolerance. */
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::set_atol(real atol)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::set_atol(real atol)
     {
         set_tolerances(atol, rtol_);
     }
 
     /** Preserve the current absolute tolerance. */
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::set_rtol(real rtol)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::set_rtol(real rtol)
     {
         set_tolerances(atol_, rtol);
     }
 
     /** Validate both tolerances before modifying either value. */
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::set_tolerances(real atol, real rtol)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::set_tolerances(real atol, real rtol)
     {
         math::error::check_tolerances(atol, rtol);
         atol_ = atol;
         rtol_ = rtol;
     }
 
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::set_dt_min(real minimum)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::set_dt_min(real minimum)
     {
         set_dt_bounds(minimum, dt_max_);
     }
 
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::set_dt_max(real maximum)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::set_dt_max(real maximum)
     {
         set_dt_bounds(dt_min_, maximum);
     }
 
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::set_dt_bounds(real minimum, real maximum)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::set_dt_bounds(real minimum, real maximum)
     {
         check_timestep_bounds(minimum, maximum);
         dt_min_ = minimum;
@@ -59,16 +59,16 @@ namespace ode
         this->dt_ = std::clamp(this->dt_, minimum, maximum);
     }
 
-    template<typename Integrator, math::Real real>
-    real OdeAdaptive<Integrator, real>::clamp_timestep(real proposed_dt) const
+    template<typename Integrator, math::floating_point real>
+    real ode_adaptive<Integrator, real>::clamp_timestep(real proposed_dt) const
     {
         check_proposed_timestep(proposed_dt);
         return std::clamp(proposed_dt, dt_min_, dt_max_);
     }
 
     /** Advance by the attempted dt. The proposal belongs to the following step. */
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::commit_step(real next_t, real proposed)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::commit_step(real next_t, real proposed)
     {
         this->integrator().commit_();
         this->t_ = next_t;
@@ -79,16 +79,16 @@ namespace ode
     }
 
     /** Count even the final rejection when no further retry is possible. */
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::reject_step(real dt, real proposed, std::size_t retries)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::reject_step(real dt, real proposed, std::size_t retries)
     {
         ++nreject_;
         check_retry(dt, proposed, retries, max_retries_);
         this->dt_ = proposed;
     }
 
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::step(OdeFunction<real> auto& function, real dt)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::step(ode_function<real> auto& function, real dt)
     {
         check_initialized(this->is_initialized());
         check_timestep(*this, dt);
@@ -96,8 +96,8 @@ namespace ode
     }
 
     /** The first attempt may be shortened internally to land on the endpoint. */
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::advance(OdeFunction<real> auto& function, real dt)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::advance(ode_function<real> auto& function, real dt)
     {
         for (std::size_t retries = 0; ; ++retries)
         {
@@ -114,15 +114,15 @@ namespace ode
         }
     }
 
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::solve(OdeFunction<real> auto& function, real duration)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::solve(ode_function<real> auto& function, real duration)
     {
         solve(function, duration, [] {});
     }
 
-    template<typename Integrator, math::Real real>
-    void OdeAdaptive<Integrator, real>::solve(OdeFunction<real> auto& function,
-                                             real duration, StepObserver auto&& accepted)
+    template<typename Integrator, math::floating_point real>
+    void ode_adaptive<Integrator, real>::solve(ode_function<real> auto& function,
+                                             real duration, step_observer auto&& accepted)
     {
         check_pre_solve(*this);
         const real target = detail::target_time(this->t_, duration);
@@ -138,8 +138,8 @@ namespace ode
         }
     }
 
-    template<typename Integrator, math::Real real, OdeFunction<real> Function>
-    void solve(OdeAdaptive<Integrator, real>& solver, Function& function,
+    template<typename Integrator, math::floating_point real, ode_function<real> Function>
+    void solve(ode_adaptive<Integrator, real>& solver, Function& function,
                std::type_identity_t<real> duration)
     {
         solver.solve(function, duration);

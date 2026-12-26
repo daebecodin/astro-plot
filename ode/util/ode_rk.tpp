@@ -2,13 +2,13 @@
 
 #include "ode_rk.h"
 
-namespace ode
+namespace astro::ode
 {
     /** Reuse each stage across steps. The callback overwrites its contents on every evaluation. */
-    template<math::Real real, std::size_t stages>
-    void OdeRK<real, stages>::prepare_workspace(std::size_t n)
+    template<math::floating_point real, std::size_t stages>
+    void ode_rk<real, stages>::prepare_workspace(std::size_t n)
     {
-        for (Derivative<real>& stage : k_)
+        for (derivative<real>& stage : k_)
         {
             const bool resize_required = stage.size() != n || !stage.valid_size();
             if (resize_required)
@@ -18,10 +18,11 @@ namespace ode
         }
     }
 
-    template<math::Real real, std::size_t stages>
-    template<math::Real weight>
-    void OdeRK<real, stages>::combine_slopes(State<real>& out, const State<real>& initial, real dt,
-                                            const std::array<weight, stages>& weights, std::size_t count)
+    template<math::floating_point real, std::size_t stages>
+    template<math::floating_point weight>
+    void ode_rk<real, stages>::combine_slopes(state<real>& out, const state<real>& initial, real dt,
+                                              const std::array<weight, stages>& weights,
+                                              std::size_t count)
     {
         if constexpr (std::same_as<weight, real>)
         {
@@ -38,26 +39,32 @@ namespace ode
                     throw std::invalid_argument("State and derivative dimensions must match");
 
             out.resize(initial.size());
+            const auto& [x0, y0, z0] = initial.pos;
+            const auto& [vx0, vy0, vz0] = initial.vel;
+            auto& [px, py, pz] = out.pos;
+            auto& [ux, uy, uz] = out.vel;
             for (std::size_t i = 0; i < initial.size(); ++i)
             {
                 weight x{}, y{}, z{}, vx{}, vy{}, vz{};
                 for (std::size_t j = 0; j < count; ++j)
                 {
-                    const auto& [r, v] = k_[j];
+                    const auto& [drdt, dvdt] = k_[j];
+                    const auto& [rx, ry, rz] = drdt;
+                    const auto& [ax, ay, az] = dvdt;
                     const weight w = weights[j];
-                    x += w * r.x[i];
-                    y += w * r.y[i];
-                    z += w * r.z[i];
-                    vx += w * v.x[i];
-                    vy += w * v.y[i];
-                    vz += w * v.z[i];
+                    x += w * rx[i];
+                    y += w * ry[i];
+                    z += w * rz[i];
+                    vx += w * ax[i];
+                    vy += w * ay[i];
+                    vz += w * az[i];
                 }
-                out.pos.x[i] = static_cast<real>(initial.pos.x[i] + dt * x);
-                out.pos.y[i] = static_cast<real>(initial.pos.y[i] + dt * y);
-                out.pos.z[i] = static_cast<real>(initial.pos.z[i] + dt * z);
-                out.vel.x[i] = static_cast<real>(initial.vel.x[i] + dt * vx);
-                out.vel.y[i] = static_cast<real>(initial.vel.y[i] + dt * vy);
-                out.vel.z[i] = static_cast<real>(initial.vel.z[i] + dt * vz);
+                px[i] = static_cast<real>(x0[i] + dt * x);
+                py[i] = static_cast<real>(y0[i] + dt * y);
+                pz[i] = static_cast<real>(z0[i] + dt * z);
+                ux[i] = static_cast<real>(vx0[i] + dt * vx);
+                uy[i] = static_cast<real>(vy0[i] + dt * vy);
+                uz[i] = static_cast<real>(vz0[i] + dt * vz);
             }
         }
     }

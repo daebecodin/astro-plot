@@ -9,17 +9,17 @@
 #include <limits>
 #include <stdexcept>
 
-namespace ode
+namespace astro::ode
 {
     /** Require a positive, finite step length. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr bool valid_timestep(real dt) noexcept
     {
-        return math::numeric::positive_finite(dt);
+        return numeric::positive_finite(dt);
     }
 
     /** Reject nonpositive or non-finite timesteps with std::invalid_argument. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr void check_timestep(real dt)
     {
         if (!valid_timestep(dt))
@@ -27,13 +27,13 @@ namespace ode
     }
 
     /** Equal bounds restrict the controller to one timestep. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr bool valid_timestep_bounds(real minimum, real maximum) noexcept
     {
         return valid_timestep(minimum) && valid_timestep(maximum) && minimum <= maximum;
     }
 
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr void check_timestep_bounds(real minimum, real maximum)
     {
         if (!valid_timestep_bounds(minimum, maximum))
@@ -41,35 +41,35 @@ namespace ode
     }
 
     /** Apply the solver's bounds even when set_dt is called through OdeBase. */
-    template<typename Integrator, math::Real real>
+    template<typename Integrator, math::floating_point real>
     constexpr void check_timestep(const Integrator& solver, real dt)
     {
         check_timestep(dt);
         if constexpr (requires { solver.get_dt_min(); solver.get_dt_max(); })
         {
-            if (!math::numeric::in_closed_range(dt, solver.get_dt_min(), solver.get_dt_max()))
+            if (!numeric::in_closed_range(dt, solver.get_dt_min(), solver.get_dt_max()))
                 throw std::invalid_argument("Timestep outside configured bounds");
         }
     }
 
     /** A non-finite controller result indicates a failed calculation. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr void check_proposed_timestep(real dt)
     {
-        if (!math::numeric::finite(dt))
+        if (!numeric::finite(dt))
             throw std::range_error("Proposed timestep must be finite");
     }
 
     /** Reject overflow and steps lost to floating-point rounding. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr bool time_advances(real current, real next) noexcept
     {
-        return math::numeric::finite(next) && next > current;
+        return numeric::finite(next) && next > current;
     }
 
     namespace detail
     {
-        template<math::Real real>
+        template<math::floating_point real>
         real next_time(real t, real dt)
         {
             check_timestep(dt);
@@ -82,10 +82,10 @@ namespace ode
         }
 
         /** Reject durations lost to rounding before entering the integration loop. */
-        template<math::Real real>
+        template<math::floating_point real>
         real target_time(real t, real duration)
         {
-            if (!math::numeric::positive_finite(duration))
+            if (!numeric::positive_finite(duration))
                 throw std::invalid_argument("Invalid value for duration");
 
             const real target = t + duration;
@@ -98,7 +98,7 @@ namespace ode
          * SUNDIALS ARKode roundoff scale. Scale before adding to avoid overflow.
          * https://github.com/LLNL/sundials/blob/main/src/arkode/arkode.c#L1010-L1016
          */
-        template<math::Real real>
+        template<math::floating_point real>
         [[nodiscard]] real roundoff_tolerance(real t, real dt) noexcept
         {
             constexpr real factor = real{100} * std::numeric_limits<real>::epsilon();
@@ -106,7 +106,7 @@ namespace ode
         }
 
         /** Require equality when roundoff could hide half a step. */
-        template<math::Real real>
+        template<math::floating_point real>
         [[nodiscard]] bool solve_done(real t, real dt, real target) noexcept
         {
             const real remaining = std::abs(target - t);
@@ -117,13 +117,13 @@ namespace ode
     }
 
     /** An invalid error estimate cannot justify either acceptance or a retry. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr bool valid_error(real error) noexcept
     {
-        return math::numeric::nonnegative_finite(error);
+        return numeric::nonnegative_finite(error);
     }
 
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr void check_error(real error)
     {
         if (!valid_error(error))
@@ -131,14 +131,14 @@ namespace ode
     }
 
     /** A validated error of one lies exactly on the tolerance boundary. */
-    template<math::Real real>
+    template<math::floating_point real>
     [[nodiscard]] constexpr bool accept_step(real error) noexcept
     {
         return error <= real{1};
     }
 
     /** A retry must use a smaller step even after applying the timestep bounds. */
-    template<math::Real real>
+    template<math::floating_point real>
     constexpr void check_retry(real dt, real proposed, std::size_t retries, std::size_t limit)
     {
         if (proposed >= dt)

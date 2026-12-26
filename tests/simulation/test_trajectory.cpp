@@ -7,14 +7,15 @@
 
 namespace
 {
-    using Id = particle::ParticleId;
+    using namespace astro;
+    using Id = particle::particle_id;
 
-    template<math::Real real>
+    template<math::floating_point real>
     class TrajectoryTest : public ::testing::Test
     {
         protected:
             std::array<Id, 2> ids{Id{19}, Id{3}};
-            ode::State<real> state;
+            ode::state<real> state;
 
             void SetUp() override
             {
@@ -30,7 +31,7 @@ namespace
 
     TYPED_TEST(TrajectoryTest, OwnsSamplesAndPreservesParticleOrder)
     {
-        nbody::Trajectory<TypeParam> history(this->ids);
+        nbody::trajectory<TypeParam> history(this->ids);
         EXPECT_EQ(history.frame_count(), 0u);
         EXPECT_EQ(history.particle_count(), 2u);
         EXPECT_FALSE(history.has_velocities());
@@ -49,9 +50,9 @@ namespace
 
     TYPED_TEST(TrajectoryTest, TransferredChunksPreserveFrameAlignment)
     {
-        nbody::Trajectory<TypeParam> history(this->ids);
-        using Access = nbody::detail::TrajectoryAccess;
-        nbody::detail::Chunk<TypeParam> chunk;
+        nbody::trajectory<TypeParam> history(this->ids);
+        using Access = nbody::detail::trajectory_access;
+        nbody::detail::chunk_type<TypeParam> chunk;
         chunk.times = {1};
         EXPECT_THROW(Access::append(history, std::move(chunk)), std::invalid_argument);
         chunk.positions = this->state.pos;
@@ -59,7 +60,7 @@ namespace
         Access::append(history, std::move(chunk));
         EXPECT_EQ(history.frame(0).positions.x.data(), coordinates);
 
-        nbody::detail::Chunk<TypeParam> next;
+        nbody::detail::chunk_type<TypeParam> next;
         next.times = {2};
         next.positions = this->state.pos;
         EXPECT_THROW(Access::append(history, std::move(next)), std::invalid_argument);
@@ -69,7 +70,7 @@ namespace
 
     TYPED_TEST(TrajectoryTest, FramesAndPathsCrossChunkBoundaries)
     {
-        nbody::Trajectory<TypeParam> history(this->ids, true);
+        nbody::trajectory<TypeParam> history(this->ids, true);
         history.append(0, this->state);
         const auto first = history.frame(0);
         for (std::size_t i = 1; i <= 8192; ++i)
@@ -97,7 +98,7 @@ namespace
 
     TYPED_TEST(TrajectoryTest, CopiedPartialChunkGrowsIndependently)
     {
-        nbody::Trajectory<TypeParam> original(this->ids, true);
+        nbody::trajectory<TypeParam> original(this->ids, true);
         original.append(0, this->state);
         auto copy = original;
         this->state.vel.x[1] = 42;
@@ -109,7 +110,7 @@ namespace
 
     TYPED_TEST(TrajectoryTest, RejectsInvalidSelectionsAndSamples)
     {
-        using History = nbody::Trajectory<TypeParam>;
+        using History = nbody::trajectory<TypeParam>;
         EXPECT_THROW((void)History(std::span<const Id>{}), std::invalid_argument);
         const std::array duplicates{Id{3}, Id{19}, Id{3}};
         EXPECT_THROW((void)History(duplicates), std::invalid_argument);

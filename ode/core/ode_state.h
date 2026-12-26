@@ -8,44 +8,44 @@
 #include <stdexcept>
 #include <type_traits>
 
-namespace ode
+namespace astro::ode
 {
-    template<math::Real real>
-    struct State;
+    template<math::floating_point real>
+    struct state;
 
-    template<math::Real real>
-    struct Derivative;
+    template<math::floating_point real>
+    struct derivative;
 
     /** Check that both fields contain the same number of complete vectors. */
-    template<math::Real real>
-    [[nodiscard]] constexpr bool matching_fields(const Vec3SoA<real>& first,
-                                                  const Vec3SoA<real>& second) noexcept
+    template<math::floating_point real>
+    [[nodiscard]] constexpr bool matching_fields(const vec3_soa<real>& first,
+                                                  const vec3_soa<real>& second) noexcept
     {
         return equal_dimensions(first) && equal_dimensions(second) && first.size() == second.size();
     }
 
     /** Check all position and velocity component lengths. */
-    template<math::Real real>
-    [[nodiscard]] constexpr bool valid_size(const State<real>& state) noexcept
+    template<math::floating_point real>
+    [[nodiscard]] constexpr bool valid_size(const state<real>& state) noexcept
     {
         const auto& [pos, vel] = state;
         return matching_fields(pos, vel);
     }
 
     /** Check all velocity and acceleration component lengths. */
-    template<math::Real real>
-    [[nodiscard]] constexpr bool valid_size(const Derivative<real>& slope) noexcept
+    template<math::floating_point real>
+    [[nodiscard]] constexpr bool valid_size(const derivative<real>& slope) noexcept
     {
         const auto& [drdt, dvdt] = slope;
         return matching_fields(drdt, dvdt);
     }
 
     /** Position and velocity at index i belong to the same particle. */
-    template<math::Real real>
-    struct State
+    template<math::floating_point real>
+    struct state
     {
-        Vec3SoA<real> pos; /**< Particle positions. */
-        Vec3SoA<real> vel; /**< Particle velocities. */
+        vec3_soa<real> pos; /**< Particle positions. */
+        vec3_soa<real> vel; /**< Particle velocities. */
 
         /** Count particles using the position field. */
         constexpr std::size_t size() const noexcept
@@ -76,11 +76,11 @@ namespace ode
     };
 
     /** Each particle contributes dr/dt = v and dv/dt = a. */
-    template<math::Real real>
-    struct Derivative
+    template<math::floating_point real>
+    struct derivative
     {
-        Vec3SoA<real> drdt; /**< Position derivatives (velocities). */
-        Vec3SoA<real> dvdt; /**< Velocity derivatives (accelerations). */
+        vec3_soa<real> drdt; /**< Position derivatives (velocities). */
+        vec3_soa<real> dvdt; /**< Velocity derivatives (accelerations). */
 
         /** Count particles using the position derivative. */
         constexpr std::size_t size() const noexcept
@@ -111,8 +111,8 @@ namespace ode
     };
 
     /** Reject inconsistent lengths before scanning for non-finite coordinates. */
-    template<math::Real real>
-    void check_sol_integrity(const State<real>& state)
+    template<math::floating_point real>
+    void check_sol_integrity(const state<real>& state)
     {
         if (!valid_size(state))
             throw std::logic_error("Invalid solution");
@@ -120,8 +120,8 @@ namespace ode
         const auto& [positions, velocities] = state;
         for (std::size_t i = 0; i < state.size(); ++i)
         {
-            const bool valid_pos = math::numeric::finite(positions.at(i));
-            const bool valid_vel = math::numeric::finite(velocities.at(i));
+            const bool valid_pos = numeric::finite(positions.at(i));
+            const bool valid_vel = numeric::finite(velocities.at(i));
             if (!valid_pos || !valid_vel)
                 throw std::runtime_error("Position and Velocity storage invalid");
         }
@@ -129,8 +129,9 @@ namespace ode
 
     namespace detail
     {
-        template<math::Real real>
-        constexpr void accumulate_field(Vec3SoA<real>& target, const Vec3SoA<real>& source, real scale)
+        template<math::floating_point real>
+        constexpr void accumulate_field(vec3_soa<real>& target, const vec3_soa<real>& source,
+                                        real scale)
         {
             auto& [tx, ty, tz] = target;
             const auto& [sx, sy, sz] = source;
@@ -144,8 +145,8 @@ namespace ode
 
     }
     /** Apply target += scale × source in place. All component lengths must match. */
-    template<math::Real real>
-    constexpr void add_scaled(Vec3SoA<real>& target, const Vec3SoA<real>& source,
+    template<math::floating_point real>
+    constexpr void add_scaled(vec3_soa<real>& target, const vec3_soa<real>& source,
                               std::type_identity_t<real> scale)
     {
         const bool compatible = matching_fields(target, source);
@@ -158,8 +159,8 @@ namespace ode
     }
 
     /** Apply y += h k to position and velocity after checking both field sizes. */
-    template<math::Real real>
-    constexpr void add_scaled(State<real>& state, const Derivative<real>& slope,
+    template<math::floating_point real>
+    constexpr void add_scaled(state<real>& state, const derivative<real>& slope,
                               std::type_identity_t<real> scale)
     {
         const bool compatible = valid_size(state) && valid_size(slope)

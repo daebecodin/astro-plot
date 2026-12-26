@@ -11,21 +11,22 @@
 
 namespace
 {
+    using namespace astro;
     template<typename T>
-    nbody::System<T> binary(T primary = T{0.5}, T secondary = T{0.5}, T G = 1)
+    nbody::system<T> binary(T primary = T{0.5}, T secondary = T{0.5}, T G = 1)
     {
-        particle::ParticleBatch<T> bodies;
+        particle::particle_batch<T> bodies(units::normalized(G));
         bodies.add({"A", primary, 0, {-0.5, 0, 0}, {0, -0.5, 0}});
         bodies.add({"B", secondary, 0, {0.5, 0, 0}, {0, 0.5, 0}});
-        return nbody::System<T>(std::move(bodies), {.G = G});
+        return nbody::system<T>(std::move(bodies));
     }
 
     template<typename T>
     class WHFastTest : public ::testing::Test
     {
         protected:
-            const nbody::System<T> system = binary<T>();
-            ode::OdeWHFast<T> solver{T{0.25}};
+            const nbody::system<T> system = binary<T>();
+            ode::ode_whfast<T> solver{T{0.25}};
             static constexpr double tolerance = 1e-10 + 256 * std::numeric_limits<T>::epsilon();
 
             void SetUp() override
@@ -50,7 +51,7 @@ namespace
     {
         this->solver.step(this->system);
         this->check_orbit(0.25);
-        this->solver.solve(this->system, 0.625, ode::EndpointPolicy::Exact);
+        this->solver.solve(this->system, 0.625, ode::endpoint_policy::exact);
         this->check_orbit(0.875);
         EXPECT_EQ(this->solver.get_t(), 0.875);
         EXPECT_EQ(this->solver.get_nstep(), 4u);
@@ -81,9 +82,9 @@ namespace
 
     TYPED_TEST(WHFastTest, ResetToSingleBodyAndRejectWrongMassCount)
     {
-        particle::ParticleBatch<TypeParam> batch;
+        particle::particle_batch<TypeParam> batch;
         batch.add({"Single", 1, 0, {1, 2, 3}, {2, 0, 0}});
-        const nbody::System<TypeParam> single(std::move(batch));
+        const nbody::system<TypeParam> single(std::move(batch));
         this->solver.step(this->system);
         EXPECT_THROW(this->solver.step(single), std::invalid_argument);
         this->solver.reset(0, single.initial_state());
@@ -91,17 +92,17 @@ namespace
         EXPECT_EQ(this->solver.get_sol().pos.x[0], 1.5);
     }
 
-    nbody::System<> triple()
+    nbody::system<> triple()
     {
-        particle::ParticleBatch<> bodies;
+        particle::particle_batch<> bodies(units::normalized());
         bodies.add({"Star", 1});
         bodies.add({"Inner", 0.02, 0, {1, 0, 0}, {0, 1, 0}});
         bodies.add({"Outer", 0.01, 0, {0, 2, 0.1}, {-0.7, 0, 0}});
-        return nbody::System<>(std::move(bodies), {.G = 1});
+        return nbody::system<>(std::move(bodies));
     }
 
     template<typename Solver>
-    ode::State<double> integrate(const nbody::System<>& system, std::size_t steps)
+    ode::state<double> integrate(const nbody::system<>& system, std::size_t steps)
     {
         Solver solver(1.0 / steps);
         solver.initialize(0, system.initial_state());
@@ -109,7 +110,7 @@ namespace
         return solver.get_sol();
     }
 
-    double error(const ode::State<double>& a, const ode::State<double>& b)
+    double error(const ode::state<double>& a, const ode::state<double>& b)
     {
         double sum = 0;
         for (std::size_t i = 0; i < a.size(); ++i)
@@ -120,29 +121,29 @@ namespace
         return sum;
     }
 
-    TEST(WHFast, ThreeBodyErrorFallsAtSecondOrder)
+    TEST(whfast, ThreeBodyErrorFallsAtSecondOrder)
     {
         const auto system = triple();
-        const auto reference = integrate<ode::OdeRK4<>>(system, 2048);
-        const double coarse = error(integrate<ode::OdeWHFast<>>(system, 16), reference);
-        const double fine = error(integrate<ode::OdeWHFast<>>(system, 32), reference);
+        const auto reference = integrate<ode::ode_rk4<>>(system, 2048);
+        const double coarse = error(integrate<ode::ode_whfast<>>(system, 16), reference);
+        const double fine = error(integrate<ode::ode_whfast<>>(system, 32), reference);
         EXPECT_NEAR(coarse / fine, 4, 0.05);
         EXPECT_LT(fine, 1e-4);
     }
 
-    TEST(WHFast, RebuildsParametersWhenMassesOrGravityChange)
+    TEST(whfast, RebuildsParametersWhenMassesOrGravityChange)
     {
-        ode::OdeWHFast<> solver(0.125);
+        ode::ode_whfast<> solver(0.125);
         for (const auto& system : {binary<double>(), binary<double>(1, 0), binary<double>(1, 0, 2)})
         {
             solver.reset(0, system.initial_state());
             solver.solve_steps(system, 8);
-            EXPECT_LT(error(solver.get_sol(), integrate<ode::OdeWHFast<>>(system, 8)), 1e-12);
+            EXPECT_LT(error(solver.get_sol(), integrate<ode::ode_whfast<>>(system, 8)), 1e-12);
         }
     }
 
     /** Total Newtonian energy for the unsoftened test system with G = 1. */
-    double energy(const ode::State<double>& state, std::span<const double> mass)
+    double energy(const ode::state<double>& state, std::span<const double> mass)
     {
         const auto& [pos, vel] = state;
         double total = 0;
@@ -155,7 +156,7 @@ namespace
         return total;
     }
 
-    double angular_z(const ode::State<double>& state, std::span<const double> mass)
+    double angular_z(const ode::state<double>& state, std::span<const double> mass)
     {
         double total = 0;
         for (std::size_t i = 0; i < mass.size(); ++i)
@@ -163,7 +164,7 @@ namespace
         return total;
     }
 
-    void check_energy(ode::OdeWHFast<>& solver, const nbody::System<>& system)
+    void check_energy(ode::ode_whfast<>& solver, const nbody::system<>& system)
     {
         const auto masses = system.particles().masses();
         const double initial = energy(solver.get_sol(), masses);
@@ -174,31 +175,31 @@ namespace
         }
     }
 
-    TEST(WHFast, EnergyRemainsBoundedAndAngularMomentumIsConserved)
+    TEST(whfast, EnergyRemainsBoundedAndAngularMomentumIsConserved)
     {
         const auto system = triple();
         const auto masses = system.particles().masses();
-        ode::OdeWHFast<> solver(0.02);
+        ode::ode_whfast<> solver(0.02);
         solver.initialize(0, system.initial_state());
         ASSERT_NO_FATAL_FAILURE(check_energy(solver, system));
         EXPECT_NEAR(angular_z(solver.get_sol(), masses), angular_z(system.initial_state(), masses), 1e-11);
     }
 
-    struct FailingSystem : nbody::System<>
+    struct FailingSystem : nbody::system<>
     {
-        explicit FailingSystem(nbody::System<> source) : nbody::System<>(std::move(source)) {}
+        explicit FailingSystem(nbody::system<> source) : nbody::system<>(std::move(source)) {}
 
-        void operator()(double t, const ode::State<double>&, ode::Derivative<double>&) const
+        void operator()(double t, const ode::state<double>&, ode::derivative<double>&) const
         {
             EXPECT_EQ(t, 0.125);
             throw std::runtime_error("Midpoint evaluation failed");
         }
     };
 
-    TEST(WHFast, CallbackFailurePreservesSynchronizedState)
+    TEST(whfast, CallbackFailurePreservesSynchronizedState)
     {
         const FailingSystem system(triple());
-        ode::OdeWHFast<> solver(0.25);
+        ode::ode_whfast<> solver(0.25);
         solver.initialize(0, system.initial_state());
         EXPECT_THROW(solver.step(system), std::runtime_error);
         EXPECT_EQ(error(solver.get_sol(), system.initial_state()), 0);

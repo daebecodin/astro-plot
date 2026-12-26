@@ -1,6 +1,6 @@
 #pragma once
 
-namespace math::ode
+namespace astro::math::ode
 {
 
 }

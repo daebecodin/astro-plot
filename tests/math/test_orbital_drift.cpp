@@ -9,11 +9,12 @@
 
 namespace
 {
-    using math::orbit::JacobiTransform;
+    using namespace astro;
+    using math::orbit::jacobi_transform;
     using math::orbit::propagate_kepler;
 
     template<typename real>
-    void expect_vector(Vec3<real> actual, Vec3<real> expected)
+    void expect_vector(vec3<real> actual, vec3<real> expected)
     {
         constexpr real tolerance = 128 * std::numeric_limits<real>::epsilon();
         const auto& [ax, ay, az] = actual;
@@ -26,9 +27,9 @@ namespace
     class OrbitalDriftTest : public ::testing::Test
     {
         protected:
-            Vec3SoA<real> positions()
+            vec3_soa<real> positions()
             {
-                Vec3SoA<real> q;
+                vec3_soa<real> q;
                 q.push_back({1, 2, 3});
                 q.push_back({5, 6, 7});
                 q.push_back({8, 1, 0});
@@ -36,7 +37,7 @@ namespace
                 return q;
             }
 
-            void expect_jacobi(const Vec3SoA<real>& q, const JacobiTransform<real>& transform)
+            void expect_jacobi(const vec3_soa<real>& q, const jacobi_transform<real>& transform)
             {
                 expect_vector(q.at(0), {5, 2, 2});
                 expect_vector(q.at(1), {4, 4, 4});
@@ -47,7 +48,7 @@ namespace
                 EXPECT_EQ(transform.gravitational_parameter(3), 16);
             }
 
-            void expect_round_trip(Vec3SoA<real>& q, const Vec3SoA<real>& original, const JacobiTransform<real>& transform)
+            void expect_round_trip(vec3_soa<real>& q, const vec3_soa<real>& original, const jacobi_transform<real>& transform)
             {
                 transform.to_inertial(q);
                 for (std::size_t i = 0; i < q.size(); ++i)
@@ -57,14 +58,14 @@ namespace
             void reject_invalid_inputs()
             {
                 std::array<real, 2> masses{0, 1};
-                EXPECT_THROW(JacobiTransform<real>(masses, 1), std::invalid_argument);
+                EXPECT_THROW(jacobi_transform<real>(masses, 1), std::invalid_argument);
                 masses = {1, -1};
-                EXPECT_THROW(JacobiTransform<real>(masses, 1), std::invalid_argument);
+                EXPECT_THROW(jacobi_transform<real>(masses, 1), std::invalid_argument);
                 masses = {1, 0};
-                EXPECT_THROW(JacobiTransform<real>(masses, 0), std::invalid_argument);
+                EXPECT_THROW(jacobi_transform<real>(masses, 0), std::invalid_argument);
             }
 
-            void initialize_binary(Vec3SoA<real>& r, Vec3SoA<real>& v)
+            void initialize_binary(vec3_soa<real>& r, vec3_soa<real>& v)
             {
                 r.push_back({-0.5, 0, 0});
                 r.push_back({1.5, 0, 0});
@@ -72,7 +73,7 @@ namespace
                 v.push_back({0, 1.5, 1});
             }
 
-            void drift_binary(Vec3SoA<real>& r, Vec3SoA<real>& v, const JacobiTransform<real>& transform, real dt)
+            void drift_binary(vec3_soa<real>& r, vec3_soa<real>& v, const jacobi_transform<real>& transform, real dt)
             {
                 transform.to_jacobi(r);
                 transform.to_jacobi(v);
@@ -84,7 +85,7 @@ namespace
                 transform.to_inertial(v);
             }
 
-            void expect_binary(const Vec3SoA<real>& r, const Vec3SoA<real>& v, real dt)
+            void expect_binary(const vec3_soa<real>& r, const vec3_soa<real>& v, real dt)
             {
                 expect_vector(r.at(0), {0, -0.5, dt});
                 expect_vector(r.at(1), {0, 1.5, dt});
@@ -98,7 +99,7 @@ namespace
     TYPED_TEST(OrbitalDriftTest, InteriorBarycentersAndTracer)
     {
         const std::array<TypeParam, 4> masses{3, 1, 4, 0};
-        const JacobiTransform<TypeParam> transform(masses, 2);
+        const jacobi_transform<TypeParam> transform(masses, 2);
         auto q = this->positions();
         const auto original = q;
         transform.to_jacobi(q);
@@ -110,8 +111,8 @@ namespace
     {
         this->reject_invalid_inputs();
         const std::array<TypeParam, 2> masses{1, 0};
-        const JacobiTransform<TypeParam> transform(masses, 1);
-        Vec3SoA<TypeParam> q;
+        const jacobi_transform<TypeParam> transform(masses, 1);
+        vec3_soa<TypeParam> q;
         q.resize(1);
         EXPECT_THROW(transform.to_jacobi(q), std::invalid_argument);
         EXPECT_THROW((void)transform.gravitational_parameter(0), std::out_of_range);
@@ -120,8 +121,8 @@ namespace
     TYPED_TEST(OrbitalDriftTest, CircularBinaryWithMovingBarycenter)
     {
         const std::array<TypeParam, 2> masses{3, 1};
-        const JacobiTransform<TypeParam> transform(masses, 2);
-        Vec3SoA<TypeParam> r, v;
+        const jacobi_transform<TypeParam> transform(masses, 2);
+        vec3_soa<TypeParam> r, v;
         this->initialize_binary(r, v);
         const TypeParam dt = std::numbers::pi_v<TypeParam> / 2;
         this->drift_binary(r, v, transform, dt);
@@ -145,7 +146,7 @@ namespace
 
     TYPED_TEST(OrbitalDriftTest, HyperbolicDriftIsReversible)
     {
-        const Vec3<TypeParam> r{1, 0, 0}, v{0.25, 2, 0};
+        const vec3<TypeParam> r{1, 0, 0}, v{0.25, 2, 0};
         const auto [q, w] = propagate_kepler<TypeParam>(r, v, 1, 1);
         const auto [back_r, back_v] = propagate_kepler<TypeParam>(q, w, 1, -1);
         expect_vector(back_r, r);
@@ -154,7 +155,7 @@ namespace
 
     TYPED_TEST(OrbitalDriftTest, ZeroDurationAndInvalidInputs)
     {
-        const Vec3<TypeParam> r{1, 0, 0}, v{0, 1, 0}, zero{};
+        const vec3<TypeParam> r{1, 0, 0}, v{0, 1, 0}, zero{};
         const auto [same_r, same_v] = propagate_kepler<TypeParam>(r, v, 1, 0);
         expect_vector(same_r, r);
         expect_vector(same_v, v);

@@ -2,11 +2,11 @@
 
 #include "ode_euler_cromer.h"
 
-namespace ode
+namespace astro::ode
 {
-    template<math::Real real>
-    OdeEulerCromer<real>::OdeEulerCromer(real dt)
-        : Base("Euler-Cromer", "Euler-Cromer", dt)
+    template<math::floating_point real>
+    ode_euler_cromer<real>::ode_euler_cromer(real dt)
+        : base_type("Euler-Cromer", "Euler-Cromer", dt)
     {
     }
 
@@ -14,8 +14,8 @@ namespace ode
      * Kick first, then drift with the updated velocity.
      * v_next = v + dt a,  r_next = r + dt v_next.
      */
-    template<math::Real real>
-    void OdeEulerCromer<real>::step_(OdeFunction<real> auto& function, real dt)
+    template<math::floating_point real>
+    void ode_euler_cromer<real>::step_(ode_function<real> auto& function, real dt)
     {
         this->prepare_workspace(this->get_size());
         auto& [slope] = this->k_;

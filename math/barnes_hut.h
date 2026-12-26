@@ -7,19 +7,19 @@
 #include <stdexcept>
 #include <utility>
 
-namespace math::barnes_hut
+namespace astro::math::barnes_hut
 {
     /** A distant cell acts as a point mass at its center of mass. */
-    template<Real real>
-    struct Monopole
+    template<floating_point real>
+    struct monopole
     {
         real mass{};
-        Vec3<real> center{};
+        vec3<real> center{};
     };
 
     /** Combine two sources using c = a + (b - a) m_b / (m_a + m_b). Tracers add no mass. */
-    template<Real real>
-    [[nodiscard]] constexpr Monopole<real> combine(Monopole<real> a, Monopole<real> b)
+    template<floating_point real>
+    [[nodiscard]] constexpr monopole<real> combine(monopole<real> a, monopole<real> b)
     {
         if (!physical::valid_mass(a.mass) || !physical::valid_mass(b.mass))
             throw std::invalid_argument("Invalid source mass");
@@ -35,14 +35,16 @@ namespace math::barnes_hut
         /* Weight the lighter source to avoid rounding its complement to one. */
         if (numeric::greater_than(b.mass, a.mass))
             std::swap(a, b);
+        const auto& [ax, ay, az] = a.center;
+        const auto& [bx, by, bz] = b.center;
         const real weight = b.mass / total;
-        return {total, {std::lerp(a.center.x, b.center.x, weight),
-                        std::lerp(a.center.y, b.center.y, weight),
-                        std::lerp(a.center.z, b.center.z, weight)}};
+        return {total, {std::lerp(ax, bx, weight),
+                        std::lerp(ay, by, weight),
+                        std::lerp(az, bz, weight)}};
     }
 
     /** Accept a distant cell when 2h/d < θ. Always open the target's own cell. */
-    template<Real real>
+    template<floating_point real>
     [[nodiscard]] constexpr bool can_approximate(real half_width, real distance,
                                                  real opening_angle, bool contains_target)
     {

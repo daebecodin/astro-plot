@@ -3,23 +3,23 @@
 
 #include "ode/core/ode_fixed.h"
 
-namespace ode::testing
+namespace astro::ode::testing
 {
     /* Evaluate at the start and midpoint of each step, leaving the state unchanged. */
-    template<math::Real real = double>
-    class TestIntegrator : public OdeFixed<TestIntegrator<real>, real>
+    template<math::floating_point real = double>
+    class TestIntegrator : public ode_fixed<TestIntegrator<real>, real>
     {
-        using Base = OdeFixed<TestIntegrator<real>, real>;
+        using Base = ode_fixed<TestIntegrator<real>, real>;
         friend Base;
 
         public:
             explicit TestIntegrator(real dt) : Base("Test", "TestIntegrator", dt) {}
 
         private:
-            Derivative<real> derivative_;
+            derivative<real> derivative_;
 
             template<typename Function>
-                requires OdeFunction<Function, real>
+                requires ode_function<Function, real>
             void step_(Function& function, real dt)
             {
                 derivative_.resize(this->get_size());

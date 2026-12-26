@@ -1,6 +1,7 @@
 #pragma once
 
 #include "record_validation.h"
+#include "math/vec3_soa.h"
 #include "ode/core/ode_state.h"
 #include "ode/core/ode_validation.h"
 
@@ -10,13 +11,13 @@
 #include <utility>
 #include <vector>
 
-namespace nbody::detail
+namespace astro::nbody::detail
 {
     /** Evaluate the cubic matching both positions and velocities at the step boundaries.
      * With u = (t - t0) / h, x(u) = x0 + h u [v0 + u (b + u c)].
      */
-    template<math::Real real>
-    struct HermiteStep
+    template<math::floating_point real>
+    struct hermite_step
     {
         real h;
         real u;
@@ -42,39 +43,40 @@ namespace nbody::detail
             }
         }
 
-        void interpolate(const ode::State<real>& start, const ode::State<real>& end,
-                         ode::State<real>& out) const
+        void interpolate(const ode::state<real>& start, const ode::state<real>& end,
+                         ode::state<real>& out) const
         {
             const auto& [p, v] = start;
             const auto& [q, w] = end;
-            axis(p.x, v.x, q.x, w.x, out.pos.x, out.vel.x);
-            axis(p.y, v.y, q.y, w.y, out.pos.y, out.vel.y);
-            axis(p.z, v.z, q.z, w.z, out.pos.z, out.vel.z);
+            auto& [pos, vel] = out;
+            const auto interpolate_axis = [this](auto&... fields) { this->axis(fields...); };
+            math::detail::for_each_axis(interpolate_axis, p, v, q, w, pos, vel);
         }
     };
 
     /** Sample between accepted states without changing solver steps or evaluating forces. */
-    template<math::Real real>
-    class TimeSampler
+    template<math::floating_point real>
+    class time_sampler
     {
         public:
-            explicit TimeSampler(real interval) : interval_(interval) {}
+            explicit time_sampler(real interval) : interval_(interval) {}
 
             /** Explicit targets use absolute simulation time in the solver's precision. */
-            explicit TimeSampler(std::vector<real> times) : times_(std::move(times))
+            explicit time_sampler(std::vector<real> times) : times_(std::move(times))
             {
                 if (times_.empty())
                     throw std::invalid_argument("Empty recording schedule");
                 check_times<real>(times_);
             }
 
+            [[nodiscard]] real interval() const noexcept { return interval_; }
             [[nodiscard]] const auto& times() const noexcept { return times_; }
 
             /** Keep the schedule but discard the interpolation history. */
             void reset() noexcept { previous_ = {}; }
 
             /** A gap skips past requests. Report a requested start even if initial is off. */
-            bool begin(real time, const ode::State<real>& state)
+            bool begin(real time, const ode::state<real>& state)
             {
                 const bool restart = previous_.size() == 0 || time != start_;
                 if (restart)
@@ -82,10 +84,10 @@ namespace nbody::detail
                 start_ = time;
                 previous_ = state;
                 return !times_.empty() && tick_ > 0 &&
-                       math::numeric::equal_to(times_[tick_ - 1], time);
+                       numeric::equal_to(times_[tick_ - 1], time);
             }
 
-            void sample(real time, const ode::State<real>& state, auto&& emit)
+            void sample(real time, const ode::state<real>& state, auto&& emit)
             {
                 if (!ode::time_advances(start_, time) || !previous_.size())
                     throw std::invalid_argument("Time sampling needs increasing accepted states");
@@ -102,7 +104,7 @@ namespace nbody::detail
             std::vector<real> times_;
             real interval_{}, origin_{}, start_{}, next_{};
             std::size_t tick_{};
-            ode::State<real> previous_, interpolated_;
+            ode::state<real> previous_, interpolated_;
 
             void start_schedule(real time)
             {
@@ -135,18 +137,18 @@ namespace nbody::detail
             {
                 /* Preserve distinct explicit targets even one representable value apart. */
                 if (!times_.empty())
-                    return math::numeric::equal_to(time, next_);
+                    return numeric::equal_to(time, next_);
                 const real scale = std::max(std::abs(time), std::abs(next_));
                 const real tolerance = 4 * std::numeric_limits<real>::epsilon() * scale;
                 return std::abs(next_ - time) <= std::min(tolerance, interval_ / 4);
             }
 
-            void emit_sample(real time, const ode::State<real>& state, auto& emit)
+            void emit_sample(real time, const ode::state<real>& state, auto& emit)
             {
                 if (at_endpoint(time))
                     return emit(time, state);
                 const real h = time - start_;
-                const HermiteStep<real> step{h, (next_ - start_) / h};
+                const hermite_step<real> step{h, (next_ - start_) / h};
                 interpolated_.resize(state.size());
                 step.interpolate(previous_, state, interpolated_);
                 emit(next_, interpolated_);

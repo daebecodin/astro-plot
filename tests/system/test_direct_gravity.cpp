@@ -9,11 +9,12 @@
 
 namespace
 {
+    using namespace astro;
     template<typename real>
     class DirectGravityTest : public ::testing::Test
     {
         protected:
-            Vec3SoA<real> pos, acc;
+            vec3_soa<real> pos, acc;
             std::vector<real> masses{2, 3};
 
             void SetUp() override
@@ -56,7 +57,7 @@ namespace
                 acc.resize(3);
             }
 
-            void add_source(Vec3<real>& expected, std::size_t i, std::size_t j, real eps)
+            void add_source(vec3<real>& expected, std::size_t i, std::size_t j, real eps)
             {
                 auto& [ex, ey, ez] = expected;
                 const auto [dx, dy, dz] = math::grav::softened_accel(
@@ -69,14 +70,14 @@ namespace
             void compare_sources(std::size_t i, real eps)
             {
                 constexpr auto tolerance = 16 * std::numeric_limits<real>::epsilon();
-                Vec3<real> expected{};
+                vec3<real> expected{};
                 for (std::size_t j = 0; j < 3; ++j)
                     if (i != j)
                         add_source(expected, i, j, eps);
                 expect_acceleration(i, expected, tolerance);
             }
 
-            void expect_acceleration(std::size_t i, Vec3<real> expected, real tolerance)
+            void expect_acceleration(std::size_t i, vec3<real> expected, real tolerance)
             {
                 auto& [ex, ey, ez] = expected;
                 const auto [ax, ay, az] = acc.at(i);
@@ -124,7 +125,7 @@ namespace
             this->evaluate();
             EXPECT_EQ(this->acc.size(), n);
             if (n == 1)
-                EXPECT_TRUE(math::numeric::zero(this->acc.at(0)));
+                EXPECT_TRUE(astro::numeric::zero(this->acc.at(0)));
         }
     }
 
@@ -145,10 +146,10 @@ namespace
         this->masses[0] = 0;
         this->evaluate();
         EXPECT_EQ(this->acc.x[0], 1.5);
-        EXPECT_TRUE(math::numeric::zero(this->acc.at(1)));
+        EXPECT_TRUE(astro::numeric::zero(this->acc.at(1)));
         this->masses = {2, 0};
         this->evaluate();
-        EXPECT_TRUE(math::numeric::zero(this->acc.at(0)));
+        EXPECT_TRUE(astro::numeric::zero(this->acc.at(0)));
         EXPECT_EQ(this->acc.x[1], -1);
     }
 
@@ -166,8 +167,8 @@ namespace
         this->pos.set(1, {});
         EXPECT_THROW(this->evaluate(), std::domain_error);
         this->evaluate(TypeParam{0.25});
-        EXPECT_TRUE(math::numeric::zero(this->acc.at(0)));
-        EXPECT_TRUE(math::numeric::zero(this->acc.at(1)));
+        EXPECT_TRUE(astro::numeric::zero(this->acc.at(0)));
+        EXPECT_TRUE(astro::numeric::zero(this->acc.at(1)));
     }
 
     TYPED_TEST(DirectGravityTest, RejectsInvalidStorageBeforeWriting)

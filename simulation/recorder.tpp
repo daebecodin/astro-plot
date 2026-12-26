@@ -8,14 +8,17 @@
 #include <stdexcept>
 #include <utility>
 
-namespace nbody
+namespace astro::nbody
 {
     namespace detail
     {
         /** Validate a sorted copy so the requested output order stays intact. */
-        inline void check_record_options(const RecordOptions& options)
+        inline void check_record_options(const record_options& options)
         {
-            check_cadence(options.save_every, options.save_interval, false);
+            std::optional<double> interval;
+            if (options.save_interval)
+                interval = options.save_interval->value;
+            check_cadence(options.save_every, interval, !options.save_times.empty());
 
             auto sorted = options.particles;
             std::ranges::sort(sorted);
@@ -24,19 +27,16 @@ namespace nbody
                 throw std::invalid_argument("Duplicate recording particle ID");
         }
 
-        template<math::Real real>
-        real record_interval(const RecordOptions& options)
+        template<math::floating_point real>
+        real sample_value(sample_time input, const system<real>& source)
         {
-            const double value = *options.save_interval;
-            if (value > std::numeric_limits<real>::max())
-                throw std::invalid_argument("Invalid recording time interval");
-            if (math::numeric::zero(static_cast<real>(value)))
-                throw std::invalid_argument("Recording interval below solver precision");
-            return static_cast<real>(value);
+            if (input.physical)
+                return source.time_value(duration(input.value));
+            return numeric::checked_cast<real>(input.value);
         }
 
         /** Plain append-only destinations can handle their own schema. */
-        void check_destination(const auto& storage, std::span<const particle::ParticleId> ids,
+        void check_destination(const auto& storage, std::span<const particle::particle_id> ids,
                                bool velocities)
         {
             if constexpr (requires { { storage.is_open() } -> std::convertible_to<bool>; })
@@ -51,37 +51,38 @@ namespace nbody
         }
     }
 
-    template<math::Real real>
-    Recorder<real>::Recorder(RecordOptions options) : options_(std::move(options))
+    template<math::floating_point real>
+    recorder<real>::recorder(record_options options) : options_(std::move(options))
     {
         detail::check_record_options(options_);
-        if (options_.save_interval)
-            sampler_.emplace(detail::record_interval<real>(options_));
+        if (options_.save_interval && !options_.save_interval->physical)
+            sampler_.emplace(numeric::checked_cast<real>(options_.save_interval->value));
     }
 
-    template<math::Real real>
-    Recorder<real>::Recorder(RecordOptions options, std::vector<real> save_times)
-        : Recorder(std::move(options))
+    template<math::floating_point real>
+    recorder<real>::recorder(record_options options, std::vector<real> save_times)
+        : recorder(std::move(options))
     {
-        detail::check_cadence(options_.save_every, options_.save_interval, true);
+        if (options_.save_every != 1 || options_.save_interval || !options_.save_times.empty())
+            throw std::invalid_argument("Select one recording cadence");
         sampler_.emplace(std::move(save_times));
     }
 
-    template<math::Real real>
-    const std::vector<real>& Recorder<real>::save_times() const noexcept
+    template<math::floating_point real>
+    const std::vector<real>& recorder<real>::save_times() const noexcept
     {
         static const std::vector<real> empty;
         return sampler_ ? sampler_->times() : empty;
     }
 
-    template<math::Real real>
-    std::span<const particle::ParticleId> Recorder<real>::ids() const noexcept
+    template<math::floating_point real>
+    std::span<const particle::particle_id> recorder<real>::ids() const noexcept
     {
         return options_.particles.empty() ? all_ids_ : options_.particles;
     }
 
-    template<math::Real real>
-    void Recorder<real>::reset() noexcept
+    template<math::floating_point real>
+    void recorder<real>::reset() noexcept
     {
         source_size_ = steps_ = samples_ = 0;
         metadata_.reset();
@@ -95,8 +96,8 @@ namespace nbody
         slots_.clear();
     }
 
-    template<math::Real real>
-    void Recorder<real>::begin_run(const std::shared_ptr<const System<real>>& system,
+    template<math::floating_point real>
+    void recorder<real>::begin_run(const std::shared_ptr<const system<real>>& system,
                                     const auto& solver, std::uint64_t run_id)
     {
         if (metadata_ && run_id_ != run_id)
@@ -113,21 +114,21 @@ namespace nbody
         }
     }
 
-    template<math::Real real>
-    void Recorder<real>::start_session(const std::shared_ptr<const System<real>>& system,
+    template<math::floating_point real>
+    void recorder<real>::start_session(const std::shared_ptr<const system<real>>& system,
                                         const auto& solver)
     {
         initialize(*system);
-        auto settings = std::make_shared<const RunSettings<real>>(
-            detail::run_settings(*system, solver, *this));
-        metadata_.emplace(RunMetadata<real>{
+        auto settings = std::make_shared<const run_settings<real>>(
+            detail::make_run_settings(*system, solver, *this));
+        metadata_.emplace(run_metadata<real>{
             .settings = settings, .start_time = solver.get_t(), .end_time = solver.get_t()});
         source_ = system;
     }
 
     /** Count only work done during recording, excluding ordinary solve calls between segments. */
-    template<math::Real real>
-    void Recorder<real>::update_counts(const auto& solver)
+    template<math::floating_point real>
+    void recorder<real>::update_counts(const auto& solver)
     {
         auto& run = metadata_.value();
         const auto now = detail::solver_counts(solver);
@@ -138,8 +139,8 @@ namespace nbody
         run.samples = samples_;
     }
 
-    template<math::Real real>
-    void Recorder<real>::end_run(const auto& solver, RecordingStorage<real> auto& storage)
+    template<math::floating_point real>
+    void recorder<real>::end_run(const auto& solver, recording_storage<real> auto& storage)
     {
         update_counts(solver);
         if constexpr (requires { storage.set_metadata(*metadata_); })
@@ -147,12 +148,23 @@ namespace nbody
     }
 
     /** Reuse the selected-state buffers and resolve each requested ID once per session. */
-    template<math::Real real>
-    void Recorder<real>::initialize(const System<real>& system)
+    template<math::floating_point real>
+    void recorder<real>::initialize(const system<real>& system)
     {
         const auto& particles = system.particles();
-        if (math::numeric::nonzero(source_size_))
+        if (numeric::nonzero(source_size_))
             return check_source(particles);
+
+        if (options_.save_interval && options_.save_interval->physical)
+            sampler_.emplace(detail::sample_value(*options_.save_interval, system));
+        if (!options_.save_times.empty())
+        {
+            std::vector<real> times;
+            times.reserve(options_.save_times.size());
+            for (const auto t : options_.save_times)
+                times.push_back(detail::sample_value(t, system));
+            sampler_.emplace(std::move(times));
+        }
 
         const auto source = particles.ids();
         if (options_.particles.empty())
@@ -162,8 +174,8 @@ namespace nbody
         source_size_ = source.size();
     }
 
-    template<math::Real real>
-    void Recorder<real>::resolve_particles(const particle::ParticleBatch<real>& particles)
+    template<math::floating_point real>
+    void recorder<real>::resolve_particles(const particle::particle_batch<real>& particles)
     {
         slots_.clear();
         slots_.reserve(options_.particles.size());
@@ -173,8 +185,8 @@ namespace nbody
     }
 
     /** Reject a changed particle layout before reusing cached slots. */
-    template<math::Real real>
-    void Recorder<real>::check_source(const particle::ParticleBatch<real>& particles) const
+    template<math::floating_point real>
+    void recorder<real>::check_source(const particle::particle_batch<real>& particles) const
     {
         const auto source = particles.ids();
         const auto selected = ids();
@@ -185,49 +197,50 @@ namespace nbody
                 throw std::invalid_argument("Recorded particle order changed");
     }
 
-    template<math::Real real>
-    void Recorder<real>::check_state(real time, const ode::State<real>& state) const
+    template<math::floating_point real>
+    void recorder<real>::check_state(real time, const ode::state<real>& state) const
     {
-        if (math::numeric::zero(source_size_))
+        if (numeric::zero(source_size_))
             throw std::logic_error("Initialize recorder before sampling");
         const bool compatible = state.valid_size() && state.size() == source_size_;
         if (!compatible)
             throw std::invalid_argument("Recording state does not match system");
         const bool rewind = observed_time_ && time < *observed_time_;
-        if (!math::numeric::finite(time) || rewind)
+        if (!numeric::finite(time) || rewind)
             throw std::invalid_argument("Invalid recording time or missing recorder reset");
     }
 
-    template<math::Real real>
-    const ode::State<real>& Recorder<real>::selection(const ode::State<real>& state)
+    template<math::floating_point real>
+    const ode::state<real>& recorder<real>::selection(const ode::state<real>& state)
     {
         if (slots_.empty())
             return state;
         const auto& [pos, vel] = state;
+        auto& [selected_pos, selected_vel] = selected_;
         for (std::size_t i = 0; i < slots_.size(); ++i)
         {
-            selected_.pos.set(i, pos.at(slots_[i]));
+            selected_pos.set(i, pos.at(slots_[i]));
             if (options_.velocities || sampler_)
-                selected_.vel.set(i, vel.at(slots_[i]));
+                selected_vel.set(i, vel.at(slots_[i]));
         }
         return selected_;
     }
 
     /** Skip a shared boundary and publish counters only after the destination succeeds. */
-    template<math::Real real>
-    void Recorder<real>::publish(real time, const ode::State<real>& state,
-                               RecordingStorage<real> auto& storage)
+    template<math::floating_point real>
+    void recorder<real>::publish(real time, const ode::state<real>& state,
+                               recording_storage<real> auto& storage)
     {
-        if (last_time_ && math::numeric::equal_to(time, *last_time_))
+        if (last_time_ && numeric::equal_to(time, *last_time_))
             return;
         storage.append(time, state);
         last_time_ = time;
         ++samples_;
     }
 
-    template<math::Real real>
-    void Recorder<real>::initial(real time, const ode::State<real>& state,
-                                 RecordingStorage<real> auto& storage)
+    template<math::floating_point real>
+    void recorder<real>::initial(real time, const ode::state<real>& state,
+                                 recording_storage<real> auto& storage)
     {
         check_state(time, state);
         /* Set up storage before the first sample, even when the initial frame is disabled. */
@@ -244,23 +257,23 @@ namespace nbody
     }
 
     /** Only accepted steps advance the cadence. Boundary samples leave it unchanged. */
-    template<math::Real real>
-    void Recorder<real>::sample(real time, const ode::State<real>& state,
-                                RecordingStorage<real> auto& storage)
+    template<math::floating_point real>
+    void recorder<real>::sample(real time, const ode::state<real>& state,
+                                recording_storage<real> auto& storage)
     {
         check_state(time, state);
         ++steps_;
         auto emit = [&](real t, const auto& data) { publish(t, data, storage); };
         if (sampler_)
             sampler_->sample(time, selection(state), emit);
-        else if (math::numeric::zero(steps_ % options_.save_every))
+        else if (numeric::zero(steps_ % options_.save_every))
             publish(time, selection(state), storage);
         observed_time_ = time;
     }
 
-    template<math::Real real>
-    void Recorder<real>::final(real time, const ode::State<real>& state,
-                               RecordingStorage<real> auto& storage)
+    template<math::floating_point real>
+    void recorder<real>::final(real time, const ode::state<real>& state,
+                               recording_storage<real> auto& storage)
     {
         check_state(time, state);
         if (options_.final)

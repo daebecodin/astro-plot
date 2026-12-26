@@ -8,12 +8,13 @@
 
 namespace
 {
+    using namespace astro;
     template<typename real>
     class AdamsBashforthTest : public ::testing::Test
     {
         protected:
-            ode::State<real> initial;
-            ode::OdeAdamsBashforth<real> solver{real{0.25}};
+            ode::state<real> initial;
+            ode::ode_adams_bashforth<real> solver{real{0.25}};
 
             void SetUp() override
             {
@@ -22,7 +23,7 @@ namespace
                 solver.initialize(0, initial);
             }
 
-            static void oscillator(real, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void oscillator(real, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 const auto& [pos, vel] = state;
                 auto& [drdt, dvdt] = out;
@@ -31,7 +32,7 @@ namespace
                     dvdt.set(i, {-pos.x[i], 0, 0});
             }
 
-            static void quadratic_acceleration(real t, const ode::State<real>& state, ode::Derivative<real>& out)
+            static void quadratic_acceleration(real t, const ode::state<real>& state, ode::derivative<real>& out)
             {
                 auto& [drdt, dvdt] = out;
                 drdt = state.vel;
@@ -66,7 +67,7 @@ namespace
                 EXPECT_EQ(solver.get_nstep(), 4u);
             }
 
-            void expect_same_solution(const ode::OdeAdamsBashforth<real>& reference)
+            void expect_same_solution(const ode::ode_adams_bashforth<real>& reference)
             {
                 const auto& [ref_pos, ref_vel] = reference.get_sol();
                 const auto& [sol_pos, sol_vel] = solver.get_sol();
@@ -91,7 +92,7 @@ namespace
 
     TYPED_TEST(AdamsBashforthTest, ShortenedEndpointAndReturnRestartHistory)
     {
-        this->solver.solve(this->oscillator, TypeParam{1.125}, ode::EndpointPolicy::Exact);
+        this->solver.solve(this->oscillator, TypeParam{1.125}, ode::endpoint_policy::exact);
         EXPECT_EQ(this->solver.get_t(), 1.125);
         EXPECT_EQ(this->solver.get_neval(), 17u);
         this->solver.solve_steps(this->oscillator, 4);
@@ -125,7 +126,7 @@ namespace
     {
         const auto error = [&](std::size_t steps)
         {
-            ode::OdeAdamsBashforth<TypeParam> solver(TypeParam{4} / static_cast<TypeParam>(steps));
+            ode::ode_adams_bashforth<TypeParam> solver(TypeParam{4} / static_cast<TypeParam>(steps));
             solver.initialize(0, this->initial);
             solver.solve_steps(this->oscillator, steps);
             const auto& [pos, vel] = solver.get_sol();

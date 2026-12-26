@@ -6,9 +6,10 @@
 
 namespace
 {
+    using namespace astro;
     TEST(Gravity, FloatKeepsSIConstantUntilMultiplication)
     {
-        constexpr nbody::SystemConfig<float> config{};
+        constexpr nbody::system_config<float> config{};
         static_assert(config.G == math::grav::G);
         constexpr float mass = 17.0f;
         constexpr float expected = static_cast<float>(math::grav::G * mass);
@@ -22,11 +23,11 @@ namespace
     {
         constexpr float m = 15.0f;
         constexpr float r = 5.0f;
-        const float inv = math::numeric::inv_square(r);
+        const float inv = astro::numeric::inv_square(r);
         const float expected = static_cast<float>(math::grav::G * m * inv);
         EXPECT_EQ(math::grav::accel_mag(m, r), expected);
-        EXPECT_EQ(math::grav::accel_mag(m, Vec2<float>{r, 0}), expected);
-        EXPECT_EQ(math::grav::accel_mag(m, Vec3<float>{r, 0, 0}), expected);
+        EXPECT_EQ(math::grav::accel_mag(m, vec2<float>{r, 0}), expected);
+        EXPECT_EQ(math::grav::accel_mag(m, vec3<float>{r, 0, 0}), expected);
     }
 
     template<typename real>
@@ -34,11 +35,11 @@ namespace
     {
         protected:
             using T = real;
-            static constexpr nbody::SystemConfig<T> config{.G = 2};
+            static constexpr nbody::system_config<T> config{.G = 2};
             static constexpr auto g = config.G;
             static constexpr T m = 8, r = 2, zero = 0;
-            static constexpr Vec2<T> d2{r, 0};
-            static constexpr Vec3<T> d3{r, 0, 0};
+            static constexpr vec2<T> d2{r, 0};
+            static constexpr vec3<T> d3{r, 0, 0};
 
             void check_magnitude()
             {
@@ -54,8 +55,8 @@ namespace
             {
                 using namespace math::grav;
                 EXPECT_EQ(softened_accel(m, zero, zero, zero, r, zero, zero, zero, g).x, 4);
-                EXPECT_EQ(softened_accel(m, Vec2<T>{}, d2, zero, g).x, 4);
-                EXPECT_EQ(softened_accel(m, Vec3<T>{}, d3, zero, g).x, 4);
+                EXPECT_EQ(softened_accel(m, vec2<T>{}, d2, zero, g).x, 4);
+                EXPECT_EQ(softened_accel(m, vec3<T>{}, d3, zero, g).x, 4);
             }
 
             void check_energy()

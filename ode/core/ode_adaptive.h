@@ -7,11 +7,11 @@
 #include <limits>
 #include <type_traits>
 
-namespace ode
+namespace astro::ode
 {
     /** Shared configuration and rejection tracking for adaptive solvers. */
-    template<typename Integrator, math::Real real = double>
-    class OdeAdaptive : public OdeBase<Integrator, real>
+    template<typename Integrator, math::floating_point real = double>
+    class ode_adaptive : public ode_base<Integrator, real>
     {
         public:
             /** Local error tolerances. */
@@ -40,27 +40,27 @@ namespace ode
             void set_max_retries(std::size_t retries) noexcept { max_retries_ = retries; }
 
             /** Retry rejected candidates until one step is accepted or recovery fails. */
-            void step(OdeFunction<real> auto& function) { step(function, this->dt_); }
+            void step(ode_function<real> auto& function) { step(function, this->dt_); }
 
             /** Start with a bounded dt. Retries may shrink it and acceptance sets the next dt. */
-            void step(OdeFunction<real> auto& function, real dt);
+            void step(ode_function<real> auto& function, real dt);
 
             /** Advance by duration. Only the final remainder may be smaller than dt_min_. */
-            void solve(OdeFunction<real> auto& function, real duration);
+            void solve(ode_function<real> auto& function, real duration);
 
             /** Notify the caller after each accepted step, including a shortened final step. */
-            void solve(OdeFunction<real> auto& function, real duration,
-                       StepObserver auto&& accepted);
+            void solve(ode_function<real> auto& function, real duration,
+                       step_observer auto&& accepted);
 
         protected:
             /** The method retains the candidate until commit_() swaps it into sol_. */
-            struct StepResult
+            struct step_result
             {
                 real error;
                 real next_dt;
             };
 
-            OdeAdaptive(std::string name, std::string method, real dt);
+            ode_adaptive(std::string name, std::string method, real dt);
 
             /** Limit a controller proposal without changing the current timestep. */
             [[nodiscard]] real clamp_timestep(real proposed_dt) const;
@@ -78,10 +78,10 @@ namespace ode
             std::size_t max_retries_ {100};
 
         private:
-            friend class OdeBase<Integrator, real>;
+            friend class ode_base<Integrator, real>;
             void reset_rejections() noexcept { nreject_ = 0; }
 
-            void advance(OdeFunction<real> auto& function, real dt);
+            void advance(ode_function<real> auto& function, real dt);
             void commit_step(real next_t, real proposed);
             void reject_step(real dt, real proposed, std::size_t retries);
     };

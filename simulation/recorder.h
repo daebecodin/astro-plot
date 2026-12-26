@@ -11,88 +11,111 @@
 #include <span>
 #include <vector>
 
-namespace nbody
+namespace astro::nbody
 {
+    /** Keep physical times distinct from raw simulation values until the system is known. */
+    struct sample_time
+    {
+        double value;
+        bool physical;
+
+        constexpr sample_time(double t) : value(t), physical(false) {}
+
+        template<typename Rep, typename Period>
+        constexpr sample_time(std::chrono::duration<Rep, Period> t)
+            : value(duration(t).count()), physical(true) {}
+
+        bool operator==(const sample_time&) const = default;
+    };
+
     /** An empty selection records every particle in system order. */
-    struct RecordOptions
+    struct record_options
     {
         std::size_t save_every = 1;
-        std::optional<double> save_interval{};
-        std::vector<particle::ParticleId> particles{};
+        std::optional<sample_time> save_interval{};
+        std::vector<sample_time> save_times{};
+        std::vector<particle::particle_id> particles{};
         bool velocities = false;
         bool initial = true;
         bool final = true;
-        UnitLabels units{};
+        unit_labels units{};
 
-        bool operator==(const RecordOptions&) const = default;
+        bool operator==(const record_options&) const = default;
     };
 
     /** A destination consumes each borrowed sample before append returns. */
     template<typename Storage, typename real>
-    concept RecordingStorage = math::Real<real> &&
-        requires(Storage& storage, real time, const ode::State<real>& state)
+    concept recording_storage = math::floating_point<real> &&
+        requires(Storage& storage, real time, const ode::state<real>& state)
         {
             { storage.append(time, state) } -> std::same_as<void>;
         };
 
     /** Track accepted steps independently of the solver and output destination. */
-    template<math::Real real = double>
-    class Recorder
+    template<math::floating_point real = double>
+    class recorder
     {
         public:
-            explicit Recorder(RecordOptions options = {});
+            explicit recorder(record_options options = {});
 
             /** Supply a nonempty, strictly increasing list of absolute simulation times. */
-            Recorder(RecordOptions options, std::vector<real> save_times);
+            recorder(record_options options, std::vector<real> save_times);
             [[nodiscard]] const std::vector<real>& save_times() const noexcept;
 
+            [[nodiscard]] std::optional<real> save_interval() const noexcept
+            {
+                if (sampler_ && options_.save_interval)
+                    return sampler_->interval();
+                return {};
+            }
+
             /** Resolve particle IDs once. Reset before switching systems or starting over. */
-            void initialize(const System<real>& system);
+            void initialize(const system<real>& system);
             void reset() noexcept;
 
-            [[nodiscard]] const RecordOptions& options() const noexcept { return options_; }
+            [[nodiscard]] const record_options& options() const noexcept { return options_; }
             [[nodiscard]] std::size_t sample_count() const noexcept { return samples_; }
-            [[nodiscard]] std::span<const particle::ParticleId> ids() const noexcept;
+            [[nodiscard]] std::span<const particle::particle_id> ids() const noexcept;
 
             [[nodiscard]] const auto& metadata() const noexcept { return metadata_; }
 
             /** Simulation supplies solver statistics around each recorded segment. */
-            void begin_run(const std::shared_ptr<const System<real>>& system, const auto& solver,
+            void begin_run(const std::shared_ptr<const system<real>>& system, const auto& solver,
                            std::uint64_t run_id = 0);
-            void end_run(const auto& solver, RecordingStorage<real> auto& storage);
+            void end_run(const auto& solver, recording_storage<real> auto& storage);
 
-            void initial(real time, const ode::State<real>& state,
-                         RecordingStorage<real> auto& storage);
-            void sample(real time, const ode::State<real>& state,
-                        RecordingStorage<real> auto& storage);
-            void final(real time, const ode::State<real>& state,
-                       RecordingStorage<real> auto& storage);
+            void initial(real time, const ode::state<real>& state,
+                         recording_storage<real> auto& storage);
+            void sample(real time, const ode::state<real>& state,
+                        recording_storage<real> auto& storage);
+            void final(real time, const ode::state<real>& state,
+                       recording_storage<real> auto& storage);
 
         private:
-            RecordOptions options_;
-            std::vector<particle::ParticleId> all_ids_;
+            record_options options_;
+            std::vector<particle::particle_id> all_ids_;
             std::vector<std::size_t> slots_;
-            ode::State<real> selected_;
+            ode::state<real> selected_;
             std::size_t source_size_{};
             std::size_t steps_{};
             std::size_t samples_{};
-            std::optional<RunMetadata<real>> metadata_;
-            std::weak_ptr<const System<real>> source_;
+            std::optional<run_metadata<real>> metadata_;
+            std::weak_ptr<const system<real>> source_;
             std::uint64_t run_id_{};  /**< Zero for standalone recorder calls. */
-            RunCounts baseline_;
+            run_counts baseline_;
             std::optional<real> last_time_;
             std::optional<real> observed_time_;
-            std::optional<detail::TimeSampler<real>> sampler_;
+            std::optional<detail::time_sampler<real>> sampler_;
 
-            void start_session(const std::shared_ptr<const System<real>>& system,
+            void start_session(const std::shared_ptr<const system<real>>& system,
                                const auto& solver);
             void update_counts(const auto& solver);
-            void resolve_particles(const particle::ParticleBatch<real>& particles);
-            void check_source(const particle::ParticleBatch<real>& particles) const;
-            void check_state(real time, const ode::State<real>& state) const;
-            const ode::State<real>& selection(const ode::State<real>& state);
-            void publish(real time, const ode::State<real>& state,
-                         RecordingStorage<real> auto& storage);
+            void resolve_particles(const particle::particle_batch<real>& particles);
+            void check_source(const particle::particle_batch<real>& particles) const;
+            void check_state(real time, const ode::state<real>& state) const;
+            const ode::state<real>& selection(const ode::state<real>& state);
+            void publish(real time, const ode::state<real>& state,
+                         recording_storage<real> auto& storage);
     };
 }
 

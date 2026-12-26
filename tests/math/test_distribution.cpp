@@ -5,6 +5,7 @@
 
 namespace
 {
+    using namespace astro;
     using namespace math::stats;
 
     template<typename real>

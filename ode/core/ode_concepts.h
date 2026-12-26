@@ -8,17 +8,17 @@
 #include <concepts>
 #include <span>
 
-namespace ode
+namespace astro::ode
 {
     /** The same callback runs as an lvalue after each accepted step. */
     template<typename Callback>
-    concept StepObserver = std::invocable<Callback&>;
+    concept step_observer = std::invocable<Callback&>;
 
     /** Each callback reads a stage state and must overwrite every derivative, including zeros. */
     template<typename Function, typename real>
-    concept OdeFunction = math::Real<real> &&
+    concept ode_function = math::floating_point<real> &&
         requires(Function& function, real t,
-                 const State<real>& state, Derivative<real>& out)
+                 const state<real>& state, derivative<real>& out)
         {
             { function(t, state, out) } -> std::same_as<void>;
         };
@@ -28,7 +28,7 @@ namespace ode
      * The integrator still checks body order and physical constraints.
      */
     template<typename System, typename real>
-    concept NBodySystem = OdeFunction<const System, real> &&
+    concept nbody_system = ode_function<const System, real> &&
         requires(const System& system)
         {
             { system.particles().masses() }

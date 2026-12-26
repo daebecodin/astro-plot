@@ -13,42 +13,42 @@
 #include <utility>
 #include <vector>
 
-namespace io {
-    struct HDF5Options {
+namespace astro::io {
+    struct hdf5_options {
         unsigned compression = 0; /**< Zero disables deflate. Levels 1 through 9 enable it. */
         bool overwrite = false;
         bool flush_on_record = true;
 
-        bool operator==(const HDF5Options&) const = default;
+        bool operator==(const hdf5_options&) const = default;
     };
 
     /** One recording per file. Keep HighFive operations on one I/O thread. */
-    template<math::Real real = double>
-    class HDF5Writer {
-        using Chunk = nbody::detail::Chunk<real>;
-        using Id = particle::ParticleId;
-        using Run = nbody::RunMetadata<real>;
+    template<math::floating_point real = double>
+    class hdf5_writer {
+        using chunk_type = nbody::detail::chunk_type<real>;
+        using id_type = particle::particle_id;
+        using run_type = nbody::run_metadata<real>;
         using File = HighFive::File;
 
         /** Closing releases all handles and buffers but preserves the recording summary. */
-        struct Output {
+        struct output_state {
             File file;
-            HDF5Options options;
-            detail::Datasets datasets;
-            Chunk chunk;
-            std::optional<Run> run;
+            hdf5_options options;
+            detail::datasets_type datasets;
+            chunk_type chunk;
+            std::optional<run_type> run;
             std::size_t capacity{};
             real last{};
             std::optional<HighFive::Group> statistics;
             bool dirty{};
         };
 
-        std::unique_ptr<Output> output_;
-        std::vector<Id> ids_;
+        std::unique_ptr<output_state> output_;
+        std::vector<id_type> ids_;
         std::size_t frames_{};
         bool velocities_{};
 
-        Output& active() {
+        output_state& active() {
             if (!is_open())
                 throw std::logic_error("HDF5 writer is closed or failed");
             return *output_;
@@ -64,28 +64,28 @@ namespace io {
             }
         }
 
-        void take(HDF5Writer& other) noexcept {
+        void take(hdf5_writer& other) noexcept {
             output_ = std::move(other.output_);
             ids_ = std::exchange(other.ids_, {});
             frames_ = std::exchange(other.frames_, 0);
             velocities_ = std::exchange(other.velocities_, false);
         }
 
-        void create_datasets(Output& out);
-        void write_batch(const Chunk& chunk);
-        void drain(Output& out);
+        void create_datasets(output_state& out);
+        void write_batch(const chunk_type& chunk);
+        void drain(output_state& out);
 
     public:
-        explicit HDF5Writer(const std::filesystem::path& path, HDF5Options options = {}) {
+        explicit hdf5_writer(const std::filesystem::path& path, hdf5_options options = {}) {
             if (options.compression > 9)
                 throw std::invalid_argument("Invalid HDF5 compression level");
             auto mode = options.overwrite ? File::Overwrite : File::Excl;
-            output_ = std::make_unique<Output>(File(path.string(), mode), options);
+            output_ = std::make_unique<output_state>(File(path.string(), mode), options);
         }
 
-        HDF5Writer(HDF5Writer&& other) noexcept { take(other); }
+        hdf5_writer(hdf5_writer&& other) noexcept { take(other); }
 
-        HDF5Writer& operator=(HDF5Writer&& other) {
+        hdf5_writer& operator=(hdf5_writer&& other) {
             if (this != &other) {
                 close();
                 take(other);
@@ -93,15 +93,15 @@ namespace io {
             return *this;
         }
 
-        ~HDF5Writer() noexcept {
+        ~hdf5_writer() noexcept {
             try { close(); }
             catch (...) { /* Explicit close reports delayed errors. */ }
         }
 
-        void initialize(std::span<const Id> ids, bool velocities);
-        void append(real time, const ode::State<real>& state);
-        void write(const nbody::Trajectory<real>& history);
-        void set_metadata(const Run& run);
+        void initialize(std::span<const id_type> ids, bool velocities);
+        void append(real time, const ode::state<real>& state);
+        void write(const nbody::trajectory<real>& history);
+        void set_metadata(const run_type& run);
         void flush();
         void close() {
             if (is_open())
@@ -113,7 +113,7 @@ namespace io {
         [[nodiscard]] std::size_t frame_count() const noexcept { return frames_; }
         [[nodiscard]] std::size_t particle_count() const noexcept { return ids_.size(); }
         [[nodiscard]] bool has_velocities() const noexcept { return velocities_; }
-        [[nodiscard]] std::span<const Id> ids() const noexcept { return ids_; }
+        [[nodiscard]] std::span<const id_type> ids() const noexcept { return ids_; }
     };
 }
 
