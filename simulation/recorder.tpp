@@ -2,6 +2,7 @@
 
 #include "recorder.h"
 #include "math/numerical.h"
+#include "math/quantity.h"
 #include "record_validation.h"
 
 #include <algorithm>
@@ -25,14 +26,6 @@ namespace astro::nbody
             const bool duplicate = std::ranges::adjacent_find(sorted) != sorted.end();
             if (duplicate)
                 throw std::invalid_argument("Duplicate recording particle ID");
-        }
-
-        template<math::floating_point real>
-        real sample_value(sample_time input, const system<real>& source)
-        {
-            if (input.physical)
-                return source.time_value(duration(input.value));
-            return numeric::checked_cast<real>(input.value);
         }
 
         /** Plain append-only destinations can handle their own schema. */
@@ -156,13 +149,13 @@ namespace astro::nbody
             return check_source(particles);
 
         if (options_.save_interval && options_.save_interval->physical)
-            sampler_.emplace(detail::sample_value(*options_.save_interval, system));
+            sampler_.emplace(astro::resolve<real>(*options_.save_interval, system.units()));
         if (!options_.save_times.empty())
         {
             std::vector<real> times;
             times.reserve(options_.save_times.size());
             for (const auto t : options_.save_times)
-                times.push_back(detail::sample_value(t, system));
+                times.push_back(astro::resolve<real>(t, system.units()));
             sampler_.emplace(std::move(times));
         }
 

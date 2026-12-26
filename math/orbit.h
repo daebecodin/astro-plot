@@ -2,6 +2,7 @@
 /* Use positions and velocities relative to the primary, μ = G(m₁ + m₂), and angles in radians. */
 #pragma once
 
+#include "astro_time.h"
 #include "physical_validation.h"
 
 #include "concepts.h"
@@ -14,6 +15,7 @@
 #include <numbers>
 #include <optional>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 namespace astro::math::orbit
@@ -31,7 +33,9 @@ namespace astro::math::orbit
         real longitude_of_ascending_node{};
         real argument_of_periapsis{};
         real true_anomaly{};
-        std::optional<real> orbital_period{};
+        /* Recovered elements remain numeric. Unit-aware inputs also accept durations. */
+        using period_type = std::conditional_t<math::floating_point<Axis>, real, time_input>;
+        std::optional<period_type> orbital_period{};
     };
 
     namespace detail
@@ -182,6 +186,20 @@ namespace astro::math::orbit
                 "Orbital period requires a finite, positive semi-major axis and gravity");
 
         return real{2} * std::numbers::pi_v<real> * a * std::sqrt(a / mu);
+    }
+
+    /** a = ∛(μ(T / 2π)²). Take cube roots first to avoid overflowing μT². */
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real semi_major_axis_from_period(real period, real mu)
+    {
+        if (!numeric::all_positive_finite(period, mu))
+            throw std::domain_error("Period and gravitational parameter must be finite and positive");
+
+        const real scale = std::cbrt(period) / std::cbrt(real{2} * std::numbers::pi_v<real>);
+        const real axis = std::cbrt(mu) * scale * scale;
+        if (!numeric::positive_finite(axis))
+            throw std::overflow_error("Derived semi-major axis exceeds simulation precision");
+        return axis;
     }
 
     /** Elliptic mean anomaly, M = E − e sin E for 0 ≤ e < 1. */

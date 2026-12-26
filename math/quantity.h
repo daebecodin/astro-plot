@@ -36,6 +36,14 @@ namespace astro
         return value;
     }
 
+    /** Plain periods use batch time units. Tagged durations require physical units. */
+    template<math::floating_point real>
+    [[nodiscard]] constexpr real resolve(time_input input, const unit_system& scales)
+    {
+        const auto time = input.physical ? scales.convert(duration(input.value)) : input.value;
+        return numeric::checked_cast<real>(time);
+    }
+
     /** Convert a tagged quantity before passing its numerical value to the solver. */
     template<math::floating_point real, typename Unit>
     [[nodiscard]] constexpr real resolve(const quantity<Unit>& value, const unit_system& scales)

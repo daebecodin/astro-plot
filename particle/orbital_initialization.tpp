@@ -5,6 +5,8 @@
 #include "math/grav.h"
 #include "math/quantity.h"
 
+#include <cmath>
+#include <limits>
 #include <tuple>
 
 namespace astro::particle
@@ -26,14 +28,34 @@ namespace astro::particle
             return {x + dx, y + dy, z + dz};
         }
 
-        /** Convert the orbit relative to its primary. The period is a derived quantity. */
+        /** A recovered bound orbit carries both values. Keep its axis if they agree. */
+        template<math::floating_point real, typename Period>
+        real resolve_axis(real axis, const std::optional<Period>& period, real mu,
+                          const unit_system& scales)
+        {
+            if (!period)
+                return axis;
+
+            const auto time = astro::resolve<real>(*period, scales);
+            const auto derived = math::orbit::semi_major_axis_from_period(time, mu);
+            if (numeric::zero(axis))
+                return derived;
+
+            const auto tolerance = 16 * std::numeric_limits<real>::epsilon() * derived;
+            if (!numeric::less_than_or_equal(std::abs(axis - derived), tolerance))
+                throw std::invalid_argument("Semi-major axis and orbital period disagree");
+            return axis;
+        }
+
+        /** Convert the relative orbit using the combined gravitational parameter. */
         template<math::floating_point real, typename Axis>
         auto relative_state(const math::orbit::orbital_elements<real, Axis>& orbit,
                             real mu, const unit_system& scales)
         {
             const auto& [semi_major_axis, eccentricity, inclination, ascending_node,
-                         periapsis, true_anomaly, _] = orbit;
-            const auto axis = astro::resolve<real>(semi_major_axis, scales);
+                         periapsis, true_anomaly, period] = orbit;
+            const auto length = astro::resolve<real>(semi_major_axis, scales);
+            const auto axis = resolve_axis(length, period, mu, scales);
             return math::orbit::keplerian_to_cartesian(
                 axis, eccentricity, inclination, ascending_node, periapsis, true_anomaly, mu);
         }

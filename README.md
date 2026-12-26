@@ -72,6 +72,11 @@ For normalized runs, use raw numbers. The default normalized G is 1. Move custom
 for one insertion. Angles are in radians. The primary moves under gravity like every other
 massive particle. Cartesian batches require no primary.
 
+For a bound orbit, you can supply a period in place of the semi-major axis.
+For example, `bodies.add({"Probe", 0}, {.orbital_period = days(365.25)})` places
+a tracer on a circular orbit about the default primary. Plain numbers use the
+batch's time unit. Normalized batches accept only plain numbers.
+
 Use `add(subsystem, orbit)` to place a group such as Earth and the Moon on an orbit
 around the default primary. The orbit describes the group's barycenter.
 **The subsystem hierarchy exists only during initialization.** Once the simulation

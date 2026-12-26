@@ -1,5 +1,6 @@
 #pragma once
 
+#include "math/astro_time.h"
 #include "metadata.h"
 #include "time_sampler.h"
 #include "system/system.h"
@@ -13,20 +14,7 @@
 
 namespace astro::nbody
 {
-    /** Keep physical times distinct from raw simulation values until the system is known. */
-    struct sample_time
-    {
-        double value;
-        bool physical;
-
-        constexpr sample_time(double t) : value(t), physical(false) {}
-
-        template<typename Rep, typename Period>
-        constexpr sample_time(std::chrono::duration<Rep, Period> t)
-            : value(duration(t).count()), physical(true) {}
-
-        bool operator==(const sample_time&) const = default;
-    };
+    using sample_time = astro::time_input;
 
     /** An empty selection records every particle in system order. */
     struct record_options

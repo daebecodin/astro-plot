@@ -57,6 +57,17 @@ interpolator performs unit conversions.
 Both resolve a numerical or tagged semi-major axis through `astro::resolve<real>`.
 For example, in SI units, `2000.0` and `kilometers(2)` give the same axis.
 
+For bound orbits, supply `.orbital_period = days(365.25)` or a positive number
+in batch time units. Normalized batches require a number. Single bodies, binaries,
+collections and subsystems share the same conversion. Astro derives
+a = ∛(μ(T / 2π)²) once during initialization. For a subsystem, μ includes its
+total mass and the outer primary's mass.
+
+With a period present, zero (the default axis) means derive the axis. A nonzero
+axis must agree with the period within floating-point rounding tolerance. This
+allows reusing bound elements from `cartesian_to_keplerian` with the same μ.
+For hyperbolic orbits, supply a negative semi-major axis and omit the period.
+
 In `astro::math::grav`, `gravitational_parameter(m, G)` returns Gm for one source.
 The two-body overload `gravitational_parameter(M, m, G)` requires the third argument
 and returns G(M + m). A massless tracer therefore uses GM. The particle helper

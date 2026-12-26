@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <vector>
 
 namespace
@@ -157,6 +158,58 @@ namespace
         EXPECT_THROW(bodies.add(group, orbit), std::domain_error);
         EXPECT_EQ(bodies.size(), 1u);
         EXPECT_EQ(bodies.add({"Next", 1}).value, 1u);
+    }
+
+    TYPED_TEST(InitializationTest, PeriodUsesCombinedMassForBinaryAndSubsystem)
+    {
+        using T = TypeParam;
+        const auto period = 2 * std::numbers::pi_v<T>;
+        const auto tolerance = 64 * std::numeric_limits<T>::epsilon();
+        particle::particle_batch<T> pair(units::normalized());
+        const auto [a, b] = pair.add_binary({"A", 6}, {"B", 2}, {.orbital_period = period});
+        const auto first = get_particle(pair, a);
+        const auto second = get_particle(pair, b);
+        EXPECT_NEAR(first.position.x, -0.5, tolerance);
+        EXPECT_NEAR(second.position.x, 1.5, tolerance);
+        EXPECT_NEAR(second.velocity.y - first.velocity.y, 2, tolerance);
+
+        particle::particle_batch<T> group(units::normalized(), {"Star", 56});
+        const auto ids = group.add(pair, {.orbital_period = period});
+        EXPECT_NEAR(get_particle(group, ids[0]).position.x, 3.5, tolerance);
+        EXPECT_NEAR(get_particle(group, ids[1]).position.x, 5.5, tolerance);
+    }
+
+    TEST(Initialization, PhysicalPeriodAndRecoveredElements)
+    {
+        particle_batch bodies(units::astronomical, {"Sun", 1});
+        const auto id = bodies.add({"Probe", 0}, {.eccentricity = 0.25,
+                                                 .orbital_period = days(365.25)});
+        const auto probe = get_particle(bodies, id);
+        const auto elements = math::orbit::cartesian_to_keplerian(
+            probe.position, probe.velocity, units::astronomical.G());
+        ASSERT_TRUE(elements.orbital_period);
+        EXPECT_NEAR(*elements.orbital_period, 1, 1e-13);
+        EXPECT_NEAR(elements.eccentricity, 0.25, 1e-13);
+        const auto copy = bodies.add({"Copy", 0}, elements);
+        EXPECT_NEAR(get_particle(bodies, copy).position.x, probe.position.x, 1e-13);
+    }
+
+    TEST(Initialization, InvalidPeriodsPreserveBatch)
+    {
+        particle_batch bodies(units::normalized(), {"Star", 1});
+        const body_properties probe{"Probe", 0};
+        EXPECT_THROW(bodies.add(probe, {.orbital_period = days(1)}), std::invalid_argument);
+        EXPECT_THROW(bodies.add(probe, {.orbital_period = 0}), std::domain_error);
+        EXPECT_THROW(bodies.add(probe, {.orbital_period = -1}), std::domain_error);
+        EXPECT_THROW(bodies.add(probe, {.eccentricity = 1, .orbital_period = 1}),
+                     std::domain_error);
+        const std::array group{
+            orbital_body{probe, {.orbital_period = 2}},
+            orbital_body{probe, {.semi_major_axis = 1, .orbital_period = 2}}
+        };
+        EXPECT_THROW(bodies.add(group), std::invalid_argument);
+        EXPECT_EQ(bodies.size(), 1u);
+        EXPECT_EQ(bodies.add(probe, {.orbital_period = 2}).value, 1u);
     }
 
     TEST(Initialization, PlanarBarycentricPair)
