@@ -2,8 +2,8 @@ from conan import ConanFile
 from conan.tools.cmake import CMake, CMakeDeps, CMakeToolchain, cmake_layout
 
 
-class AstroPlot(ConanFile):
-    name = "astro-plot"
+class Astro(ConanFile):
+    name = "astro"
     settings = "os", "compiler", "build_type", "arch"
     options = {"with_tests": [True, False], "with_hdf5": [True, False]}
     default_options = {
@@ -21,7 +21,7 @@ class AstroPlot(ConanFile):
             self.test_requires("gtest/1.17.0")
         if self.options.with_hdf5:
             self.requires("highfive/3.1.1")
-            # HighFive's Conan recipe pins 1.14.3. Keep Astro Plot on 1.14.6.
+            # HighFive's Conan recipe pins 1.14.3. Keep Astro on 1.14.6.
             self.requires("hdf5/1.14.6", override=True)
 
     def layout(self):
@@ -30,7 +30,7 @@ class AstroPlot(ConanFile):
     def generate(self):
         toolchain = CMakeToolchain(self)
         toolchain.cache_variables["BUILD_TESTING"] = bool(self.options.with_tests)
-        toolchain.cache_variables["ASTRO_PLOT_HDF5"] = bool(self.options.with_hdf5)
+        toolchain.cache_variables["ASTRO_HDF5"] = bool(self.options.with_hdf5)
         toolchain.generate()
         CMakeDeps(self).generate()
 

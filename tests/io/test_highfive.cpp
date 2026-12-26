@@ -11,7 +11,7 @@ namespace
     /** Exercise the same contiguous axis buffers and partial reads used for frame storage. */
     TEST(HighFiveTest, AppendAndReadCompressedFrames)
     {
-        const auto name = "astro-plot-" + std::to_string(std::random_device{}()) + ".h5";
+        const auto name = "astro-" + std::to_string(std::random_device{}()) + ".h5";
         const auto path = std::filesystem::temp_directory_path() / name;
         const std::array<double, 4> x{1, 2, 3, 4};
         {
