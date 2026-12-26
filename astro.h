@@ -1,6 +1,7 @@
 #pragma once
 
 #include "analysis/conservation.h"
+#include "analysis/orbital.h"
 #include "math/units.h"
 #include "ode/ode.h"
 #include "presets/presets.h"

@@ -22,6 +22,7 @@ add_executable(ode_tests
     math/test_mechanics.cpp
     analysis/test_conservation.cpp
     analysis/test_measurements.cpp
+    analysis/test_orbital.cpp
     math/test_vec3_soa.cpp
     math/test_orbit.cpp
     math/test_orbital_drift.cpp

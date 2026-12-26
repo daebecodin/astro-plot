@@ -75,9 +75,15 @@ namespace astro::nbody
             [[nodiscard]] chunk_type& writable_chunk();
     };
 
-    /** Storage backends transfer whole chunks without exposing them on Trajectory. */
+    /** Internal access for storage and analysis without exposing the trajectory layout. */
     struct detail::trajectory_access
     {
+        template<math::floating_point real>
+        static std::size_t slot_for(const trajectory<real>& history, particle::particle_id id)
+        {
+            return history.slot_for(id);
+        }
+
         template<math::floating_point real>
         static std::span<const detail::chunk_type<real>> chunks(const trajectory<real>& history)
         {

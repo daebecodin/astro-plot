@@ -118,21 +118,22 @@ namespace astro::analysis::detail
     };
 
     /** Project one quantity per frame and preserve irregular recording times. */
-    template<math::floating_point real, typename Evaluate>
-    auto make_series(const nbody::trajectory<real>& history, Evaluate evaluate)
+    template<typename Source, math::floating_point real, typename Evaluate, typename... Args>
+    auto make_series(const nbody::trajectory<real>& history, Evaluate evaluate, Args... args)
     {
-        using Value = std::invoke_result_t<Evaluate, const sample_view<real>&>;
+        using Frame = decltype(std::declval<const Source&>().at(0));
+        using Value = std::invoke_result_t<Evaluate, const Frame&>;
         time_series<real, Value> result;
         const auto count = history.frame_count();
         if (!count)
             return result;
 
-        const recorded_system system(history);
+        const Source source(history, args...);
         result.times.reserve(count);
         result.values.reserve(count);
         for (std::size_t i = 0; i < count; ++i)
         {
-            const auto frame = system.at(i);
+            const auto frame = source.at(i);
             result.times.push_back(frame.time);
             result.values.push_back(evaluate(frame));
         }
@@ -160,7 +161,7 @@ namespace astro::analysis::detail
     template<math::floating_point real>
     auto measurement_function<Evaluate>::operator()(const nbody::trajectory<real>& history) const
     {
-        return make_series(history, evaluate);
+        return make_series<recorded_system<real>>(history, evaluate);
     }
 }
 

@@ -400,6 +400,47 @@ Potential energy sums every massive pair once with the configured softening. A c
 measurement costs O(N²) per frame even when Barnes–Hut advanced the simulation. Use the
 individual O(N) mechanics functions when you only need momentum or the center of mass.
 
+## Orbital measurements
+
+Pass the reference ID first and the target ID second. The existing `record()`
+particle selection can save just that pair while every body still affects gravity.
+
+```cpp
+particle_batch bodies(units::astronomical, presets::bodies::sun);
+const auto ids = bodies.add(presets::earth_system(), presets::orbits::earth);
+const auto earth = ids[0], moon = ids[1];
+auto sim = make_simulation<adaptive::gr15>(make_system(bodies), hours(1));
+auto history = sim.record(days(30), {
+    .save_interval = hours(6),
+    .particles = {earth, moon},
+    .velocities = true
+});
+
+auto current = analysis::eccentricity(sim, earth, moon);
+auto initial = analysis::eccentricity(history, 0, earth, moon);
+auto series = analysis::eccentricity(history, earth, moon);
+auto elements = analysis::orbital_elements(history, earth, moon);
+```
+
+All [orbital measurements](analysis/orbital.h) support those three overloads.
+The trajectory overload returns a time series in recorded order. Relative
+vectors use target minus reference. Positive radial velocity means increasing
+separation. Angles are in radians and other values use the simulation units.
+
+| Required data | Measurements |
+|---|---|
+| Positions | `relative_position`, `distance` |
+| Velocities | `relative_velocity`, `relative_speed` |
+| Positions and velocities | `radial_velocity`, `specific_angular_momentum` (vector), `inclination`, `longitude_of_ascending_node` |
+| Positions, velocities, masses and G | `specific_orbital_energy`, `eccentricity`, `semi_major_axis`, `orbital_period`, `argument_of_periapsis`, `true_anomaly`, `orbital_elements` |
+
+The two-body elements describe the instantaneous relative state using
+μ = G(m₁ + m₂). Perturbations can change them over time. The calculation uses
+an unsoftened Newtonian potential even when the simulation uses softening.
+Unbound samples have an empty optional period. A parabolic orbit has infinite
+semi-major axis. A zero angular momentum vector leaves the orbital plane
+undefined, so plane angles and full element recovery throw.
+
 ## Scientific Visualization
 
 The plotting system will support 2D and 3D line and scatter plots with multiple labeled data series, logarithmic and linear axes, configurable markers, line styles, and camera orientation.

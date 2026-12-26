@@ -480,13 +480,9 @@ namespace astro::math::orbit
     namespace detail
     {
         template<math::floating_point real>
-        constexpr vec3<real> orbital_normal(const vec3<real>& position, const vec3<real>& velocity,
-                                            real mu)
+        constexpr vec3<real> orbital_normal(const vec3<real>& position, const vec3<real>& velocity)
         {
-            if (!detail::valid_cartesian_state(position, velocity, mu))
-                throw std::domain_error("Invalid relative Cartesian state");
-
-            vec3<real> h { math::vec::cross(position, velocity) };
+            const auto h = math::vec::cross(position, velocity);
             real h_magnitude { math::vec::magnitude(h) };
             if (!numeric::positive_finite(h_magnitude))
                 throw std::domain_error(
@@ -495,41 +491,50 @@ namespace astro::math::orbit
         }
 
         template<math::floating_point real>
-        constexpr real checked_eccentricity(real e, real energy)
+        inline constexpr real angle_tolerance = real{32} * std::numeric_limits<real>::epsilon();
+
+        /** Treat roundoff near a circle as zero so all angle measurements agree. */
+        template<math::floating_point real>
+        constexpr real checked_eccentricity(const vec3<real>& vector)
         {
+            const real e = eccentricity(vector);
             if (!numeric::finite(e))
                 throw std::domain_error("Orbital eccentricity must be finite");
-            if (!numeric::finite(energy))
-                throw std::domain_error("Specific orbital energy must be finite");
-            return e;
+            return numeric::greater_than(e, angle_tolerance<real>) ? e : real{0};
         }
 
         /** Near the equatorial plane the node direction is unreliable. Use +x instead. */
         template<math::floating_point real>
-        constexpr vec3<real> set_reference_axis(orbital_elements<real>& elements,
-                                                const vec3<real>& normal, real tolerance)
+        constexpr vec3<real> reference_axis(const vec3<real>& normal)
         {
-            const auto& [nx, ny, nz] = normal;
-            vec3<real> node {-ny, nx, real{0}};
-            real node_magnitude { math::vec::magnitude(node) };
-            elements.inclination = std::atan2(node_magnitude, nz);
-            if (!numeric::greater_than(node_magnitude, tolerance))
+            const vec3<real> node{-normal.y, normal.x, real{0}};
+            if (!numeric::greater_than(vec::magnitude(node), angle_tolerance<real>))
                 return {real{1}, real{0}, real{0}};
-            elements.longitude_of_ascending_node = numeric::wrap_angle(std::atan2(nx, -ny));
             return node;
         }
 
         template<math::floating_point real>
-        constexpr void set_angles(orbital_elements<real>& elements, const vec3<real>& normal,
-                                const vec3<real>& position, const vec3<real>& e_vector)
+        constexpr real inclination(const vec3<real>& normal)
         {
-            constexpr real tolerance { real{32} * std::numeric_limits<real>::epsilon() };
-            const auto axis = set_reference_axis(elements, normal, tolerance);
-            /* A circular orbit has no unique periapsis. Measure its phase from the reference axis. */
-            const bool circular = !numeric::greater_than(elements.eccentricity, tolerance);
-            if (circular)
-                elements.eccentricity = real{0};
-            else
+            return std::atan2(vec::magnitude(normal.x, normal.y), normal.z);
+        }
+
+        template<math::floating_point real>
+        constexpr real node_longitude(const vec3<real>& axis)
+        {
+            return numeric::wrap_angle(std::atan2(axis.y, axis.x));
+        }
+
+        template<math::floating_point real>
+        constexpr void set_angles(orbital_elements<real>& elements, const vec3<real>& normal,
+                                  const vec3<real>& position, const vec3<real>& e_vector)
+        {
+            const auto axis = reference_axis(normal);
+            elements.inclination = inclination(normal);
+            elements.longitude_of_ascending_node = node_longitude(axis);
+            /* A circular orbit has no unique periapsis. Measure phase from the reference axis. */
+            const bool circular = numeric::zero(elements.eccentricity);
+            if (!circular)
                 elements.argument_of_periapsis =
                     numeric::wrap_angle(oriented_angle(axis, e_vector, normal));
             elements.true_anomaly = oriented_angle(circular ? axis : e_vector, position, normal);
@@ -560,11 +565,13 @@ namespace astro::math::orbit
     constexpr orbital_elements<real> cartesian_to_keplerian(const vec3<real>& position,
                                                           const vec3<real>& velocity, real mu)
     {
-        const auto normal = detail::orbital_normal(position, velocity, mu);
+        if (!detail::valid_cartesian_state(position, velocity, mu))
+            throw std::domain_error("Invalid relative Cartesian state");
+        const auto normal = detail::orbital_normal(position, velocity);
         const auto e_vector = eccentricity_vector(position, velocity, mu);
         orbital_elements<real> elements{};
         const real energy = specific_orbital_energy(position, velocity, mu);
-        elements.eccentricity = detail::checked_eccentricity(eccentricity(e_vector), energy);
+        elements.eccentricity = detail::checked_eccentricity(e_vector);
         detail::set_angles(elements, normal, position, e_vector);
         detail::set_orbit_size(elements, energy, mu);
         return elements;
