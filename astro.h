@@ -3,6 +3,7 @@
 #include "analysis/conservation.h"
 #include "math/units.h"
 #include "ode/ode.h"
+#include "presets/presets.h"
 #include "simulation/simulation.h"
 
 /** Double-precision defaults for applications. The underlying templates remain available. */

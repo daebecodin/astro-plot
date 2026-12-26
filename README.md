@@ -35,6 +35,22 @@ This illustrative two-body orbit starts at periapsis. All following snippets ass
 `using namespace astro;`. For another precision use `astro::ode::fixed<float>` and
 `astro::particle::particle_batch<float>`.
 
+### Presets
+
+Each [preset](doc/presets.md) returns an independent, editable particle batch.
+
+```cpp
+auto planets = presets::solar_system();  // Sun and eight planets
+auto full = presets::solar_system({.moons = true, .dwarf_planets = true});
+auto pair = presets::binary();
+
+particle_batch bodies(units::astronomical, presets::bodies::sun);
+bodies.add(presets::earth_system(), presets::orbits::earth);
+auto system = make_system(bodies, {.shift_to_barycentric_frame = true});
+auto sim = make_simulation<adaptive::gr15>(system, hours(1));
+sim.solve(days(30));
+```
+
 ### Units and initialization
 
 Select units before adding particles. Raw coordinates, velocities and timesteps use that
