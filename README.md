@@ -1,23 +1,112 @@
-# Astro Plot
+# Astro
 
 ## Overview
 
-Astro Plot is a computational astrophysics application designed for studying gravitational N-body systems, conducting numerical experiments, and visualizing simulation results through 2D and 3D plots.
+Astro is a computational astrophysics application designed for studying gravitational N-body systems, conducting numerical experiments, and visualizing simulation results through 2D and 3D plots.
 
 The project aims to provide a flexible research environment where users can define initial conditions, select numerical integration methods, record physical quantities, and generate plots suited to their research questions. Potential applications include orbital dynamics, gravitational interactions, conservation studies, and numerical accuracy and performance comparisons.
 
+## Quick start
+
+Include [astro.h](astro.h) for the double-precision aliases and the simulation and analysis APIs.
+The optional HDF5 headers remain separate.
+
+```cpp
+#include "astro.h"
+
+int main()
+{
+    using namespace astro;
+
+    particle_batch bodies(units::astronomical);
+    bodies.set_primary({.name = "Sun", .mass = 1});
+    bodies.add({.name = "Earth", .mass = earth_masses(1)},
+               {.semi_major_axis = au(1), .eccentricity = 0.0167});
+
+    auto system = make_system(bodies, {.shift_to_barycentric_frame = true});
+    auto sim = make_simulation<adaptive::gr15>(system, days(1));
+    auto history = sim.record(years(10), {.save_interval = days(30), .velocities = true});
+    auto energy = analysis::total_energy(history);
+    return energy.values.empty();
+}
+```
+
+This illustrative two-body orbit starts at periapsis. All following snippets assume
+`using namespace astro;`. For another precision use `astro::ode::fixed<float>` and
+`astro::particle::particle_batch<float>`.
+
+### Units and initialization
+
+Select units before adding particles. Raw coordinates, velocities and timesteps use that
+system. Tagged inputs are converted at initialization. The force and integration loops
+use ordinary floating-point numbers. A Julian year is exactly 365.25 days.
+Astronomical mass units use [IAU 2015 B3 nominal GM](https://arxiv.org/abs/1510.07674).
+
+| Selection | Length | Mass | Time |
+|---|---|---|---|
+| `units::si` (default) | m | kg | s |
+| `units::astronomical` | AU | Solar | Julian year |
+| `units::galactic` | kpc | Solar | Myr |
+| `units::normalized(G)` | Numerical | Numerical | Numerical |
+
+```cpp
+constexpr unit_system custom{
+    .length = units::kilometer,
+    .mass = units::earth_mass,
+    .time = units::day
+};
+particle_batch lunar(custom);
+particle_batch experiment(units::normalized(2.5));
+```
+
+The configuration's `.mass` selects the unit shared by all bodies. With the custom system
+above, a body with `.mass = 1` has one Earth mass. In `units::astronomical` the same
+number means one solar mass. Use `.mass = earth_masses(1)` in body properties to
+represent Earth in either system. Astro converts it on insertion and scales G consistently.
+
+For normalized runs, use raw numbers. The default normalized G is 1. Move custom G from
+`make_system` to the batch. Force options such as `gravity_solver::barnes_hut` preserve this choice.
+
+`set_primary` accepts new body properties, a Cartesian `body`, or an existing particle ID.
+`add(properties, orbit)` uses that primary. `add(id, properties, orbit)` selects a reference
+for one insertion. Angles are in radians. The primary moves under gravity like every other
+massive particle. Cartesian batches require no primary.
+
+By default, `make_system` preserves the supplied frame. Set `.shift_to_barycentric_frame = true`
+to subtract the center-of-mass position and velocity once at initialization. The shift
+preserves relative states and requires positive total mass. To inspect the shifted batch
+before building the system, call `bodies.shift_to_barycentric_frame()` manually instead.
+
+### Recording
+
+```cpp
+auto sim = make_simulation<fixed::rk4>(system, hours(12));
+auto uniform = sim.record(days(30), {.save_interval = days(1)});
+sim.reset();
+auto scheduled = sim.record(days(30), {
+    .save_times = {hours(6), days(3), days(10)}, .initial = false, .final = false
+});
+sim.reset();
+auto periodic = sim.record_steps(100, {.save_every = 10});
+```
+
+Choose one cadence. Scheduled times are absolute. The default saves every accepted step,
+which can use significant memory. For continued recording into one destination, reuse a
+`recorder` as shown below. Fixed solvers retain the nearest-step policy. Use
+`sim.solve(hours(6), ode::endpoint_policy::exact)` to reach an off-grid time.
+
 ## Building and testing
 
-The header-only `astro_plot` target requires C++20. Conan 2 can supply GoogleTest and optional HDF5 dependencies. The [recipe](conanfile.py) adapts the [Engine3D Conan starter](https://github.com/engine3d-dev/conan-starter) for a library. Use a Conan profile with C++20 or newer and a local CMake installation.
+The header-only `astro` target requires C++20. Conan 2 can supply GoogleTest and optional HDF5 dependencies. The [recipe](conanfile.py) adapts the [Engine3D Conan starter](https://github.com/engine3d-dev/conan-starter) for a library. Use a Conan profile with C++20 or newer and a local CMake installation.
 
-Standalone builds compile the header checks and tests in strict C++20 mode. Applications linking `astro_plot` can use newer standards. The command below also selects C++20 for Conan host dependencies without changing your global profile. The generated presets require CMake 3.23 or newer.
+Standalone builds compile the header checks and tests in strict C++20 mode. Applications linking `astro` can use newer standards. The command below also selects C++20 for Conan host dependencies without changing your global profile. The generated presets require CMake 3.23 or newer.
 
 ```sh
 conan build . --build=missing -s:h compiler.cppstd=20
 ctest --preset conan-release --output-on-failure
 ```
 
-To enable the optional `astro_plot_hdf5` target and its file round-trip test, run
+To enable the optional `astro_hdf5` target and its file round-trip test, run
 
 ```sh
 conan build . --build=missing -s:h compiler.cppstd=20 -o '&:with_hdf5=True'
@@ -28,7 +117,7 @@ Conan supplies HighFive 3.1.1, HDF5 1.14.6 and zlib. Add `-o '&:with_tests=False
 
 **Concurrent simulations.** HighFive has [thread-safety limitations](https://highfive-devs.github.io/highfive/) even with a thread-safe HDF5 library. Keep all file operations on one thread per process. See [concurrent output](doc/architecture.md#concurrent-output) for the proposed design.
 
-With system packages, use CMake directly. Both `BUILD_TESTING` and `ASTRO_PLOT_HDF5` default to off in standalone CMake builds. Enabling HDF5 requires a discoverable HighFive 3 CMake package and its HDF5 dependencies.
+With system packages, use CMake directly. Both `BUILD_TESTING` and `ASTRO_HDF5` default to off in standalone CMake builds. Enabling HDF5 requires a discoverable HighFive 3 CMake package and its HDF5 dependencies.
 
 ```sh
 cmake -S . -B build -DBUILD_TESTING=ON
@@ -38,7 +127,7 @@ ctest --test-dir build --output-on-failure
 
 ## Current Development
 
-Astro Plot is a C++20 library for running and recording N-body simulations without a renderer. It supports fixed and adaptive integration, direct and Barnes–Hut gravity, in-memory trajectories and optional HDF5 storage. Conservation diagnostics work on live simulations and saved trajectories. Plotting is planned.
+Astro is a C++20 library for running and recording N-body simulations without a renderer. It supports fixed and adaptive integration, direct and Barnes–Hut gravity, in-memory trajectories and optional HDF5 storage. Conservation diagnostics work on live simulations and saved trajectories. Plotting is planned.
 
 The mathematical modules provide the following operations.
 
@@ -57,12 +146,12 @@ The mathematical modules provide the following operations.
 Include `ode/ode.h` to select a solver by family or use its class directly.
 
 ```cpp
-ode::Fixed<double>::RK4 fixed(0.01);
-ode::Embedded<double>::RKF78 solver(0.01);  /* Same type as ode::OdeRKF78<double>. */
+ode::fixed<double>::rk4 rk(0.01);
+ode::embedded<double>::rkf78 solver(0.01);  /* Same type as ode::ode_rkf78<double>. */
 
-solver.initialize(0.0, system.initial_state());
+solver.initialize(0.0, system->initial_state());
 solver.set_tolerances(1e-11, 1e-11);
-solver.solve(system, 10.0);
+solver.solve(*system, 10.0);
 ```
 
 The constructor sets the initial timestep. The first argument to `initialize` is the starting time.
@@ -87,21 +176,21 @@ The constructor sets the initial timestep. The first argument to `initialize` is
 
 ### Choosing a GR15 timestep controller
 
-`OdeGR15` defaults to PRS23, the per-body controller used by [REBOUND's IAS15](https://rebound.hanno-rein.de/integrators/ias15/). Choose it for systems with different orbital timescales. Choose `Global` to compare against earlier Astro Plot runs using the highest acceleration coefficient.
+`ode_gr15` defaults to PRS23, the per-body controller used by [REBOUND's IAS15](https://rebound.hanno-rein.de/integrators/ias15/). Choose it for systems with different orbital timescales. Choose `global` to compare against earlier Astro runs using the highest acceleration coefficient.
 
 ```cpp
-using GR15 = ode::OdeGR15<double>;
-GR15 solver(0.01);                           /* PRS23 */
-GR15 baseline(0.01, GR15::Controller::Global);
+using gr15 = ode::ode_gr15<double>;
+gr15 solver(0.01);                           /* prs23 */
+gr15 baseline(0.01, gr15::controller::global);
 ```
 
 Both modes reuse the previous prediction error to improve the next initial guess. See [GR15 usage and settings](doc/architecture.md#gaussradau-15) for tolerance units, retry rules and comparison guidance.
 
 ## Particle and System Management
 
-Build the initial conditions with `particle::ParticleBatch`. Each particle has a stable ID, name, mass, radius, position and velocity. Removing a particle preserves the IDs of the remaining particles. A zero mass represents a tracer.
+Build the initial conditions with `particle::particle_batch`. Each particle has a stable ID, name, mass, radius, position and velocity. Removing a particle preserves the IDs of the remaining particles. A zero mass represents a tracer.
 
-Use `nbody::make_system(bodies, config)` to validate the batch and transfer ownership to a shared system. The system evaluates gravity at the positions supplied by each solver stage. [Direct summation](system/direct_gravity.tpp) is the default. Configure the gravitational constant and softening length through `SystemConfig`. Each simulation owns its solver and tracks its own time.
+Use `nbody::make_system(bodies, options)` to validate the batch and transfer ownership to a shared system. The system evaluates gravity at the positions supplied by each solver stage. [Direct summation](system/direct_gravity.tpp) is the default. Set the gravitational scale on the batch with `units::normalized(G)` or choose physical units. Pass softening and force settings through `system_options`. Each simulation owns its solver and tracks its own time.
 
 ### Barnes–Hut gravity
 
@@ -109,12 +198,11 @@ For larger particle batches, select [Barnes–Hut](system/barnes_hut.h) when bui
 
 ```cpp
 auto system = nbody::make_system(bodies, {
-    .G = 1.0,
     .softening = 0.001,
-    .gravity = nbody::GravitySolver::BarnesHut,
+    .gravity = nbody::gravity_solver::barnes_hut,
     .opening_angle = 0.5
 });
-nbody::Simulation sim(system, ode::OdeRK4<double>(0.01));
+nbody::simulation sim(system, ode::ode_rk4<double>(0.01));
 sim.solve_steps(100);
 ```
 
@@ -127,7 +215,7 @@ For standalone force evaluations, keep a tree object to reuse its buffers. Suppl
 acceleration field with one entry per particle.
 
 ```cpp
-nbody::BarnesHut<double> tree;
+nbody::barnes_hut<double> tree;
 tree(positions, masses, acceleration, 1.0, 0.001, 0.5);
 ```
 
@@ -139,10 +227,10 @@ Use `record(duration, recorder)` for a simulation duration or `record_steps(coun
 #include "simulation/simulation.h"
 #include "ode/ode.h"
 
-/* Inside a function with a populated double-precision batch and configuration. */
-auto system = nbody::make_system(bodies, config);
-nbody::Simulation sim(system, ode::Adaptive<double>::GR15(0.01));
-nbody::Recorder<double> recorder({.save_every = 10, .velocities = true});
+/* Inside a function with a populated double-precision batch and system options. */
+auto system = nbody::make_system(bodies, options);
+nbody::simulation sim(system, ode::adaptive<double>::gr15(0.01));
+nbody::recorder<double> recorder({.save_every = 10, .velocities = true});
 
 auto history = sim.record_steps(100, recorder);
 sim.record_steps(50, recorder, history);
@@ -154,7 +242,7 @@ This saves 16 frames, including the initial state. The second call continues the
 For a uniform time grid, set `save_interval` in simulation time units. Intermediate samples use cubic Hermite interpolation. Setting `final = false` leaves off-grid endpoints out of the history.
 
 ```cpp
-nbody::Recorder<double> uniform({.save_interval = 0.25, .final = false});
+nbody::recorder<double> uniform({.save_interval = 0.25, .final = false});
 auto samples = sim.record(10.0, uniform);
 const auto& run = samples.metadata().value();
 auto evaluations = run.counts.evaluations;
@@ -163,7 +251,7 @@ auto evaluations = run.counts.evaluations;
 For irregular samples, pass absolute times as the second recorder argument. This example starts at time zero and saves only the requested frames.
 
 ```cpp
-nbody::Recorder<double> requested({.initial = false, .final = false}, {0.1, 0.35, 1.0});
+nbody::recorder<double> requested({.initial = false, .final = false}, {0.1, 0.35, 1.0});
 auto observations = sim.record(1.0, requested);
 ```
 
@@ -171,18 +259,18 @@ See [recording options and storage](doc/architecture.md#recording-trajectories) 
 
 ## Writing HDF5 trajectories
 
-Link your application to `astro_plot_hdf5` and include `io/hdf5_writer.h`. A writer owns one output file. Reuse the same recorder and writer to continue a run.
+Link your application to `astro_hdf5` and include `io/hdf5_writer.h`. A writer owns one output file. Reuse the same recorder and writer to continue a run.
 
 ```cpp
-nbody::Recorder<double> recorder({.save_interval = 0.1, .velocities = true});
-io::HDF5Writer<double> writer("run.h5", {.compression = 4});
+nbody::recorder<double> recorder({.save_interval = 0.1, .velocities = true});
+io::hdf5_writer<double> writer("run.h5", {.compression = 4});
 sim.record(10.0, recorder, writer);
 sim.record(5.0, recorder, writer);
 writer.close();
 ```
 
 By default, each recording call flushes the file. For many short calls, use
-`io::HDF5Writer<double> writer("run.h5", {.flush_on_record = false});`.
+`io::hdf5_writer<double> writer("run.h5", {.flush_on_record = false});`.
 Full chunks still write automatically. Call `writer.flush()` to publish the partial chunk and
 latest statistics together, then `writer.close()` when finished. An interrupted process can
 leave unflushed samples missing or statistics out of date.
@@ -190,7 +278,7 @@ leave unflushed samples missing or statistics out of date.
 To export an existing trajectory, use a fresh writer.
 
 ```cpp
-io::HDF5Writer<double> output("history.h5");
+io::hdf5_writer<double> output("history.h5");
 output.write(history);
 output.close();
 ```
@@ -199,10 +287,10 @@ The writer refuses to replace an existing file unless you pass `.overwrite = tru
 
 ## Reading HDF5 trajectories
 
-Include `io/hdf5_reader.h` and link `astro_plot_hdf5`. Open a completed file to inspect its metadata and particle IDs without loading the trajectory arrays.
+Include `io/hdf5_reader.h` and link `astro_hdf5`. Open a completed file to inspect its metadata and particle IDs without loading the trajectory arrays.
 
 ```cpp
-io::HDF5Reader<double> reader("run.h5");
+io::hdf5_reader<double> reader("run.h5");
 const auto id = reader.ids().front();
 const auto& run = reader.metadata();  /* Optional for manually assembled trajectories. */
 
@@ -235,20 +323,47 @@ auto potential = math::grav::gravitational_potential_energy(
 auto energy = math::mech::total_energy(kinetic, potential);
 ```
 
-Include [analysis/conservation.h](analysis/conservation.h) to compare two snapshots or
-produce a time series. The measurement functions leave the solver state unchanged.
+Include [analysis/measurements.h](analysis/measurements.h) to request a single quantity.
+Each call evaluates only the requested quantity and its dependencies.
+
+```cpp
+nbody::recorder<double> recorder({.velocities = true});
+auto history = sim.record_steps(100, recorder);
+
+auto current = analysis::linear_momentum(sim);
+auto first = analysis::linear_momentum(history, 0);
+auto momentum_series = analysis::linear_momentum(history);
+auto energy_series = analysis::total_energy(history);
+```
+
+The trajectory overload returns an owning [TimeSeries](analysis/time_series.h).
+`times[i]` is the recorded timestamp for `values[i]`, including irregular sampling.
+The series remains usable after the trajectory is destroyed. An empty trajectory yields
+two empty arrays. Nonempty trajectories require run metadata and all particles in the
+recorded order.
+
+| Quantity | Value | Requires velocities | Cost per frame |
+|---|---|---|---|
+| `kinetic_energy` | Scalar | Yes | O(N) |
+| `potential_energy` | Scalar | No | O(N²) |
+| `total_energy` | Scalar | Yes | O(N²) |
+| `linear_momentum` | Vec3 | Yes | O(N) |
+| `angular_momentum` | Vec3 | Yes | O(N) |
+| `center_of_mass` | Vec3 | No | O(N) |
+| `center_of_mass_velocity` | Vec3 | Yes | O(N) |
+
+Include [analysis/conservation.h](analysis/conservation.h) for complete diagnostics.
+Use `measure()` when several quantities are needed together for one state.
 
 ```cpp
 auto initial = analysis::measure(sim);
-nbody::Recorder<double> recorder({.velocities = true});
-auto history = sim.record_steps(100, recorder);
-
+sim.solve_steps(100);
 auto drift = analysis::conservation(initial, analysis::measure(sim));
 auto series = analysis::conservation(history);
-auto first = analysis::measure(history, 0);
+auto snapshot = analysis::measure(history, 0);
 ```
 
-For saved data, use a complete recording with velocities, particle metadata and positive total
+For full conservation diagnostics, use a recording with velocities, particle metadata and positive total
 mass. A full HDF5 `reader.read()` preserves this metadata. The first saved frame supplies the
 reference time. Each result includes absolute energy error, optional relative energy error,
 linear and angular momentum drift, and center-of-mass drift from uniform motion.
@@ -289,7 +404,7 @@ The primary plotting library will be [ImPlot3D](https://github.com/brenocq/implo
 
 The project will support astronomical initial conditions obtained from [NASA JPL Horizons](https://ssd.jpl.nasa.gov/horizons/).
 
-This will include SI and astronomical units, unit conversions, gravitational constants, barycentric and heliocentric reference frames, and initial epoch management.
+Future work includes initial epoch management and ephemeris import.
 
 ## Rendering and Platform Support
 

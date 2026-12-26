@@ -16,7 +16,7 @@ flowchart TD
     R -->|owns| Y["State B, time, counters"]
 ```
 
-Each simulation holds a `std::shared_ptr<const System<real>>` and selects its integrator at compile time. The system stays alive until the last shared owner releases it. Keep any mutable aliases read-only during runs.
+Examples assume `using namespace astro;` for the public API. Each simulation holds a `std::shared_ptr<const system<real>>` and selects its integrator at compile time. The system stays alive until the last shared owner releases it. Keep any mutable aliases read-only during runs.
 
 Each integrator starts with a copy of the initial state. The [simulation](../simulation/simulation.h) passes the system to the integrator for derivative evaluations. It requires no plotting backend and stores no trajectory history.
 
@@ -24,23 +24,36 @@ Each integrator starts with a copy of the initial state. The [simulation](../sim
 #include "ode/ode.h"
 #include "simulation/simulation.h"
 
-/* Inside a function with a populated double-precision batch and configuration. */
-auto system = nbody::make_system(bodies, config);
-nbody::Simulation fixed(system, ode::Fixed<double>::RK4(0.01));
-nbody::Simulation adaptive(system, ode::Adaptive<double>::GR15(0.01));
-fixed.solve(10.0, ode::EndpointPolicy::Exact);
-adaptive.solve(10.0);
-const auto& live = adaptive.state();
+/* Inside a function with a populated double-precision batch and system options. */
+auto system = nbody::make_system(bodies, options);
+nbody::simulation rk_run(system, ode::fixed<double>::rk4(0.01));
+nbody::simulation radau_run(system, ode::adaptive<double>::gr15(0.01));
+rk_run.solve(10.0, ode::endpoint_policy::exact);
+radau_run.solve(10.0);
+const auto& live = radau_run.state();
 ```
 
-`make_system` consumes the batch on success. Configure each solver before construction. The optional third argument to `Simulation` sets the starting time, which defaults to zero. Use `step()`, `step(dt)`, or `solve_steps(count)` for step-based control. Read statistics through `solver()`. The live state changes as the simulation advances. Copy it to keep a snapshot.
+`make_system` consumes the batch on success. Configure each solver before construction. The optional third argument to `simulation` sets the starting time, which defaults to zero. Use `step()`, `step(dt)`, or `solve_steps(count)` for step-based control. Read statistics through `solver()`. The live state changes as the simulation advances. Copy it to keep a snapshot.
 
-`reset()` restores the initial state, time and starting timestep, clears integration counters and preserves solver settings. The `ode::Adaptive` group includes all four `ode::Embedded` pairs and GR15.
+`reset()` restores the initial state, time and starting timestep, clears integration counters and preserves solver settings. The `ode::adaptive` group includes all four `ode::embedded` pairs and GR15.
+
+## Physical units and gravity settings
+
+`particle_batch` carries the selected `unit_system`. Select `units::normalized(G)` for numerical
+experiments or choose physical descriptors such as `units::au`, `units::solar_mass` and
+`units::day`. Custom descriptor symbols must have static storage. A default batch uses SI
+gravity and leaves recording labels unspecified for compatibility.
+
+`make_system` resolves `system_options` into an immutable `system_config` before taking
+particle ownership. Only the resolved configuration stores numerical G. The simulation
+factory converts the initial step once. Duration overloads convert at entry, and the
+recorder resolves scheduled times when a session starts. Neither the force loop nor the
+interpolator performs unit conversions.
 
 ## Gravity evaluation
 
-The default `GravitySolver::Direct` updates both particles in each unordered pair.
-`GravitySolver::BarnesHut` evaluates each target independently. The approximation can
+The default `gravity_solver::direct` updates both particles in each unordered pair.
+`gravity_solver::barnes_hut` evaluates each target independently. The approximation can
 produce a net force on an isolated system, so check momentum drift for long integrations.
 
 Each simulation owns a reusable [tree](../system/barnes_hut.h). Every force evaluation rebuilds
@@ -63,17 +76,18 @@ same softened force law. See [octree geometry](../math/octree.h) and
 
 ## Solver callbacks
 
-The recorder uses `solver.solve(system, duration, accepted)` and `solver.solve_steps(system, count, accepted)`. Both call `accepted()` after the solver commits each step. Rejected attempts and zero-step runs produce no calls. Fixed solvers also accept a fourth argument for the endpoint policy, as in `solver.solve(system, duration, accepted, ode::EndpointPolicy::Exact)`.
+The recorder uses `solver.solve(system, duration, accepted)` and `solver.solve_steps(system, count, accepted)`. Both call `accepted()` after the solver commits each step. Rejected attempts and zero-step runs produce no calls. Fixed solvers also accept a fourth argument for the endpoint policy, as in `solver.solve(system, duration, accepted, ode::endpoint_policy::exact)`.
 
 ## Recording trajectories
 
 [Recorder](../simulation/recorder.h) samples the solution after each accepted step. [Trajectory](../simulation/trajectory.h) owns the saved frames independently of the simulation. Each [chunk](../simulation/chunk.h) holds consecutive frames in separate coordinate arrays. A frame borrows read-only spans. Keep the trajectory alive while using a frame or path.
 
-| RecordOptions field | Default | Behavior |
+| `record_options` field | Default | Behavior |
 |---|---|---|
 | `save_every` | `1` | Positive count of accepted steps per sample |
 | `save_interval` | Unset | Positive finite time between samples. Leave `save_every` at 1 |
-| `units` | Empty | Optional length, mass and time labels. No unit conversions |
+| `save_times` | Empty | Strictly increasing absolute times. Use only one cadence |
+| `units` | Empty | Explicit physical units supply labels automatically. Labels alone never rescale values |
 | `particles` | Empty | All particles in system order, or selected IDs in the specified order |
 | `velocities` | `false` | Include velocities alongside positions |
 | `initial` | `true` | Save the starting state once per recording |
@@ -81,7 +95,7 @@ The recorder uses `solver.solve(system, duration, accepted)` and `solver.solve_s
 
 ```cpp
 const auto ids = sim.system().particles().ids();
-nbody::Recorder<double> selected({
+nbody::recorder<double> selected({
     .save_every = 3,
     .particles = {ids.back(), ids.front()},  /* Requires at least two bodies. */
     .velocities = true
@@ -99,7 +113,7 @@ The example records steps 0, 2, 3 and 6. Saving the first endpoint at step 2 lea
 Use the same `save_interval` and start time for comparisons across adaptive solvers. Set `final = false` for a uniform grid. With the default `final = true`, an off-grid endpoint adds a sample at the actual end of each call. Sampling leaves solver steps and force evaluations unchanged.
 
 ```cpp
-nbody::Recorder<double> uniform({
+nbody::recorder<double> uniform({
     .save_interval = 0.25,
     .velocities = true,
     .final = false,
@@ -121,7 +135,7 @@ At a step boundary the sampler stores the accepted solution and merges roundoff-
 Pass a nonempty, strictly increasing list of finite absolute times to the recorder overload. Leave `save_every` at 1 and `save_interval` unset.
 
 ```cpp
-nbody::Recorder<double> requested({.initial = false, .final = false}, {0.1, 0.35, 1.0});
+nbody::recorder<double> requested({.initial = false, .final = false}, {0.1, 0.35, 1.0});
 auto history = sim.record(0.5, requested);
 sim.record(0.5, requested, history);
 ```
@@ -148,15 +162,15 @@ After recording, use `history.metadata()` or `recorder.metadata()`. A manually p
 
 ### Custom storage
 
-A destination satisfies `RecordingStorage<Storage, real>` by providing `void append(real time, const ode::State<real>& state)`. Consume or copy the borrowed data before returning. Read velocities only when requested. A destination can provide `initialize(ids, velocities)` to receive the ordered particle IDs and velocity flag before the first frame, even for a zero-step call. Copy the IDs if the destination retains them. Continuing the same recording skips initialization. Before advancing the solver, the recorder checks `is_open()`, `ids()` and `has_velocities()` when the destination exposes them. A closed, failed or moved-from HDF5 writer reports `false` from `is_open()` even when no sample is due. Destinations may implement `set_metadata(const RunMetadata<real>&)` to receive a summary after each successful call.
+A destination satisfies `recording_storage<Storage, real>` by providing `void append(real time, const ode::state<real>& state)`. Consume or copy the borrowed data before returning. Read velocities only when requested. A destination can provide `initialize(ids, velocities)` to receive the ordered particle IDs and velocity flag before the first frame, even for a zero-step call. Copy the IDs if the destination retains them. Continuing the same recording skips initialization. Before advancing the solver, the recorder checks `is_open()`, `ids()` and `has_velocities()` when the destination exposes them. A closed, failed or moved-from HDF5 writer reports `false` from `is_open()` even when no sample is due. Destinations may implement `set_metadata(const run_metadata<real>&)` to receive a summary after each successful call.
 
 If stepping or final sampling throws, the simulation also attempts to publish the counts and samples collected up to that point. It skips any further sampling and rethrows the original exception. For deferred HDF5 output, call `flush()` or `close()` after catching the exception to publish the partial recording. Schema version 1 has no completion flag, so callers must track whether the requested run finished.
 
-The all-particle path forwards the live state. For selected particles the recorder resolves IDs once and reuses a buffer. Standalone callers can use `initialize(system)`, `initial(...)`, `sample(...)` after each accepted step and `final(...)` at the endpoint. The optional `astro_plot_hdf5` target links HighFive and its HDF5 backend.
+The all-particle path forwards the live state. For selected particles the recorder resolves IDs once and reuses a buffer. Standalone callers can use `initialize(system)`, `initial(...)`, `sample(...)` after each accepted step and `final(...)` at the endpoint. The optional `astro_hdf5` target links HighFive and its HDF5 backend.
 
 ### HDF5 output
 
-[HDF5Writer](../io/hdf5_writer.h) creates one file per recording. It accepts the same ordered selection and optional velocities as `Trajectory`. Both use [Chunk::capacity](../simulation/chunk.h) to target 8 MiB per buffer, capped at 4,096 frames. A larger single frame occupies its own buffer. The writer copies borrowed coordinates before returning from `append()` and reuses the buffer after writing each batch. When exporting an existing trajectory, `write(history)` writes its chunks directly without allocating a second frame buffer. Storage backends use the internal `nbody::detail::TrajectoryAccess` helper to borrow or transfer chunks. Application code uses the frame, path and sample APIs.
+[HDF5Writer](../io/hdf5_writer.h) creates one file per recording. It accepts the same ordered selection and optional velocities as `trajectory`. Both use [Chunk::capacity](../simulation/chunk.h) to target 8 MiB per buffer, capped at 4,096 frames. A larger single frame occupies its own buffer. The writer copies borrowed coordinates before returning from `append()` and reuses the buffer after writing each batch. When exporting an existing trajectory, `write(history)` writes its chunks directly without allocating a second frame buffer. Storage backends use the internal `nbody::detail::trajectory_access` helper to borrow or transfer chunks. Application code uses the frame, path and sample APIs.
 
 The reader and writer share [schema paths and dataset handles](../io/hdf5_schema.h). The root attribute `schema_version` is 1. Dataset dimensions below use F for saved frames and N for selected particles. Times and coordinates retain the simulation scalar type.
 
@@ -219,8 +233,8 @@ flowchart TD
     E --> N["OdeRKF45 · OdeRKF78<br/>OdeDoPri54 · OdeVern65"]
 ```
 
-- [OdeBase](../ode/core/ode_base.h) owns the current [State](../ode/core/ode_state.h), time, timestep and counters. `Derivative` holds velocities and accelerations.
-- `OdeEuler`, `OdeEulerCromer` and `OdeLeapfrog` privately inherit `OdeRK`. `OdeRK4` and all four embedded methods privately inherit both `OdeRK` and `OdeERK`.
+- [OdeBase](../ode/core/ode_base.h) owns the current [State](../ode/core/ode_state.h), time, timestep and counters. `derivative` holds velocities and accelerations.
+- `ode_euler`, `ode_euler_cromer` and `ode_leapfrog` privately inherit `ode_rk`. `ode_rk4` and all four embedded methods privately inherit both `ode_rk` and `ode_erk`.
 - The base supports initialization and validation. Each method fixes its stage count internally. [OdeRK](../ode/util/ode_rk.h) reuses one derivative buffer per stage and resizes it when the particle count changes. Forward Euler and Euler–Cromer each evaluate the derivatives once per step. Forward Euler advances position with the initial velocity. Euler–Cromer uses the updated velocity.
 - [Leapfrog](../ode/fixed/ode_leapfrog.h) uses two acceleration evaluations and one derivative buffer. It applies a half kick, a full drift and a second half kick to a trial state. The solver swaps in that state only after both evaluations succeed. Use this method for accelerations independent of velocity.
 
@@ -233,7 +247,7 @@ flowchart TD
 [OdeGR15](../ode/adaptive/ode_gr_15.tpp) solves $r'=v$ and $v'=a(t,r,v)$. Supply the usual system callback. GR15 uses its `dvdt` field and integrates the acceleration polynomial once for velocity and twice for position. Forces may depend on velocity.
 
 ```cpp
-ode::OdeGR15<double> solver(0.01);
+ode::ode_gr15<double> solver(0.01);
 solver.initialize(0.0, system.initial_state());
 solver.set_tolerances(1e-14, 1e-9);
 solver.solve(system, 10.0);
@@ -243,12 +257,12 @@ The solver samples the initial acceleration once per attempt. Each correction sw
 
 #### Choosing a controller
 
-`OdeGR15` defaults to `Controller::PRS23`, also the default in [REBOUND's IAS15](https://rebound.hanno-rein.de/integrators/ias15/). To compare controllers on the same initial conditions, use independent solvers and the same physical duration.
+`ode_gr15` defaults to `controller::prs23`, also the default in [REBOUND's IAS15](https://rebound.hanno-rein.de/integrators/ias15/). To compare controllers on the same initial conditions, use independent solvers and the same physical duration.
 
 ```cpp
-using GR15 = ode::OdeGR15<double>;
-GR15 adaptive(0.01);
-GR15 baseline(0.01, GR15::Controller::Global);
+using gr15 = ode::ode_gr15<double>;
+gr15 adaptive(0.01);
+gr15 baseline(0.01, gr15::controller::global);
 
 for (auto* run : {&adaptive, &baseline})
 {
@@ -258,7 +272,7 @@ for (auto* run : {&adaptive, &baseline})
 }
 ```
 
-Compare energy drift and trajectory error at the same time alongside `get_neval()`, `get_nstep()` and `get_nreject()`. Equal tolerances can give different accuracy. Use `get_controller()` to inspect the selection. Calling `set_controller(GR15::Controller::Global)` changes the rule for the next proposal and preserves the current timestep, state and history.
+Compare energy drift and trajectory error at the same time alongside `get_neval()`, `get_nstep()` and `get_nreject()`. Equal tolerances can give different accuracy. Use `get_controller()` to inspect the selection. Calling `set_controller(gr15::controller::global)` changes the rule for the next proposal and preserves the current timestep, state and history.
 
 **PRS23** is useful when a small subsystem changes rapidly while a different body dominates the acceleration. GR15 differentiates each body's acceleration polynomial at the endpoint to estimate jerk $j$ and snap $s$. The shortest valid timescale sets one shared timestep.
 
@@ -268,7 +282,7 @@ $$
 h_{\rm next}=\min_i \tau_i (5040\,\epsilon_i)^{1/7}.
 $$
 
-Use zero absolute tolerance for the standard relative rule. Astro Plot also supports an acceleration floor through $\epsilon_i=\mathrm{rtol}+\mathrm{atol}/\|a_i\|$. A positive absolute tolerance loosens the restriction for weak accelerations. Bodies with zero initial or endpoint acceleration or constant acceleration supply no timescale. If none apply, the controller proposes fourfold growth. PRS23 retries a converged step when the proposal is below one quarter of the attempted step. It caps growth at fourfold.
+Use zero absolute tolerance for the standard relative rule. Astro also supports an acceleration floor through $\epsilon_i=\mathrm{rtol}+\mathrm{atol}/\|a_i\|$. A positive absolute tolerance loosens the restriction for weak accelerations. Bodies with zero initial or endpoint acceleration or constant acceleration supply no timescale. If none apply, the controller proposes fourfold growth. PRS23 retries a converged step when the proposal is below one quarter of the attempted step. It caps growth at fourfold.
 
 **Global** retains the earlier coefficient criterion. Choose it for comparisons with prior runs or to control the highest polynomial coefficient directly. With normalized time $u$ and $a(u)=a_0+b_0u+\dots+b_6u^7$, the error estimate is
 
@@ -292,21 +306,21 @@ Rejected attempts and failed callbacks leave the accepted history intact. A rese
 
 [OdeFixed](../ode/core/ode_fixed.h) continues from the current state. Each call preserves the configured timestep and accumulates step and evaluation counts.
 
-**The default can take zero steps.** `solve` uses `FixedStepNearest`. A duration shorter than half the configured timestep can leave the clock and state unchanged. Ties favor the earlier time. Select `EndpointPolicy::Exact` when reaching the requested time matters.
+**The default can take zero steps.** `solve` uses `fixed_step_nearest`. A duration shorter than half the configured timestep can leave the clock and state unchanged. Ties favor the earlier time. Select `endpoint_policy::exact` when reaching the requested time matters.
 
 With a timestep of 1.0, each example below starts at time zero.
 
 | Call | Final time |
 |---|---:|
 | `solver.solve(system, 0.4)` | 0.0 |
-| `solver.solve(system, 0.4, ode::EndpointPolicy::Exact)` | 0.4 |
+| `solver.solve(system, 0.4, ode::endpoint_policy::exact)` | 0.4 |
 | `solver.solve_steps(system, 3)` | 3.0 |
 
-Only `Exact` can shorten the last step. Use `FixedStepBefore` to stay at or before the target, or `FixedStepAfter` to reach or pass it.
+Only `exact` can shorten the last step. Use `fixed_step_before` to stay at or before the target, or `fixed_step_after` to reach or pass it.
 
 ### Classical Runge–Kutta (RK4)
 
-[OdeRK4](../ode/fixed/ode_rk_4.tpp) stores four slopes in `OdeRK<real, 4>`. [OdeERK](../ode/util/ode_erk.h) reuses one trial state. Each trial starts from the same particle positions and velocities $y_n=(\mathbf r_n,\mathbf v_n)$. The callback supplies both derivatives $f=(\dot{\mathbf r},\dot{\mathbf v})$.
+[OdeRK4](../ode/fixed/ode_rk_4.tpp) stores four slopes in `ode_rk<real, 4>`. [OdeERK](../ode/util/ode_erk.h) reuses one trial state. Each trial starts from the same particle positions and velocities $y_n=(\mathbf r_n,\mathbf v_n)$. The callback supplies both derivatives $f=(\dot{\mathbf r},\dot{\mathbf v})$.
 
 $$
 \begin{aligned}
@@ -328,7 +342,7 @@ $$
 y_{n+1}=y_n+\frac{h}{24}(55f_n-59f_{n-1}+37f_{n-2}-9f_{n-3})
 $$
 
-History persists across solve calls. A change in step length starts a new sequence with RK4. This includes a shortened `Exact` step and the return to the configured timestep. Reset the solver when changing the force law or its parameters so old slopes are discarded.
+History persists across solve calls. A change in step length starts a new sequence with RK4. This includes a shortened `exact` step and the return to the configured timestep. Reset the solver when changing the force law or its parameters so old slopes are discarded.
 
 ## Math modules
 
