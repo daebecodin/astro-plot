@@ -32,12 +32,10 @@ struct arrow
 std::vector<arrow> last_arrows(const figure &fig, const detail::item_style &item)
 {
     const auto &field = *item.arrows;
-    const auto &[u, v, w] = field.vectors();
     std::vector<arrow> result;
     detail::each_arrow(field, field.steps() - 1, [&](std::size_t entry, const detail::arrow_ends &ends) {
-        const vector3 vector{u.values()[entry], v.values()[entry], w.empty() ? 0 : w.values()[entry]};
         const double color = item.mapped ? place(item.mapped->field.values()[entry], fig.log_colors()) : 0;
-        result.emplace_back(ends, vector, color);
+        result.emplace_back(ends, field.components(entry), color);
     });
     return result;
 }
@@ -50,12 +48,8 @@ std::vector<arrow> last_arrows(const figure &fig, const detail::item_style &item
 object packed(samples values)
 {
     static_assert(std::endian::native == std::endian::little, "Browsers read the lowest byte first");
-    double unit = 0;
-    for (const double value : values)
-    {
-        unit = std::isfinite(value) ? std::max(unit, std::abs(value)) : unit;
-    }
-    unit = unit > 0 ? unit : 1;
+    const double unit =
+        detail::largest_or_one(values | std::views::transform([](double value) { return std::abs(value); }));
     const auto small = detail::to_vector(values, [&](double value) { return static_cast<float>(value / unit); });
     return {{"unit", unit}, {"floats", base64(std::as_bytes(std::span(small)))}};
 }

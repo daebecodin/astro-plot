@@ -102,9 +102,8 @@ void draw_note(ImDrawList &list, const anchored_text &label, ImVec2 anchor)
 std::array<double, 3> focus_point(const figure &fig, std::size_t count)
 {
     const auto &[index, radius] = *fig.focus();
-    const auto [x, y, z] = fig.lines()[index]->coordinates();
-    const auto i = latest_sample(count, x.size());
-    return {x[i], y[i], fig.spatial() ? z[i] : 0};
+    const auto &line = *fig.lines()[index];
+    return sample_at(line.coordinates(), latest_sample(count, line.x.size()));
 }
 
 box_bounds focus_window(const figure &fig, std::size_t count)

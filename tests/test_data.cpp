@@ -181,3 +181,25 @@ TEST(Series, TooltipSamples)
     ASSERT_NE(ink.tooltip(), nullptr);
     EXPECT_EQ(ink.tooltip()->values()[1], 20);
 }
+
+/** Gaps and infinities are left out, and a list without a usable value still has a safe result. */
+TEST(Samples, RangesIgnoreGapsAndInfinities)
+{
+    using namespace plots::detail;
+    constexpr double inf = std::numeric_limits<double>::infinity(), nan = std::numeric_limits<double>::quiet_NaN();
+    constexpr double values[]{nan, 3, -inf, -2, inf}, unusable[]{nan, inf, -1};
+    auto bounds = empty_range;
+    extend_finite(bounds, values);
+    EXPECT_EQ(bounds.lower, -2);
+    EXPECT_EQ(bounds.upper, 3);
+    EXPECT_EQ(largest_or_one(values), 3);
+    EXPECT_EQ(largest_or_one(unusable), 1);
+}
+
+/** A flat dataset has no z, so it lies in the plane z = 0. */
+TEST(Samples, ReadsOnePointInTheOrderXYZ)
+{
+    constexpr double x[]{1, 2}, y[]{3, 4}, z[]{5, 6};
+    EXPECT_EQ(plots::detail::sample_at({x, y, z}, 1), (std::array<double, 3>{2, 4, 6}));
+    EXPECT_EQ(plots::detail::sample_at({x, y, {}}, 1), (std::array<double, 3>{2, 4, 0}));
+}

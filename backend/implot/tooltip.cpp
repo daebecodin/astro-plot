@@ -78,13 +78,13 @@ std::optional<picked_sample> nearest_sample(const figure &fig, const std::vector
             continue;
         }
         const auto &[start, stride] = *selection;
-        const auto [x, y, z] = fig.lines()[item]->coordinates();
+        const auto coordinates = fig.lines()[item]->coordinates();
         const auto opacity = sample_opacity(fig.styles()[item].appearance);
         for (const auto i : strided_indices(start, visible, stride))
         {
             if (opacity.empty() || opacity[i] != 0)
             {
-                consider(item, i, {x[i], y[i], fig.spatial() ? z[i] : 0});
+                consider(item, i, sample_at(coordinates, i));
             }
         }
     }

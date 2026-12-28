@@ -171,7 +171,7 @@ class arrow_field
     [[nodiscard]] std::optional<arrow_ends> at(std::size_t entry) const
     {
         const double length = strength(entry);
-        const auto tail = pick(positions_->coordinates(), origin(entry));
+        const auto tail = sample_at(positions_->coordinates(), origin(entry));
         const auto [x, y, z] = tail;
         if (!positive(length) || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
         {
@@ -182,22 +182,16 @@ class arrow_field
         return arrow_ends{tail, {x + scale * u, y + scale * v, z + scale * w}};
     }
 
-  private:
-    /** Length of the longest arrow as a share of the widest axis, if the caller does not set it. */
-    static constexpr double default_share = 1. / 20;
-
-    /// Read one sample per axis. A flat field has no third axis.
-    static std::array<double, 3> pick(const std::array<samples, 3> &axes, std::size_t i)
-    {
-        const auto &[x, y, z] = axes;
-        return {x[i], y[i], z.empty() ? 0 : z[i]};
-    }
-
+    /// Read the vector of an entry as it was given. A flat field has no third component, so it is 0.
     [[nodiscard]] std::array<double, 3> components(std::size_t entry) const
     {
         const auto &[u, v, w] = vectors_;
-        return pick({u.values(), v.values(), w.values()}, entry);
+        return sample_at({u.values(), v.values(), w.values()}, entry);
     }
+
+  private:
+    /** Length of the longest arrow as a share of the widest axis, if the caller does not set it. */
+    static constexpr double default_share = 1. / 20;
 
     [[nodiscard]] double strength(std::size_t entry) const
     {
@@ -228,13 +222,7 @@ class arrow_field
             return {0, 0};
         }
         limits bounds = empty_range;
-        for (const double value : values)
-        {
-            if (std::isfinite(value))
-            {
-                extend(bounds, value);
-            }
-        }
+        extend_finite(bounds, values);
         const auto [lower, upper] = bounds;
         throw_if(lower > upper, "Arrows need finite positions");
         return bounds;
@@ -248,13 +236,8 @@ class arrow_field
     /// Find the largest finite vector of all time steps, or 1 if every vector is zero or missing.
     [[nodiscard]] double strongest() const
     {
-        double largest = 0;
-        for (const auto entry : std::views::iota(0uz, size()))
-        {
-            const double value = strength(entry);
-            largest = std::isfinite(value) ? std::max(largest, value) : largest;
-        }
-        return largest > 0 ? largest : 1;
+        return largest_or_one(std::views::iota(0uz, size()) |
+                              std::views::transform([this](std::size_t entry) { return strength(entry); }));
     }
 
     std::shared_ptr<const curve> positions_;

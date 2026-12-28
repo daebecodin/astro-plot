@@ -12,6 +12,7 @@
 #include <concepts>
 #include <limits>
 #include <memory>
+#include <ranges>
 
 namespace plots::detail
 {
@@ -32,6 +33,33 @@ constexpr void extend(limits &bounds, limits other) noexcept
     const auto [lower, upper] = other;
     extend(bounds, lower);
     extend(bounds, upper);
+}
+
+/** Grow bounds just enough to include every finite value. Gaps and infinities change nothing. */
+inline void extend_finite(limits &bounds, samples values) noexcept
+{
+    for (const double value : values)
+    {
+        if (std::isfinite(value))
+        {
+            extend(bounds, value);
+        }
+    }
+}
+
+/** Find the largest finite value, or 1 if none is positive. The result is safe to divide by. */
+inline double largest_or_one(std::ranges::input_range auto &&values)
+{
+    double largest = 0;
+    for (const double value : values)
+    {
+        /* A comparison with NaN is false, so only infinity needs a test. */
+        if (value > largest && std::isfinite(value))
+        {
+            largest = value;
+        }
+    }
+    return largest > 0 ? largest : 1;
 }
 
 /** A group can share one scalar field, including its precomputed extrema. */

@@ -7,7 +7,6 @@
 #include "plots/primitives/quiver.h"
 
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <ranges>
@@ -48,13 +47,7 @@ inline void extend_bounds(limits &bounds, const figure &fig, std::size_t dimensi
             extend(bounds, settings.arrows->extent()[dimension]);
             continue;
         }
-        for (const auto coords = item->coordinates(); double value : coords[dimension])
-        {
-            if (std::isfinite(value))
-            {
-                extend(bounds, value);
-            }
-        }
+        extend_finite(bounds, item->coordinates()[dimension]);
     }
 }
 
