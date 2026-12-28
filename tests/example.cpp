@@ -48,7 +48,7 @@ int main()
                     .animate(time);
 
     const auto dots = plots::style().marker(plots::marker::diamond, 3);
-    const auto curve = plots::scatter("Curve", x, y, t, dots).color_by(time).size_by(time, 2, 5);
+    const auto curve = plots::scatter("Curve", x, y, t, dots).color_by(time).size_by(time, {.small = 2, .large = 5});
     auto helix = plots::figure::xyz()
                      .title("Helix")
                      .equal()

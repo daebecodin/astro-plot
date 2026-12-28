@@ -1162,10 +1162,9 @@ class figure::builder final : public figure
     }
 
     /// Map a scalar field to marker radii in pixels.
-    builder &size_by(const series &field, float small = detail::point_radius::small,
-                     float large = detail::point_radius::large)
+    builder &size_by(const series &field, radius_range radius = {})
     {
-        return point_options([&](auto &ink, std::size_t n) { ink.size_by(field, n, small, large); });
+        return point_options([&](auto &ink, std::size_t n) { ink.size_by(field, n, radius); });
     }
 
     /// Map a scalar field through the shared palette for the last item or group.

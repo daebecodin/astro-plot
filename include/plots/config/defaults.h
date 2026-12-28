@@ -25,13 +25,6 @@ struct style_defaults
     static constexpr float plane_opacity = .16f; /**< Spatial reference planes stay translucent. */
 };
 
-/** Default marker radii in pixels for the smallest and largest value passed to size_by(). */
-struct point_radius
-{
-    static constexpr float small = 2;
-    static constexpr float large = 8;
-};
-
 /** Default digits. Colorbars show fewer because their labels share a narrow column. */
 struct default_digits
 {

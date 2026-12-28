@@ -113,21 +113,23 @@ TEST(Config, AxisSettingsAndReferences)
 
 TEST(Config, PointArraysAndScalarSize)
 {
-    const auto item = scatter("Cloud", x, y).points({.colors = {red, green, blue}}).size_by(series("Mass", x), 2, 8);
+    const auto item = scatter("Cloud", x, y).points({.colors = {red, green, blue}}).size_by(series("Mass", x));
     const auto fig = figure::xy().scatter(item);
     const auto &ink = fig.styles().front().appearance;
     ASSERT_NE(ink.points(), nullptr);
     EXPECT_EQ(ink.points()->sizes, (std::vector<float>{2, 5, 8}));
     EXPECT_EQ(ink.points()->colors.front(), red);
-    const auto direct =
-        figure::xy().scatter("A", x, y).points({.edges = {blue, white, black}}).size_by(series("Signal", y), 1, 7);
+    const auto direct = figure::xy()
+                            .scatter("A", x, y)
+                            .points({.edges = {blue, white, black}})
+                            .size_by(series("Signal", y), {.small = 1, .large = 7});
     const auto &appearance = direct.styles().front().appearance;
     ASSERT_NE(appearance.points(), nullptr);
     EXPECT_EQ(appearance.points()->sizes, (std::vector<float>{1, 4, 7}));
     EXPECT_EQ(appearance.points()->edges.back(), black);
     EXPECT_THROW(scatter("A", x, y).points({.sizes = {1, 2}}), std::invalid_argument);
     EXPECT_THROW(scatter("A", x, y).points({.opacity = {1, 2, 3}}), std::invalid_argument);
-    EXPECT_THROW(scatter("A", x, y).size_by(series("Mass", x), 10, 3), std::invalid_argument);
+    EXPECT_THROW(scatter("A", x, y).size_by(series("Mass", x), {.small = 10, .large = 3}), std::invalid_argument);
     EXPECT_THROW(figure::xy().scatter("A", x, y).color_by(series("Y", y)).logcolor(), std::invalid_argument);
     EXPECT_THROW(figure::xy().logcolor().clim(0, 1), std::invalid_argument);
 }

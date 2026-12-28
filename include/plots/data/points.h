@@ -31,6 +31,12 @@ struct point_style
     }
 };
 
+/** The marker radii in pixels for the smallest and the largest value passed to size_by(). */
+struct radius_range
+{
+    float small{2}, large{8};
+};
+
 namespace detail
 {
 /** Copies of an independent dataset share immutable point overrides. */
@@ -70,8 +76,9 @@ class item_appearance : public style
     }
 
     /// Map a scalar field to marker radii in pixels.
-    void size_by(const series &field, std::size_t count, float small, float large)
+    void size_by(const series &field, std::size_t count, radius_range radius)
     {
+        const auto [small, large] = radius;
         throw_if(field.size() != count || !(small > 0 && small <= large && std::isfinite(large)),
                  "Expected matching samples and positive ordered radii");
         const auto values = field.values();

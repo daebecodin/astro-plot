@@ -682,7 +682,7 @@ Series colors and explicit point overrides take precedence over the cycle.
 
 ```cpp
 auto stars = plots::scatter("Stars", x, y, z)
-    .color_by(temperature).size_by(mass, 2, 9);
+    .color_by(temperature).size_by(mass, {.small = 2, .large = 9});
 auto cloud = plots::figure::xyz().scatter(stars)
     .colormap(plots::cividis, true).logcolor()
     .colorbar(plots::format::scientific, 2);
@@ -702,8 +702,8 @@ Use `.points({.colors = ..., .fills = ..., .edges = ..., .sizes = ..., .opacity 
 on a dataset or the last figure item/group. Each supplied vector must match
 the sample count. Explicit point colors override the sampled palette.
 Point opacity multiplies the corresponding line or marker opacity.
-`.size_by(series, min, max)` maps the field linearly to pixel radii and
-uses their midpoint for a constant field. Call it after `.points()` to retain
+`.size_by(series, {.small = 2, .large = 8})` maps the field linearly to pixel radii. The values shown
+are the defaults. A constant field uses their midpoint. Call it after `.points()` to retain
 other overrides. Set a marker on a line to display sizes along the whole line.
 
 ### Settings panel and values under the mouse

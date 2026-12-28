@@ -105,10 +105,9 @@ class dataset
 
     /** Map a field linearly to pixel radii. Constant fields use the midpoint. */
     template <class Self>
-    decltype(auto) size_by(this Self &&self, const series &field, float small = point_radius::small,
-                           float large = point_radius::large)
+    decltype(auto) size_by(this Self &&self, const series &field, radius_range radius = {})
     {
-        self.settings_.appearance.size_by(field, self.size(), small, large);
+        self.settings_.appearance.size_by(field, self.size(), radius);
         return chain(std::forward<Self>(self));
     }
 
