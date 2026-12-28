@@ -628,7 +628,6 @@ TEST_F(PlotlyShow, ReportsAMissingOpener)
     check([&] { fig.show(); });
     check([&] { fig.show(controls); });
     check([&] { fig.show({.toolbar = true}); });
-    check([&] { plots::show(fig, controls); });
     check([&] { plots::matrix({fig, fig}).show(); });
 }
 } // namespace

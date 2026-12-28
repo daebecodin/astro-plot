@@ -343,6 +343,8 @@ window inset_settings(window settings)
 }
 } // namespace
 
+namespace implot
+{
 /// Own the layout and initialize per-pane state for one playback session.
 playback::playback(matrix layout, window settings)
     : layout_(std::move(layout)), settings_(settings), defaults_(settings)
@@ -546,4 +548,5 @@ void playback::draw(bool transparent)
     ImGui::PopID();
     ImGui::PopID();
 }
+} // namespace implot
 } // namespace plots

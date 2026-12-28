@@ -20,6 +20,8 @@
 
 namespace
 {
+using plots::implot::playback;
+
 /// Compare the rendered color channels with the expected style.
 void expect_color(const ImVec4 &actual, plots::rgb expected, float opacity)
 {
@@ -62,7 +64,7 @@ class screen
     screen &operator=(const screen &) = delete;
 
     /// Draw a few frames, because the first ones still look for the size and the limits.
-    const ImDrawData &draw(plots::playback &view)
+    const ImDrawData &draw(playback &view)
     {
         for (int frame = 0; frame < 4; ++frame)
         {
@@ -77,7 +79,7 @@ class screen
         return *ImGui::GetDrawData();
     }
     /// Press a mouse button at a position and let it go, as a person would.
-    void click(plots::playback &view, int button, float x, float y)
+    void click(playback &view, int button, float x, float y)
     {
         auto &io = ImGui::GetIO();
         io.AddMousePosEvent(x, y);
@@ -94,7 +96,7 @@ class screen
 int count_ink(const plots::figure &fig, plots::rgb color, const plots::window &settings = {})
 {
     screen display;
-    plots::playback view(plots::matrix(1, 1, {fig}), settings);
+    playback view(plots::matrix(1, 1, {fig}), settings);
     int count = 0;
     for (const auto *list : display.draw(view).CmdLists)
     {
@@ -161,7 +163,7 @@ TEST(Render, MixedGridResizesAndReopens)
         int w, h;
         io.Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
 
-        plots::playback view(plots::matrix(2, 2, {a, b, c, d}));
+        playback view(plots::matrix(2, 2, {a, b, c, d}));
         for (float width : {900.f, 720.f, 1100.f})
         {
             io.DisplaySize = {width, 480};

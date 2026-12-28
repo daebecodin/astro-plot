@@ -65,6 +65,15 @@ struct figure_cache
 };
 } // namespace detail
 
+/**
+ * The backend that draws in a window. plots::plotly has the same show() and save(), called in the same way:
+ *
+ *   namespace plt = plots::implot;
+ *   plt::show(orbit, controls);
+ *   plt::save(orbit, "orbit", "output", {.window = controls});
+ */
+namespace implot
+{
 /** A matrix with a shared playback clock. draw() borrows active ImGui and plot contexts. */
 class playback
 {
@@ -107,38 +116,31 @@ class playback
     bool playing_{true};
 };
 
-struct image_options
+struct save_options
 {
-    int width = 1600, height = 1000;
-    bool transparent = false;
-    double fraction = 1;
-    window settings{};
+    plots::window window{};
+    int width{1600}, height{1000}; /**< In pixels. */
+    bool transparent{};
+    double fraction{1}; /**< Which moment of an animation, from 0 to 1. */
 };
 
-/** The backend that draws in a window of its own. */
-namespace implot
+/** Open a window and wait until it is closed. Call on the main thread outside an existing GUI host. */
+void show(const matrix &layout, const window &settings = {});
+
+/** Write a PNG file without opening a window. The filename is relative to the supplied directory. */
+void save(const matrix &layout, std::filesystem::path name, const std::filesystem::path &directory,
+          const save_options &options = {});
+
+/* The same for one figure, which is a matrix with one cell. */
+
+inline void show(const figure &fig, const window &settings = {})
 {
-/** Blocking standalone window. Call on the main thread outside an existing GUI host. */
-void show(matrix layout, window settings = {});
-/// Display one figure in a blocking standalone window.
-inline void show(figure fig, window settings = {})
-{
-    matrix layout(1, 1);
-    layout.add(std::move(fig));
-    implot::show(std::move(layout), std::move(settings));
+    implot::show(matrix(1, 1, {fig}), settings);
 }
-
-/** Render a PNG offscreen. The filename is relative to the supplied directory. */
-void save(matrix layout, std::filesystem::path name, const std::filesystem::path &directory,
-          image_options options = {});
-
-/// Render a PNG to the requested output directory without opening a window.
-inline void save(figure fig, std::filesystem::path name, const std::filesystem::path &directory,
-                 image_options options = {})
+inline void save(const figure &fig, std::filesystem::path name, const std::filesystem::path &directory,
+                 const save_options &options = {})
 {
-    matrix layout(1, 1);
-    layout.add(std::move(fig));
-    implot::save(std::move(layout), std::move(name), directory, std::move(options));
+    implot::save(matrix(1, 1, {fig}), std::move(name), directory, options);
 }
 } // namespace implot
 } // namespace plots

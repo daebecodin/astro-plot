@@ -31,6 +31,14 @@ fig.save("energy", "output");                                       // Plotly, o
 fig.save("energy", "output", {.backend = plots::backend::implot});  // ImPlot, output/energy.png
 ```
 
+Each backend also has a namespace with the same functions. Name it once and use it everywhere:
+
+```cpp
+namespace plt = plots::plotly; // or plots::implot
+plt::show(fig, controls);
+plt::save(fig, "energy", "output", {.window = controls});
+```
+
 The [plotting guide](doc/plotting.md) covers series, styles, axes, matrices, playback and export.
 
 ## When a call returns

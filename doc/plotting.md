@@ -35,7 +35,7 @@ int main()
 
     auto energy = plots::group("Energy", {kinetic, potential, total});
     auto fig = plots::figure::xy().line(time, energy);
-    plots::show(fig);
+    fig.show();
 }
 ```
 
@@ -307,7 +307,7 @@ The renderer handles pane sizing and placement internally.
 
 ```cpp
 auto dashboard = plots::matrix({trajectory, eccentricity, inclination});
-plots::show(dashboard);
+dashboard.show();
 ```
 
 With three figures, the first fills the left two thirds and the other two
@@ -398,7 +398,7 @@ int main()
 Use `plots::implot::show(path)` to open one figure and `plots::implot::save(path, "path.png", "output")` to
 write a picture. Call on the main thread. The standalone
 host owns an SDL3 window and renderer and blocks until closed. An existing host with ImGui, ImPlot and ImPlot3D
-contexts can retain a `plots::playback` and call `draw()` inside an ImGui window.
+contexts can retain a `plots::implot::playback` and call `draw()` inside an ImGui window.
 
 ### Plotly pages
 
@@ -412,7 +412,8 @@ const std::string page = plots::plotly::html(fig);   // the same page as text
 const std::string data = plots::plotly::json(fig);   // only Plotly's data, layout and config
 ```
 
-All four take the [window settings](#window-figure-and-data-settings) as their last argument.
+`show`, `html` and `json` take the [window settings](#window-figure-and-data-settings) as their last argument, and
+`save` takes them as `{.window = controls}`.
 
 
 - A page shows lines, points and vector fields in 2D and 3D, with their colors, opacity, widths, dash
@@ -444,6 +445,22 @@ All four take the [window settings](#window-figure-and-data-settings) as their l
 - `show()` writes the page to the temporary folder of the system and starts `open` on macOS or
   `xdg-open` on Linux. It does not delete the page, because the browser may still need it.
 
+### The same calls for both backends
+
+`plots::plotly` and `plots::implot` have the same `show` and `save`. Name the backend once and use it everywhere:
+
+```cpp
+#include "plots/plotly.h"        // or "plots/implot.h"
+
+namespace plt = plots::plotly;   // or plots::implot
+plt::show(fig, controls);
+plt::save(fig, "energy", "output", {.window = controls});
+```
+
+`using plots::plotly::show;` works as well. Plotly saves a `.html` page and ImPlot a `.png` file. Only
+`plots::implot::save` also has `.width`, `.height`, `.transparent` and `.fraction`, so using one of them with
+Plotly does not compile. `html` and `json` exist only in `plots::plotly`, and `playback` only in `plots::implot`.
+
 ### Choosing the backend at run time
 
 ```cpp
@@ -459,9 +476,7 @@ fig.save("energy", "output");                 // Plotly, output/energy.html
 fig.save("energy", "output", {.backend = plots::backend::implot, .width = 1600, .height = 1000}); // energy.png
 ```
 
-`plots::show(fig, options)` and `plots::save(fig, name, directory, options)` do the same. A program that links
-only Plotly includes `plots/plotly.h` and has `fig.show()` and `fig.show(controls)`. Each backend also has its own
-functions, such as `plots::implot::show(fig, controls)` and `plots::plotly::save(fig, name, directory)`.
+A program that links only Plotly includes `plots/plotly.h` and has `fig.show()` and `fig.show(controls)`.
 
 | [Save option](../include/plots/config/display.h) | Default | Meaning |
 |---|---|---|
@@ -486,7 +501,7 @@ the figure, the call throws `std::invalid_argument`, so a program can catch it a
   line when building the figure. The view follows its current endpoint with a
   half-width in axis units. A static plot uses its last sample. Coordinates stay
   in the original frame.
-- `void playback::draw()` advances animated data automatically. Pass
+- `void implot::playback::draw()` advances animated data automatically. Pass
   `{.playback = true}` to display play, pause and seek controls.
 - `matrix(rows, columns, figures)` places figures from left to right, then
   top to bottom. Figures share immutable coordinate buffers.
@@ -622,7 +637,7 @@ fig.show({.backend = plots::backend::implot, .window = controls});  // ImPlot
 | `font` | empty | Font file of the SDL window. Embedded drawing uses the font of the host | A `.ttf` or `.otf` file, stored in the page |
 
 List the fields in the order of the table, because C++ requires the order of the struct. An embedded
-`plots::playback` takes the same settings.
+`plots::implot::playback` takes the same settings.
 
 A figure without data can prepare the look of many. Copy it and add the data:
 

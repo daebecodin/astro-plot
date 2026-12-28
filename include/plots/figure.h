@@ -76,6 +76,10 @@ class controls;
 }
 class figure;
 class matrix;
+namespace implot
+{
+class playback;
+}
 
 struct focus_target
 {
@@ -314,7 +318,7 @@ class figure : public detail::displayable<figure>
   private:
     friend class detail::controls;
     friend class matrix;
-    friend class playback;
+    friend class implot::playback;
     /// Install a validated playback clock for a single figure or matrix pane.
     void assign_clock(series times, double seconds)
     {
@@ -1709,7 +1713,7 @@ class matrix : public detail::displayable<matrix>
     }
 
   private:
-    friend class playback;
+    friend class implot::playback;
     friend detail::pane_share detail::placement(const matrix &, std::size_t);
     /// Edit shared legend options on the session copy.
     auto &shared_options() noexcept

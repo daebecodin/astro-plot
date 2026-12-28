@@ -344,7 +344,7 @@ class controls
 
 } // namespace plots::detail
 
-namespace plots
+namespace plots::implot
 {
 /// Draw the buttons for settings and reset, and the panel with the settings.
 void playback::toolbar()
@@ -381,4 +381,4 @@ void playback::toolbar()
     ImGui::PopID();
     ImGui::EndPopup();
 }
-} // namespace plots
+} // namespace plots::implot

@@ -57,7 +57,7 @@ TEST_F(SDLWindow, DrawResizeCloseAndReopen)
                      .colorbar();
     const auto orbit = plots::line("Path", x, y, t, stroke).color_by(time);
     auto path = plots::figure::xyz().line(orbit).equal().colormap(plots::grayscale).colorbar();
-    plots::playback view(plots::matrix(1, 2, {curve, path}));
+    plots::implot::playback view(plots::matrix(1, 2, {curve, path}));
     for (int pass = 0; pass < 2; ++pass)
     {
         plots::detail::sdl_renderer renderer;

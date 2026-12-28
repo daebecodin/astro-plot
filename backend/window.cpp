@@ -62,7 +62,7 @@ void configure(const window &settings)
 }
 
 /// Draw one full-size layout with optional transparent backgrounds.
-void frame(playback &view, bool transparent = false)
+void frame(implot::playback &view, bool transparent = false)
 {
     ImGui::NewFrame();
     ImGui::SetNextWindowPos({0, 0});
@@ -97,11 +97,11 @@ struct software_backend
 namespace implot
 {
 /// Display the supplied layout in a blocking standalone window.
-void show(matrix layout, window settings)
+void show(const matrix &layout, const window &settings)
 {
     contexts gui;
     configure(settings);
-    playback view(std::move(layout), settings);
+    playback view(layout, settings);
     detail::sdl_renderer renderer;
     while (renderer.begin_frame())
     {
@@ -111,9 +111,10 @@ void show(matrix layout, window settings)
 }
 
 /// Render a PNG to the requested output directory without opening a window.
-void save(matrix layout, std::filesystem::path name, const std::filesystem::path &directory, image_options options)
+void save(const matrix &layout, std::filesystem::path name, const std::filesystem::path &directory,
+          const save_options &options)
 {
-    const auto &[width, height, transparent, fraction, settings] = options;
+    const auto &[settings, width, height, transparent, fraction] = options;
     detail::throw_if(name.extension() == ".html", "ImPlot cannot export pages. Save as .png, or use "
                                                   "{.backend = plots::backend::plotly}");
     name = detail::output_name(std::move(name), ".png");
@@ -121,7 +122,7 @@ void save(matrix layout, std::filesystem::path name, const std::filesystem::path
 
     contexts gui;
     configure(settings);
-    playback view(std::move(layout), settings);
+    playback view(layout, settings);
     view.seek(fraction);
     ImGui::GetStyle().WindowBorderSize = 0;
     std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(

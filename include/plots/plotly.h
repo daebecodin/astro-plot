@@ -30,17 +30,19 @@ namespace plots::plotly
 /// Return a complete page that draws the figures in a browser.
 [[nodiscard]] std::string html(const matrix &layout, const window &settings = {});
 
+struct save_options
+{
+    plots::window window{};
+};
+
 /** Write the page to a file. The filename is relative to the supplied directory. */
 void save(const matrix &layout, std::filesystem::path name, const std::filesystem::path &directory,
-          const window &settings = {});
+          const save_options &options = {});
 
 /** Write the page to the temporary folder and open it in the browser. Returns without waiting for it. */
 void show(const matrix &layout, const window &settings = {});
 
-/*
- * The same for one figure, which is a matrix with one cell. The calls name their namespace, because
- * plots has functions with the same names for a matrix.
- */
+/* The same for one figure, which is a matrix with one cell. */
 
 [[nodiscard]] inline std::string json(const figure &fig, const window &settings = {})
 {
@@ -51,9 +53,9 @@ void show(const matrix &layout, const window &settings = {});
     return plotly::html(matrix(1, 1, {fig}), settings);
 }
 inline void save(const figure &fig, std::filesystem::path name, const std::filesystem::path &directory,
-                 const window &settings = {})
+                 const save_options &options = {})
 {
-    plotly::save(matrix(1, 1, {fig}), std::move(name), directory, settings);
+    plotly::save(matrix(1, 1, {fig}), std::move(name), directory, options);
 }
 inline void show(const figure &fig, const window &settings = {})
 {
@@ -63,17 +65,7 @@ inline void show(const figure &fig, const window &settings = {})
 
 namespace plots
 {
-static_assert(default_backend == backend::plotly, "The functions below open the default backend");
-
-/** Open the plots with the default backend. plots/backend.h adds a version that takes another one. */
-inline void show(const matrix &layout, const window &settings = {})
-{
-    plotly::show(layout, settings);
-}
-inline void show(const figure &fig, const window &settings = {})
-{
-    plotly::show(fig, settings);
-}
+static_assert(default_backend == backend::plotly, "show() below opens the default backend");
 
 template <class Plot> void detail::displayable<Plot>::show(const window &settings) const
 {

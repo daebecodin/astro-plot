@@ -31,14 +31,45 @@ const std::vector<double> many(20'000, 1);
 const plots::figure noted = plots::figure::xy().line("A", many, many).annotate(1, 1, "Here");
 const plots::figure large = plots::figure::xyz().line("B", many, many, many);
 
+/** Both namespaces have the same functions, so an alias or a using-declaration can stand for either one. */
+template <class Plot> using show_function = void (*)(const Plot &, const plots::window &);
+template <class Plot, class Options>
+using save_function = void (*)(const Plot &, std::filesystem::path, const std::filesystem::path &, const Options &);
+
+template <class Plot> constexpr bool same_functions()
+{
+    [[maybe_unused]] constexpr show_function<Plot> shows[]{plots::plotly::show, plots::implot::show};
+    [[maybe_unused]] constexpr save_function<Plot, plots::plotly::save_options> page = plots::plotly::save;
+    [[maybe_unused]] constexpr save_function<Plot, plots::implot::save_options> image = plots::implot::save;
+    return true;
+}
+static_assert(same_functions<plots::figure>() && same_functions<plots::matrix>());
+
+TEST(Backend, NamespacesAreCalledTheSameWay)
+{
+    const plots::window controls{.toolbar = true};
+    {
+        namespace plt = plots::plotly;
+        EXPECT_TRUE(error_of([] { plt::show(noted); }).contains("Not supported by plotly"));
+        EXPECT_TRUE(error_of([&] { plt::save(noted, "a", "", {.window = controls}); }).contains("Not supported"));
+        using plt::show;
+        EXPECT_TRUE(error_of([&] { show(noted, controls); }).contains("Not supported by plotly"));
+    }
+    {
+        namespace plt = plots::implot;
+        EXPECT_TRUE(error_of([] { plt::show(large); }).contains("ImPlot cannot draw"));
+        EXPECT_TRUE(error_of([&] { plt::save(large, "a", "", {.window = controls}); }).contains("ImPlot cannot draw"));
+        using plt::show;
+        EXPECT_TRUE(error_of([&] { show(large, controls); }).contains("ImPlot cannot draw"));
+    }
+}
+
 /** Each figure is one that only the other backend can draw, so its error shows who was asked. */
 TEST(Backend, OpensWithTheChosenOne)
 {
     using plots::backend;
     const auto open = [](const auto &plot, const plots::display &options) {
-        const auto member = error_of([&] { plot.show(options); });
-        EXPECT_EQ(member, error_of([&] { plots::show(plot, options); })) << "Both spellings do the same";
-        return member;
+        return error_of([&] { plot.show(options); });
     };
     EXPECT_TRUE(open(large, {.backend = backend::implot}).contains("ImPlot cannot draw"));
     EXPECT_TRUE(open(noted, {.window = {.toolbar = true}}).contains("Not supported by plotly")) << "The default";
@@ -68,9 +99,7 @@ TEST(Backend, SavesWithTheChosenOne)
     const double x[]{0, 1};
     const auto fig = plots::figure::xy().line("A", x, x);
     const auto error = [&](const char *name, const plots::save_options &options) {
-        const auto member = error_of([&] { fig.save(name, dir, options); });
-        EXPECT_EQ(member, error_of([&] { plots::save(fig, name, dir, options); })) << "Both spellings do the same";
-        return member;
+        return error_of([&] { fig.save(name, dir, options); });
     };
     EXPECT_TRUE(error("orbit.png", {}).contains("Plotly cannot export PNG files"));
     EXPECT_TRUE(error("orbit.png", {.width = 800}).contains("Plotly cannot export PNG files"));
