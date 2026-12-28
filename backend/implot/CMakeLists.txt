@@ -8,7 +8,7 @@ find_package(implot3d CONFIG REQUIRED)
 string(TOUPPER "${CMAKE_BUILD_TYPE}" config)
 set(bindings "${imgui_PACKAGE_FOLDER_${config}}/res/bindings")
 if(NOT EXISTS "${bindings}/imgui_impl_sdlrenderer3.cpp")
-    message(FATAL_ERROR "Install conanfile.txt and select its Conan build type and toolchain")
+    message(FATAL_ERROR "Run conan install and select its Conan build type and toolchain")
 endif()
 
 add_library(plots_backend STATIC

@@ -837,13 +837,13 @@ archive, applies the patch and installs the library. The other packages come fro
 ```sh
 conan create conan/implot3d --build=missing
 conan install . --build=missing
-cmake --preset conan-release -DPLOTS_GUI=ON -DPLOTS_PLOTLY=ON
+cmake --preset conan-release
 cmake --build --preset conan-release --parallel
 ctest --preset conan-release --output-on-failure
 ./build/Release/tests/plots_example                # opens a window
 ```
 
-Leave out `-DPLOTS_GUI=ON` to build and test without a window, and both options to build only the figures. The
+Add `-o "&:with_implot=False"` to `conan install` to build and test without a window. The
 window part includes the page writer, because it also saves `.html` files. GCC on macOS cannot build the window,
 because SDL needs Clang there.
 

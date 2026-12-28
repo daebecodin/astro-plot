@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.20)
+project(test_package LANGUAGES CXX)
+
+find_package(plots CONFIG REQUIRED)
+add_executable(example example.cpp)
+target_link_libraries(example PRIVATE plots_plotly)
+if(TARGET plots_gui)
+    target_link_libraries(example PRIVATE plots_gui)
+    target_compile_definitions(example PRIVATE WITH_IMPLOT)
+endif()

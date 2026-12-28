@@ -55,12 +55,29 @@ You need a C++23 compiler, CMake 3.23 or newer and Conan 2. The first command in
 ```sh
 conan create conan/implot3d --build=missing
 conan install . --build=missing
-cmake --preset conan-release -DPLOTS_GUI=ON -DPLOTS_PLOTLY=ON
+cmake --preset conan-release
 cmake --build --preset conan-release --parallel
 ctest --preset conan-release --output-on-failure
 ```
 
-To use it in your own CMake project, add it as a subdirectory. Link `plots` to describe figures, `plots_gui` for ImPlot, and `plots_plotly` for the browser. Both save PNG files.
+To use it in a project with Conan, install the package once and require it:
+
+```sh
+conan create . --build=missing
+```
+
+```python
+self.requires("astro-plot/0.1.0")   # in conanfile.py
+```
+
+```cmake
+find_package(plots CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE plots_gui plots_plotly)
+```
+
+The option `astro-plot/*:with_implot=False` leaves out ImPlot, SDL and `plots_gui`.
+
+You can also add it as a subdirectory. Your project then has to find the libraries itself. Link `plots` to describe figures, `plots_gui` for ImPlot, and `plots_plotly` for the browser. Both save PNG files.
 
 ```cmake
 set(PLOTS_GUI ON)    # only for plots_gui
