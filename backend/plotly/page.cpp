@@ -201,6 +201,8 @@ if (typeof Plotly === "undefined") {{
 void save(const matrix &figures, std::filesystem::path name, const std::filesystem::path &directory,
           const window &settings)
 {
+    detail::throw_if(name.extension() == ".png", "Plotly cannot export PNG files. Save as .html, or use "
+                                                 "{.backend = plots::backend::implot}");
     name = detail::output_name(std::move(name), ".html");
     const auto page = html(figures, settings);
     if (!directory.empty())

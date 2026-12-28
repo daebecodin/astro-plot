@@ -94,6 +94,8 @@ struct software_backend
 };
 } // namespace
 
+namespace implot
+{
 /// Display the supplied layout in a blocking standalone window.
 void show(matrix layout, window settings)
 {
@@ -112,6 +114,8 @@ void show(matrix layout, window settings)
 void save(matrix layout, std::filesystem::path name, const std::filesystem::path &directory, image_options options)
 {
     const auto &[width, height, transparent, fraction, settings] = options;
+    detail::throw_if(name.extension() == ".html", "ImPlot cannot export pages. Save as .png, or use "
+                                                  "{.backend = plots::backend::plotly}");
     name = detail::output_name(std::move(name), ".png");
     detail::throw_if(width <= 0 || height <= 0, "Expected positive image dimensions");
 
@@ -143,4 +147,5 @@ void save(matrix layout, std::filesystem::path name, const std::filesystem::path
     }
     detail::check_sdl(SDL_SavePNG(surface.get(), (directory / name).string().c_str()), "Saving the PNG");
 }
+} // namespace implot
 } // namespace plots

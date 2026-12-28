@@ -5,8 +5,8 @@
 
 #include "config/axis.h"
 #include "config/defaults.h"
-#include "config/legend.h"
 #include "config/display.h"
+#include "config/legend.h"
 #include "data/group.h"
 #include "detail/cleanup.h"
 #include "detail/range_views.h"
@@ -23,6 +23,7 @@
 #include <concepts>
 #include <cstddef>
 #include <expected>
+#include <filesystem>
 #include <functional>
 #include <initializer_list>
 #include <limits>
@@ -50,35 +51,24 @@ struct view
 namespace detail
 {
 /**
- * The member function show() of figures and matrices.
+ * The member functions show() and save() of figures and matrices.
  *
- * Plot is the class that inherits it. Self is the object they were called on, together with
- * its constness and whether it is a temporary, so each function covers every kind of call:
- *
- *   fig.show()                 named or const object, copied so the caller keeps it
- *   std::move(fig).show()      moved, the samples and settings are handed over
- *   figure::xy().show()        temporary, moved
- *   figure::xy().line(...)     a builder, shown as the figure it builds. Its setters return a
- *             .show()          reference, so this counts as a named object and is copied
+ * Plot is the class that inherits them. They are only declared here, because this header knows no backend.
  */
 template <class Plot> struct displayable
 {
-    /// Open an ImPlot window, as plots::show() does. Include plots/implot.h to call it.
-    template <class Self> void show(this Self &&self, const window &settings = {});
-    /// Open the figure with the backend in the options. Include plots/backend.h to call it.
-    template <class Self> void show(this Self &&self, const display &options);
+    /// Open the plot with the default backend, Plotly. Include plots/plotly.h to call it.
+    void show(const window &settings = {}) const;
+    /// Open the plot with the backend in the options. Include plots/backend.h to call it.
+    void show(const display &options) const;
+    /// Write the plot to a file in a folder. Include plots/backend.h to call it.
+    void save(const std::filesystem::path &name, const std::filesystem::path &directory,
+              const save_options &options = {}) const;
 
   private:
-    /**
-     * Convert the caller to Plot and keep its constness and value category.
-     *
-     * A figure::builder derives from figure, so Self can be the builder. Only its figure part
-     * is displayed. The cast is a plain upcast and never copies.
-     */
-    template <class Self> [[nodiscard]] static constexpr decltype(auto) as_plot(Self &&self) noexcept
+    [[nodiscard]] const Plot &plot() const noexcept
     {
-        using target = std::conditional_t<std::is_const_v<std::remove_reference_t<Self>>, const Plot, Plot>;
-        return std::forward_like<Self>(static_cast<target &>(self));
+        return static_cast<const Plot &>(*this);
     }
 };
 

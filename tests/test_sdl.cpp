@@ -5,12 +5,10 @@
 #include "plots/implot.h"
 
 #include <SDL3/SDL.h>
-#include <concepts>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <implot.h>
 #include <implot3d.h>
-#include <utility>
 
 namespace
 {
@@ -90,48 +88,24 @@ TEST_F(SDLWindow, DrawResizeCloseAndReopen)
 }
 } // namespace
 
-/** The base class can be named, for example in a function that takes every kind of plot. */
-static_assert(std::derived_from<plots::figure, plots::detail::displayable<plots::figure>>);
-
-/**
- * Run the real window loop. A queued quit event closes each window on its first frame.
- *
- * Named and const plots keep their contents after being shown. Temporaries hand them over.
- */
-TEST(Display, ShowKeepsNamedPlotsAndMovesTemporaries)
+/** Run the real window loop. A queued quit event closes each window on its first frame. */
+TEST(Display, OpensFiguresAndMatrices)
 {
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_VIDEO)) << SDL_GetError();
-    const auto open = [](auto &&plot) {
+    const auto open = [](const auto &plot) {
         SDL_Event quit{};
         quit.type = SDL_EVENT_QUIT;
         ASSERT_TRUE(SDL_PushEvent(&quit));
-        std::forward<decltype(plot)>(plot).show();
+        plots::implot::show(plot);
         /* show() returned because its window handled the event. */
         EXPECT_FALSE(SDL_HasEvent(SDL_EVENT_QUIT));
     };
     constexpr double x[]{0, 1};
-    auto builder = plots::figure::xy().line("Test", x, x);
-    plots::figure fig = builder;
-    plots::matrix grid({fig, fig});
+    const auto builder = plots::figure::xy().line("Test", x, x);
+    const plots::figure fig = builder;
     open(builder);
-    open(std::as_const(builder));
-    open(std::move(std::as_const(builder))); /* A const object cannot be moved from. */
     open(fig);
-    open(std::as_const(fig));
-    open(grid);
-    open(std::as_const(grid));
-    EXPECT_EQ(builder.lines().size(), 1u);
-    EXPECT_EQ(fig.lines().size(), 1u);
-    EXPECT_EQ(grid.size(), 2u);
-
-    open(std::move(builder)); /* Hands over the figure part, just as moving the figure does. */
-    open(std::move(fig));
-    open(std::move(grid));
-    EXPECT_TRUE(builder.lines().empty());
-    EXPECT_TRUE(fig.lines().empty());
-    EXPECT_EQ(grid.size(), 0u);
-
-    open(plots::figure::xy().line("Test", x, x));
+    open(plots::matrix({fig, fig}));
     open(plots::figure::xyz().line("Path", x, x, x));
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
@@ -177,7 +151,7 @@ TEST(Export, FailureNamesTheOperation)
     std::string message;
     try
     {
-        plots::save(fig, "test", dir, {.width = 64, .height = 64});
+        plots::implot::save(fig, "test", dir, {.width = 64, .height = 64});
     }
     catch (const std::runtime_error &error)
     {

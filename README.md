@@ -1,9 +1,9 @@
 # astro-plot
 
-A C++23 plotting library for research. It draws lines, points, vector fields, reference lines and text in 2D and 3D, with playback, an interactive window and PNG export. Plotly can draw the same figure as a page for the browser.
+A C++23 plotting library for research. It draws lines, points, vector fields, reference lines and text in 2D and 3D, with playback. Plotly shows a figure as a page in the browser. ImPlot shows the same figure in a window or saves it as a PNG file.
 
 ```cpp
-#include "plots/implot.h"
+#include "plots/plotly.h"
 
 int main()
 {
@@ -13,37 +13,31 @@ int main()
     const plots::series time("Time", t, "s");
     const plots::series energy("Kinetic", k, "J");
     const auto fig = plots::figure::xy().line(time, energy);
-    fig.show();
+    fig.show(); // opens in the browser
 }
 ```
 
-The figure does not know who draws it, so the same one also goes to Plotly:
-
-```cpp
-#include "plots/plotly.h"
-
-plots::plotly::show(fig);                          // open it in the browser
-plots::plotly::save(fig, "energy.html", "output"); // or write the page to a file
-```
-
-A program that links both can use the same call for either one. A window or browser tab holds only the plot
-until you ask for more:
+The figure does not know who draws it. A program that links both backends chooses with one word, and Plotly is
+the default. A browser tab or window holds only the plot until you ask for more:
 
 ```cpp
 #include "plots/backend.h"
 
 const plots::window controls{.playback = true, .toolbar = true, .hover = true};
-fig.show(controls);                                                 // ImPlot
-fig.show({.backend = plots::backend::plotly, .window = controls});  // Plotly
+fig.show(controls);                                                 // Plotly
+fig.show({.backend = plots::backend::implot, .window = controls});  // ImPlot
+
+fig.save("energy", "output");                                       // Plotly, output/energy.html
+fig.save("energy", "output", {.backend = plots::backend::implot});  // ImPlot, output/energy.png
 ```
 
 The [plotting guide](doc/plotting.md) covers series, styles, axes, matrices, playback and export.
 
 ## When a call returns
 
+- **Plotly page:** `show()` opens the plot in the browser and returns right away, so your program keeps running. `save()` returns once the page is written.
 - **ImPlot window:** `show()` opens a window and blocks. Your program continues when the window is closed. Call it on the main thread.
 - **ImPlot picture:** `save()` opens no window. It returns once the PNG is written.
-- **Plotly page:** `show()` opens the plot in the browser and returns right away, so your program keeps running. `save()` returns once the page is written.
 
 ## Build and test
 

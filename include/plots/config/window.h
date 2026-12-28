@@ -17,7 +17,7 @@ namespace plots
  *
  *   const plots::window controls{.playback = true, .hover = true};
  *   orbit.show(controls);
- *   orbit.show({.backend = plots::backend::plotly, .window = controls});
+ *   orbit.show({.backend = plots::backend::implot, .window = controls});
  *
  * What a plot should keep in any window belongs to the figure instead, such as grid(false).
  */

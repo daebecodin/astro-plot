@@ -39,7 +39,7 @@ void show(const matrix &layout, const window &settings = {});
 
 /*
  * The same for one figure, which is a matrix with one cell. The calls name their namespace, because
- * plots/implot.h has functions with the same names for a matrix.
+ * plots has functions with the same names for a matrix.
  */
 
 [[nodiscard]] inline std::string json(const figure &fig, const window &settings = {})
@@ -60,3 +60,23 @@ inline void show(const figure &fig, const window &settings = {})
     plotly::show(matrix(1, 1, {fig}), settings);
 }
 } // namespace plots::plotly
+
+namespace plots
+{
+static_assert(default_backend == backend::plotly, "The functions below open the default backend");
+
+/** Open the plots with the default backend. plots/backend.h adds a version that takes another one. */
+inline void show(const matrix &layout, const window &settings = {})
+{
+    plotly::show(layout, settings);
+}
+inline void show(const figure &fig, const window &settings = {})
+{
+    plotly::show(fig, settings);
+}
+
+template <class Plot> void detail::displayable<Plot>::show(const window &settings) const
+{
+    plotly::show(plot(), settings);
+}
+} // namespace plots

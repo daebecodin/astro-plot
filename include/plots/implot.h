@@ -107,24 +107,6 @@ class playback
     bool playing_{true};
 };
 
-/** Blocking standalone window. Call on the main thread outside an existing GUI host. */
-void show(matrix layout, window settings = {});
-/// Display the supplied layout in a blocking standalone window.
-inline void show(figure fig, window settings = {})
-{
-    matrix layout(1, 1);
-    layout.add(std::move(fig));
-    show(std::move(layout), settings);
-}
-
-/* Defined here because plots::show() needs the complete figure and matrix classes. */
-template <class Plot>
-template <class Self>
-void detail::displayable<Plot>::show(this Self &&self, const window &settings)
-{
-    plots::show(as_plot(std::forward<Self>(self)), settings);
-}
-
 struct image_options
 {
     int width = 1600, height = 1000;
@@ -132,6 +114,19 @@ struct image_options
     double fraction = 1;
     window settings{};
 };
+
+/** The backend that draws in a window of its own. */
+namespace implot
+{
+/** Blocking standalone window. Call on the main thread outside an existing GUI host. */
+void show(matrix layout, window settings = {});
+/// Display one figure in a blocking standalone window.
+inline void show(figure fig, window settings = {})
+{
+    matrix layout(1, 1);
+    layout.add(std::move(fig));
+    implot::show(std::move(layout), std::move(settings));
+}
 
 /** Render a PNG offscreen. The filename is relative to the supplied directory. */
 void save(matrix layout, std::filesystem::path name, const std::filesystem::path &directory,
@@ -143,20 +138,7 @@ inline void save(figure fig, std::filesystem::path name, const std::filesystem::
 {
     matrix layout(1, 1);
     layout.add(std::move(fig));
-    save(std::move(layout), std::move(name), directory, std::move(options));
+    implot::save(std::move(layout), std::move(name), directory, std::move(options));
 }
-
-/**
- * The same functions under a name that says which backend draws.
- *
- *   plots::show(fig);          opens an ImPlot window
- *   plots::implot::show(fig);  calls exactly the same function
- *
- * A using-declaration covers only the overloads declared above it, so keep this at the end.
- */
-namespace implot
-{
-using plots::save;
-using plots::show;
 } // namespace implot
 } // namespace plots

@@ -608,16 +608,27 @@ TEST_F(PlotlyShow, OpensThePageWithoutWaiting)
 
 TEST_F(PlotlyShow, ReportsAMissingOpener)
 {
-    try
-    {
-        plots::plotly::show(figure::xy().line("A", t, e));
-        FAIL() << "There is no program to open the page";
-    }
-    catch (const std::runtime_error &error)
-    {
-        const std::string message = error.what();
-        const auto page = message.substr(message.find("The page is in ") + 15);
-        EXPECT_TRUE(std::filesystem::remove(page)) << message;
-    }
+    const auto fig = figure::xy().line("A", t, e);
+    const plots::window controls{.toolbar = true};
+    const auto check = [](auto show) {
+        try
+        {
+            show();
+            ADD_FAILURE() << "There is no program to open the page";
+        }
+        catch (const std::runtime_error &error)
+        {
+            const std::string message = error.what();
+            const auto page = message.substr(message.find("The page is in ") + 15);
+            EXPECT_TRUE(std::filesystem::remove(page)) << message;
+        }
+    };
+    check([&] { plots::plotly::show(fig); });
+    /* Without a backend, every spelling opens a page. */
+    check([&] { fig.show(); });
+    check([&] { fig.show(controls); });
+    check([&] { fig.show({.toolbar = true}); });
+    check([&] { plots::show(fig, controls); });
+    check([&] { plots::matrix({fig, fig}).show(); });
 }
 } // namespace

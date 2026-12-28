@@ -19,7 +19,7 @@ optional unit symbol. Copies share immutable numerical storage. A [group](../inc
 can hold series with a shared x axis or complete datasets with their own coordinates.
 
 ```cpp
-#include "plots/implot.h"
+#include "plots/plotly.h"
 
 int main()
 {
@@ -39,7 +39,7 @@ int main()
 }
 ```
 
-This draws one figure titled **Energy vs Time**. Its axes read **Time (s)** and
+This opens one figure titled **Energy vs Time** in the browser. Its axes read **Time (s)** and
 **Energy (J)**. The legend lists **Kinetic**, **Potential** and **Total**.
 All three curves share the same time buffer. Use `.animate(time, 8)` to reuse
 it for playback as well. Each curve remains individually selectable by name
@@ -256,7 +256,7 @@ auto orbit = plots::figure::xy()
     .scatter("Samples", xs, ys).marker(plots::marker::diamond, 5)
     .color_by(speed).colormap(plots::viridis).clim(25, 35).colorbar()
     .equal();
-plots::show(orbit);
+plots::implot::show(orbit); // Plotly cannot color points by a value yet
 ```
 
 The path is orange. The diamonds show speed using the **Speed (km/s)** scale.
@@ -391,12 +391,12 @@ int main()
     auto curve = plots::figure::xyz().title("Space and time")
         .line("A", x, y, t).animate(t, 8);
 
-    plots::show(plots::matrix({path, curve}));
+    plots::implot::show(plots::matrix({path, curve})); // Plotly has no focus yet
 }
 ```
 
-Use `plots::show(path)` to open one figure. `plots::implot::show` and `plots::implot::save` are the
-same functions under a name that says which backend draws. Call on the main thread. The standalone
+Use `plots::implot::show(path)` to open one figure and `plots::implot::save(path, "path.png", "output")` to
+write a picture. Call on the main thread. The standalone
 host owns an SDL3 window and renderer and blocks until closed. An existing host with ImGui, ImPlot and ImPlot3D
 contexts can retain a `plots::playback` and call `draw()` inside an ImGui window.
 
@@ -450,14 +450,28 @@ All four take the [window settings](#window-figure-and-data-settings) as their l
 #include "plots/backend.h"   // link plots_gui and plots_plotly
 
 plots::display options{.window = {.playback = true}};
-fig.show(options);                            // ImPlot, the default
-options.backend = plots::backend::plotly;
-fig.show(options);                            // Plotly, with the same settings
-plots::matrix({path, curve}).show({.backend = plots::backend::plotly});
+fig.show(options);                            // Plotly, the default
+options.backend = plots::backend::implot;
+fig.show(options);                            // ImPlot, with the same settings
+plots::matrix({path, curve}).show({.backend = plots::backend::implot});
+
+fig.save("energy", "output");                 // Plotly, output/energy.html
+fig.save("energy", "output", {.backend = plots::backend::implot, .width = 1600, .height = 1000}); // energy.png
 ```
 
-`plots::show(fig, options)` does the same. `fig.show()` and `fig.show(controls)` always open ImPlot. A program
-that links only one backend uses `plots::implot::show(fig, controls)` or `plots::plotly::show(fig, controls)`.
+`plots::show(fig, options)` and `plots::save(fig, name, directory, options)` do the same. A program that links
+only Plotly includes `plots/plotly.h` and has `fig.show()` and `fig.show(controls)`. Each backend also has its own
+functions, such as `plots::implot::show(fig, controls)` and `plots::plotly::save(fig, name, directory)`.
+
+| [Save option](../include/plots/config/display.h) | Default | Meaning |
+|---|---|---|
+| `backend` | `plots::backend::plotly` | Plotly writes `.html` and ImPlot `.png`. The other ending is an error |
+| `window` | only the plot | The settings of the window or page |
+| `width`, `height` | 1600, 1000 | Size in pixels, only for PNG files |
+| `transparent` | off | No background, only for PNG files |
+| `fraction` | 1 | Which moment of an animation, from 0 to 1, only for PNG files |
+
+Setting one of the last three rows for a page is an error, so nothing is ignored without telling you.
 
 An ImPlot window blocks until it is closed, and a page returns right away. If the chosen backend cannot draw
 the figure, the call throws `std::invalid_argument`, so a program can catch it and offer the other one.
@@ -593,8 +607,8 @@ A window shows only the plot until you ask for more. Both backends take the same
 
 ```cpp
 const plots::window controls{.playback = true, .toolbar = true, .hover = true};
-fig.show(controls);                                                 // ImPlot
-fig.show({.backend = plots::backend::plotly, .window = controls});  // Plotly
+fig.show(controls);                                                 // Plotly
+fig.show({.backend = plots::backend::implot, .window = controls});  // ImPlot
 ```
 
 | [Window field](../include/plots/config/window.h) | Default | ImPlot | Plotly |
@@ -629,7 +643,7 @@ const auto key = plots::legend().position(plots::position::bottom_left)
     .horizontal().padding(6).spacing(8).size(14).interactive().highlight();
 fig.legend(key).grid();
 constexpr plots::theme midnight{.window = {12, 15, 22}, .plot = {17, 20, 27}};
-plots::show(fig, {.toolbar = true, .theme = midnight});
+plots::implot::show(fig, {.toolbar = true, .theme = midnight}); // Plotly has no legend settings yet
 ```
 
 Use `matrix.legend(key)` for one shared legend. Positions cover the corners, edge centers and center.
