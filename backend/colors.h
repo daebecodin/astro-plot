@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "appearance.h"
 #include "figure.h"
 #include "markers.h"
 #include <imgui.h>
@@ -196,30 +197,6 @@ inline ImPlotColormap colormap_id(palette map, bool reverse)
     }
     const bool categorical = map == deep || map == pastel || map == paired;
     return ImPlot::AddColormap(name.c_str(), colors.data(), count, categorical);
-}
-
-/// Resolve the stroke width in pixels.
-inline float line_width(const style &appearance)
-{
-    return appearance.width().value_or(style_defaults::width);
-}
-
-/// Resolve the marker radius in pixels.
-inline float marker_radius(const style &appearance)
-{
-    return appearance.marker_size().value_or(style_defaults::marker_size);
-}
-
-/// Resolve the stroke opacity.
-inline float line_alpha(const style &appearance)
-{
-    return appearance.opacity().value_or(style_defaults::opacity);
-}
-
-/// Resolve marker opacity with the line opacity as fallback.
-inline float marker_alpha(const style &appearance)
-{
-    return appearance.marker_opacity().value_or(line_alpha(appearance));
 }
 
 /** Combine the item's opacity with one sample's override. An empty channel changes nothing. */

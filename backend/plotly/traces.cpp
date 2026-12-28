@@ -1,0 +1,285 @@
+/** @file
+ * Describe the lines and points of a figure, with their dashes and markers.
+ */
+#include "backend/appearance.h"
+#include "backend/stroke.h"
+#include "config/theme.h"
+#include "detail/range_views.h"
+#include "parts.h"
+#include "schema.h"
+
+#include <limits>
+#include <utility>
+#include <vector>
+
+namespace plots::plotly
+{
+namespace
+{
+void check_item(const detail::item_style &item)
+{
+    const auto &ink = item.appearance;
+    reject_used({{item.mapped != nullptr, "color_by()"},
+                 {ink.points() != nullptr, "points() and size_by()"},
+                 {ink.tooltip() != nullptr, "tooltip()"}});
+}
+
+/// Choose the closest of the few dash patterns that Plotly has in 3D.
+const char *closest_dash(pattern preset)
+{
+    switch (preset)
+    {
+    case pattern::solid:
+        return value::solid;
+    case pattern::dotted:
+    case pattern::dense_dot:
+    case pattern::loose_dot:
+        return value::dotted;
+    case pattern::dashdot:
+    case pattern::dashdotdot:
+        return value::dashdot;
+    case pattern::long_dash:
+        return value::long_dash;
+    default:
+        return value::dashed;
+    }
+}
+
+/// Write the dash and gap lengths of a preset, such as "8px,4px". In 3D, Plotly accepts only names.
+std::string dash(pattern preset, bool spatial)
+{
+    if (spatial || preset == pattern::solid)
+    {
+        return closest_dash(preset);
+    }
+    std::string result;
+    for (const int length : detail::lengths(preset))
+    {
+        result += std::format("{}{}px", result.empty() ? "" : ",", length);
+    }
+    return result;
+}
+
+/// Name the marker shape on a flat plot.
+const char *flat_symbol(marker shape)
+{
+    switch (shape)
+    {
+    case marker::square:
+        return value::square;
+    case marker::diamond:
+        return value::diamond;
+    case marker::up:
+        return value::triangle_up;
+    case marker::down:
+        return value::triangle_down;
+    case marker::left:
+        return value::triangle_left;
+    case marker::right:
+        return value::triangle_right;
+    case marker::cross:
+        return value::thin_x;
+    case marker::plus:
+        return value::thin_plus;
+    case marker::asterisk:
+        return value::asterisk;
+    case marker::vertical:
+        return value::vertical;
+    case marker::horizontal:
+        return value::horizontal;
+    case marker::star:
+        return value::star;
+    case marker::pentagon:
+        return value::pentagon;
+    case marker::hexagon:
+        return value::hexagon;
+    default:
+        return value::circle;
+    }
+}
+
+/** A marker shape that Plotly has in 3D. */
+struct spatial_symbol
+{
+    const char *filled;
+    const char *hollow; /**< Null for shapes made of strokes, which have no inside. */
+    float growth;       /**< How many times wider than asked Plotly draws it, measured in version 4.4.0. */
+};
+
+/// Choose the closest of the few marker shapes that Plotly has in 3D.
+constexpr spatial_symbol closest_symbol(marker shape)
+{
+    switch (shape)
+    {
+    case marker::square:
+        return {value::square, value::open_square, 1.9f};
+    case marker::diamond:
+    case marker::up:
+    case marker::down:
+    case marker::left:
+    case marker::right:
+        return {value::diamond, value::open_diamond, 2.2f};
+    case marker::cross:
+    case marker::asterisk:
+        return {value::x, nullptr, 3.9f};
+    case marker::plus:
+    case marker::vertical:
+    case marker::horizontal:
+        return {value::plus, nullptr, 2.1f};
+    default:
+        return {value::circle, value::open_circle, 1.8f};
+    }
+}
+
+object line_look(const plots::style &ink, rgb color, bool spatial)
+{
+    return {{key::color, css(color, detail::line_alpha(ink))},
+            {key::width, detail::line_width(ink)},
+            {key::dash, dash(ink.pattern().value_or(pattern::solid), spatial)}};
+}
+
+/** The colors of a marker and its width in pixels. Our marker size is a radius. */
+struct marker_paint
+{
+    rgb fill, edge;
+    float diameter;
+};
+
+marker_paint paint(const plots::style &ink, rgb color)
+{
+    return {ink.marker_fill().value_or(color), ink.marker_edge().value_or(color), 2 * detail::marker_radius(ink)};
+}
+
+object flat_marker(const plots::style &ink, rgb color)
+{
+    const auto [fill, edge, diameter] = paint(ink, color);
+    return {{key::symbol, flat_symbol(ink.marker().value_or(marker::circle))},
+            {key::size, diameter},
+            {key::color, css(fill, ink.is_hollow() ? 0 : 1)}};
+}
+
+/// In 3D, a hollow marker is a shape of its own. Its color is the color of the edge.
+object spatial_marker(const plots::style &ink, rgb color)
+{
+    const auto [fill, edge, diameter] = paint(ink, color);
+    const auto [filled, hollow, growth] = closest_symbol(ink.marker().value_or(marker::circle));
+    const bool only_edge = ink.is_hollow() || !hollow;
+    return {{key::symbol, only_edge && hollow ? hollow : filled},
+            {key::size, diameter / growth},
+            {key::color, css(only_edge ? edge : fill)}};
+}
+
+/// Describe a marker. The opacity stays out of the colors, because Plotly ignores it there in 3D.
+object marker_look(const plots::style &ink, rgb color, bool spatial)
+{
+    object look = spatial ? spatial_marker(ink, color) : flat_marker(ink, color);
+    look[key::opacity] = detail::marker_alpha(ink);
+    look[key::line] = {{key::color, css(paint(ink, color).edge)},
+                       {key::width, ink.marker_width().value_or(detail::line_width(ink))}};
+    return look;
+}
+
+/// Check whether an item shows markers. A line of a single sample is drawn as a point.
+bool has_markers(const detail::item_style &item, std::size_t count)
+{
+    const auto &ink = item.appearance;
+    if (ink.marker() == marker::none || std::cmp_greater_equal(ink.marker_offset().value_or(0), count))
+    {
+        return false;
+    }
+    return !detail::marks_endpoint(item) || count == 1;
+}
+
+bool marks_every_sample(const plots::style &ink)
+{
+    return ink.marker_every().value_or(1) == 1 && ink.marker_offset().value_or(0) == 0;
+}
+
+const char *mode(bool line, bool markers)
+{
+    if (line)
+    {
+        return markers ? value::lines_and_markers : value::lines;
+    }
+    return markers ? value::markers : value::nothing;
+}
+
+/**
+ * Pick the samples that carry a marker, each followed by a gap.
+ *
+ * The gap is a NaN, which becomes null in the page. It stops Plotly from connecting the picked samples,
+ * so that a trace can show its line in the legend without drawing it.
+ */
+std::vector<double> marked_samples(samples values, const plots::style &ink)
+{
+    std::vector<double> result;
+    const auto first = ink.marker_offset().value_or(0), step = ink.marker_every().value_or(1);
+    for (const auto i : detail::strided_indices(first, values.size(), step))
+    {
+        result.push_back(values[i]);
+        result.push_back(std::numeric_limits<double>::quiet_NaN());
+    }
+    return result;
+}
+
+/// Store every coordinate, or only those of the marked samples. A missing sample (NaN) becomes a gap.
+void add_coordinates(object &trace, const detail::curve &data, const plots::style &ink, bool only_marked)
+{
+    const auto store = [&](const char *name, samples values) {
+        trace[name] = only_marked ? object(marked_samples(values, ink)) : object(values);
+    };
+    const auto [x, y, z] = data.coordinates();
+    store(key::x, x);
+    store(key::y, y);
+    if (!z.empty())
+    {
+        store(key::z, z);
+    }
+}
+
+/// Describe one line or set of points.
+void add_item(object &result, const detail::curve &data, const detail::item_style &item, rgb cycle_color,
+              bool spatial)
+{
+    const auto &ink = item.appearance;
+    const auto color = ink.color().value_or(cycle_color);
+    const bool line = item.kind == detail::primitive::line && ink.pattern() != pattern::none;
+    const bool markers = has_markers(item, data.x.size());
+    const bool only_marked = markers && !marks_every_sample(ink);
+
+    object trace{{key::type, spatial ? value::scatter3d : value::scatter}, {key::name, data.label}};
+    if (line)
+    {
+        trace[key::line] = line_look(ink, color, spatial);
+    }
+    if (line && only_marked)
+    {
+        /* The line needs every sample and the markers do not. Two traces then share one legend entry. */
+        trace[key::legend_group] = data.label;
+        auto &whole = result.emplace_back(trace);
+        whole[key::mode] = value::lines;
+        whole[key::show_legend] = false;
+        add_coordinates(whole, data, ink, false);
+    }
+    if (markers)
+    {
+        trace[key::marker] = marker_look(ink, color, spatial);
+    }
+    trace[key::mode] = mode(line, markers);
+    add_coordinates(trace, data, ink, only_marked);
+    result.push_back(std::move(trace));
+}
+} // namespace
+
+object traces(const figure &fig)
+{
+    auto result = object::array();
+    for (const auto &[i, line] : detail::enumerate(fig.lines()))
+    {
+        const auto &item = fig.styles()[i];
+        check_item(item);
+        add_item(result, *line, item, theme::dark.series_color(i), fig.spatial());
+    }
+    return result;
+}
+} // namespace plots::plotly

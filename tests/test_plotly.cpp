@@ -66,7 +66,7 @@ TEST_F(Plotly, DescribesLinesAndPoints)
     EXPECT_EQ(line["x"], json(t));
     EXPECT_EQ(line["y"], json(e));
     EXPECT_FALSE(line.contains("z"));
-    EXPECT_EQ(line["line"], json({{"color", "#ff0000"}, {"width", 3}}));
+    EXPECT_EQ(line["line"], json({{"color", "#ff0000"}, {"width", 3}, {"dash", "solid"}}));
 
     EXPECT_EQ(points["mode"], "markers");
     EXPECT_EQ(points["marker"]["size"], 10) << "A radius of 5 pixels is 10 wide";
@@ -93,6 +93,91 @@ TEST_F(Plotly, KeepsEqualScaleInBothDimensions)
     EXPECT_EQ(parse(figure::xyz().line("A", t, e, t))["layout"]["scene"]["aspectmode"], "cube");
 }
 
+TEST_F(Plotly, PlacesLimitsAndTicks)
+{
+    const auto axis = [](const figure &fig, const char *name) { return parse(fig)["layout"][name]; };
+    const auto flat = [] { return figure::xy().line("A", t, e); };
+
+    EXPECT_EQ(axis(flat().ylim(2, 8), "yaxis")["range"], json({2., 8.}));
+    EXPECT_EQ(axis(flat().ylim(2, 8).inverty(), "yaxis")["range"], json({8., 2.}));
+    EXPECT_EQ(axis(flat().inverty(), "yaxis")["autorange"], "reversed");
+    EXPECT_FALSE(axis(flat().fity(false), "yaxis").contains("range")) << "The first view always fits";
+
+    /* On a log axis, Plotly takes limits as powers of ten, but ticks as plain values. */
+    const auto decades = flat().logx().xlim(10, 1000).xbounds(1, 10000).xticks({10, 100}, {"ten", "hundred"});
+    auto log = axis(decades, "xaxis");
+    EXPECT_EQ(log["range"], json({1., 3.}));
+    EXPECT_EQ(log["minallowed"], 0);
+    EXPECT_EQ(log["maxallowed"], 4);
+    EXPECT_EQ(log["tickvals"], json({10., 100.}));
+    EXPECT_EQ(log["ticktext"], json({"ten", "hundred"}));
+
+    EXPECT_EQ(axis(flat().xformat(plots::format::general, 4), "xaxis")["tickformat"], ".4~g");
+    EXPECT_EQ(axis(flat().xformat(plots::format::fixed, 1), "xaxis")["tickformat"], ".1f");
+    EXPECT_EQ(axis(flat().xformat(plots::format::scientific, 3), "xaxis")["tickformat"], ".3e");
+    EXPECT_EQ(axis(flat(), "xaxis")["showgrid"], true);
+    EXPECT_EQ(axis(flat().grid(false), "xaxis")["showgrid"], false);
+    EXPECT_EQ(parse(figure::xyz().line("A", t, e, t).zlim(0, 5))["layout"]["scene"]["zaxis"]["range"], json({0., 5.}));
+}
+
+/** Plotly takes exact dash lengths and all our markers in 2D. In 3D it has a few of each, so the closest is used. */
+TEST_F(Plotly, KeepsDashesAndMarkers)
+{
+    const auto dashes = plots::style().color(plots::blue).opacity(.5f).pattern(plots::pattern::dashdot);
+    const auto ink = plots::style(dashes).marker(plots::marker::up, 3);
+    auto flat = parse(figure::xy().line("A", t, e, ink))["data"][0];
+    EXPECT_EQ(flat["mode"], "lines+markers");
+    EXPECT_EQ(flat["line"]["dash"], "8px,4px,2px,4px");
+    EXPECT_EQ(flat["line"]["color"], "rgba(0, 0, 255, 0.5)");
+    EXPECT_EQ(flat["marker"]["symbol"], "triangle-up");
+
+    auto spatial = parse(figure::xyz().line("A", t, e, t, ink))["data"][0];
+    EXPECT_EQ(spatial["line"]["dash"], "dashdot");
+    EXPECT_EQ(spatial["marker"]["symbol"], "diamond");
+    EXPECT_LT(spatial["marker"]["size"], flat["marker"]["size"]) << "Plotly draws 3D markers wider than asked";
+    const auto ring = figure::xyz().scatter("A", t, e, t).style(plots::style().hollow().marker_edge(plots::red));
+    EXPECT_EQ(parse(ring)["data"][0]["marker"]["symbol"], "circle-open");
+    EXPECT_EQ(parse(ring)["data"][0]["marker"]["color"], "#ff0000");
+
+    const auto hidden = plots::style().pattern(plots::pattern::none);
+    EXPECT_EQ(parse(figure::xy().line("A", t, e, hidden))["data"][0]["mode"], "none");
+    EXPECT_EQ(parse(figure::xy().scatter("A", t, e).marker(plots::marker::none))["data"][0]["mode"], "none");
+    const double one[]{1};
+    EXPECT_EQ(parse(figure::xy().line("A", one, one))["data"][0]["mode"], "lines+markers") << "One sample has no line";
+}
+
+TEST_F(Plotly, SeparatesFillAndEdge)
+{
+    const auto look = [](const plots::style &ink) {
+        return parse(figure::xy().scatter("A", t, e, ink))["data"][0]["marker"];
+    };
+    const auto red = plots::style().color(plots::red);
+    auto filled = look(plots::style(red).marker_fill(plots::white).marker_width(2).marker_opacity(.5f));
+    EXPECT_EQ(filled["color"], "#ffffff");
+    EXPECT_EQ(filled["line"], json({{"color", "#ff0000"}, {"width", 2}}));
+    EXPECT_EQ(filled["opacity"], .5) << "Plotly ignores opacity inside a 3D marker color";
+    EXPECT_EQ(look(plots::style(red).hollow())["color"], "rgba(255, 0, 0, 0)");
+}
+
+/** Every second marker still needs the whole line, so the page gets a second trace without a legend entry. */
+TEST_F(Plotly, MarksOnlyChosenSamples)
+{
+    const std::vector<double> x{0, 1, 2, 3, 4};
+    const auto ink = plots::style().marker_every(2).marker_offset(1);
+    auto line = parse(figure::xy().line("A", x, x, ink))["data"];
+    ASSERT_EQ(line.size(), 2);
+    EXPECT_EQ(line[0]["mode"], "lines");
+    EXPECT_EQ(line[0]["x"], json(x));
+    EXPECT_EQ(line[0]["showlegend"], false);
+    EXPECT_EQ(line[1]["x"], json({1, nullptr, 3, nullptr})) << "The gaps keep the markers unconnected";
+    EXPECT_EQ(line[0]["legendgroup"], line[1]["legendgroup"]);
+
+    EXPECT_EQ(parse(figure::xy().scatter("A", x, x, ink))["data"].size(), 1);
+    auto late = parse(figure::xy().line("A", x, x, plots::style().marker_offset(9)))["data"];
+    ASSERT_EQ(late.size(), 1);
+    EXPECT_EQ(late[0]["mode"], "lines") << "No sample is left to mark";
+}
+
 TEST_F(Plotly, DrawsMissingSamplesAsGaps)
 {
     const std::vector<double> gap{1, std::numeric_limits<double>::quiet_NaN(), 3};
@@ -102,7 +187,6 @@ TEST_F(Plotly, DrawsMissingSamplesAsGaps)
 /** Every setting the page would lose must be reported by name. */
 TEST_F(Plotly, NamesWhatItCannotDraw)
 {
-    using plots::style;
     const auto flat = [] { return figure::xy().line("A", t, e); };
     const auto dots = [] { return figure::xy().scatter("A", t, e); };
     const auto space = [](plots::view start = {}) { return figure::xyz(start).line("A", t, e, t); };
@@ -118,22 +202,10 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
         {flat().focus("A", 1), "focus()"},
         {space().box_scale(1, 2, 1), "box_scale()"},
         {space({.elevation = 10}), "start view"},
-        {flat().grid(false), "grid lines"},
         {flat().legend(plots::legend().horizontal()), "legend settings"},
         {flat().symlogy(), "symlog"},
-        {flat().xlim(0, 1), "axis limits"},
-        {space().zbounds(0, 1), "zoom limits"},
         {flat().yzoom(1, 2), "zoom limits"},
-        {flat().invertx(), "inverted"},
-        {flat().fity(false), "fitting"},
-        {flat().xticks({1, 2}), "ticks"},
-        {flat().yformat(plots::format::fixed), "tick formats"},
-        {flat().style(style().opacity(.5f)), "opacity"},
-        {flat().style(style().pattern(plots::pattern::dashed)), "dashed"},
-        {flat().marker(plots::marker::circle), "markers on lines"},
-        {flat().style(style().marker_every(2)), "markers on lines"},
-        {dots().marker(plots::marker::star), "marker shapes"},
-        {dots().style(style().hollow()), "marker fill"},
+        {flat().xticks({1, 2}, {}, true), "custom ticks next to"},
     };
     for (const auto &[fig, name] : cases)
     {
