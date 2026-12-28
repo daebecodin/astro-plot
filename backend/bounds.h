@@ -26,6 +26,12 @@ inline const axis &axis_of(const figure &fig, std::size_t dimension)
     return dimension == 0 ? fig.xaxis() : dimension == 1 ? fig.yaxis() : fig.zaxis();
 }
 
+/// Check whether an axis has a logarithmic scale.
+inline bool is_log(const axis &settings)
+{
+    return settings.scaling == scale::logarithmic;
+}
+
 /// Visit the 2D figures of a matrix. Only their axes can be linked.
 inline auto flat_figures(const matrix &layout)
 {
@@ -75,7 +81,7 @@ inline box_bounds data_bounds(const figure &fig)
         const auto &settings = axis_of(fig, i);
         limits bounds = empty_range;
         extend_bounds(bounds, fig, i);
-        const auto shown = shown_range(bounds, settings.scaling == scale::logarithmic);
+        const auto shown = shown_range(bounds, is_log(settings));
         result[i] = settings.range.value_or(shown.value_or(limits{}));
     }
     return result;

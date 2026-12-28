@@ -43,14 +43,13 @@ template <bool spatial> void setup_ticks(int id, const axis_options &options)
     {
         const auto &ticks = *options.ticks;
         const auto n = static_cast<int>(ticks.values.size());
-        const auto *strings = ticks.names.empty() ? nullptr : ticks.names.data();
         if constexpr (spatial)
         {
-            ImPlot3D::SetupAxisTicks(id, ticks.values.data(), n, strings, ticks.keep);
+            ImPlot3D::SetupAxisTicks(id, ticks.values.data(), n, ticks.strings(), ticks.keep);
         }
         else
         {
-            ImPlot::SetupAxisTicks(id, ticks.values.data(), n, strings, ticks.keep);
+            ImPlot::SetupAxisTicks(id, ticks.values.data(), n, ticks.strings(), ticks.keep);
         }
     }
 }

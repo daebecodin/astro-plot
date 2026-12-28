@@ -61,7 +61,7 @@ std::optional<detail::axis_link> initial_link(const matrix &layout, std::size_t 
         {
             return detail::axis_link{*display.range, true};
         }
-        log = display.scaling == scale::logarithmic;
+        log = detail::is_log(display);
         detail::extend_bounds(bounds, fig, dimension);
     }
     return detail::shown_range(bounds, log).transform([](limits range) { return detail::axis_link{range, false}; });

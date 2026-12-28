@@ -112,7 +112,7 @@ struct axis_state
     void inherit(const series &source, const std::string &group_name = {})
     {
         const auto [source_name, source_unit] = source.labels();
-        if (display.scaling == scale::logarithmic)
+        if (logarithmic())
         {
             check_positive(source.values());
         }
@@ -175,8 +175,7 @@ struct axis_state
     /// Validate and store ordered limits in the current scale domain.
     void set_limits(double lower, double upper)
     {
-        throw_if(!valid_range(lower, upper, display.scaling == scale::logarithmic),
-                 "Expected finite increasing limits, positive for log axes");
+        throw_if(!valid_range(lower, upper, logarithmic()), "Expected finite increasing limits, positive for log axes");
         display.range = limits{lower, upper};
     }
 

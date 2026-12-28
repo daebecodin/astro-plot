@@ -478,7 +478,7 @@ class figure : public detail::displayable<figure>
         const auto has_bad_guide = [index](const auto &guide) {
             return guide.axis == index && guide.value <= 0;
         };
-        if (display.scaling == scale::logarithmic)
+        if (axes_[index].logarithmic())
         {
             return {};
         }

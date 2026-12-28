@@ -19,7 +19,7 @@ object note(const pane &place, const detail::anchored_text &from)
     const auto &fig = place.fig;
     const auto &look = from.appearance;
     const auto position = [&](std::size_t dimension) {
-        const bool log = detail::axis_of(fig, dimension).scaling == scale::logarithmic;
+        const bool log = detail::is_log(detail::axis_of(fig, dimension));
         return plotly::place(from.position[dimension], log);
     };
     const auto [right, down] = look.offset;

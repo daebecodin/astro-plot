@@ -59,7 +59,7 @@ limits with_margin(limits range)
 /// Find the range of linked axes that shows every sample with a small margin. An explicit range wins.
 std::optional<limits> whole_range(std::span<const figure *const> linked, std::size_t dimension)
 {
-    const bool log = detail::axis_of(*linked.front(), dimension).scaling == scale::logarithmic;
+    const bool log = detail::is_log(detail::axis_of(*linked.front(), dimension));
     limits bounds = detail::empty_range;
     for (const auto *fig : linked)
     {
@@ -128,7 +128,7 @@ void add_limits(object &result, std::optional<limits> range, const axis &setting
     }
     if (options.bounds)
     {
-        const auto [lower, upper] = place(*options.bounds, settings.scaling == scale::logarithmic);
+        const auto [lower, upper] = place(*options.bounds, detail::is_log(settings));
         result[key::smallest] = lower;
         result[key::largest] = upper;
     }
@@ -161,7 +161,7 @@ void add_ticks(object &result, const axis &settings, const detail::axis_options 
         return;
     }
     result[key::tick_format] = number_format(*options.numbers);
-    if (settings.scaling == scale::logarithmic && !options.ticks)
+    if (detail::is_log(settings) && !options.ticks)
     {
         result[key::most_ticks] = most_log_ticks;
     }
@@ -176,7 +176,7 @@ object axis_layout(const matrix &figures, const pane &place, std::size_t dimensi
     check_axis(settings, options);
     object result{{key::title, {{key::text, plain_text(settings.label)}}},
                   {key::color, css(colors.axis)},
-                  {key::type, settings.scaling == scale::logarithmic ? value::logarithmic : value::linear},
+                  {key::type, detail::is_log(settings) ? value::logarithmic : value::linear},
                   {key::show_grid, grid},
                   {key::show_zero, grid},
                   {key::show_tick_labels, fig.ticks_visible()}};

@@ -66,28 +66,12 @@ void legend_controls(legend &options)
     {
         options.position = static_cast<position>(location);
     }
-    bool horizontal = options.horizontal, toggle = options.interactive, hover = options.highlight;
-    if (ImGui::Checkbox("Horizontal", &horizontal))
-    {
-        options.horizontal = horizontal;
-    }
-    if (ImGui::Checkbox("Toggle visibility", &toggle))
-    {
-        options.interactive = toggle;
-    }
-    if (ImGui::Checkbox("Highlight", &hover))
-    {
-        options.highlight = hover;
-    }
-    float pad = options.padding, gap = options.spacing, size = options.size.value_or(ImGui::GetFontSize());
-    if (slide("Padding", pad, gap_range, "%.0f"))
-    {
-        options.padding = pad;
-    }
-    if (slide("Spacing", gap, gap_range, "%.0f"))
-    {
-        options.spacing = gap;
-    }
+    ImGui::Checkbox("Horizontal", &options.horizontal);
+    ImGui::Checkbox("Toggle visibility", &options.interactive);
+    ImGui::Checkbox("Highlight", &options.highlight);
+    slide("Padding", options.padding, gap_range, "%.0f");
+    slide("Spacing", options.spacing, gap_range, "%.0f");
+    float size = options.size.value_or(ImGui::GetFontSize());
     if (slide("Text size", size, text_range, "%.0f"))
     {
         options.size = size;
@@ -168,7 +152,7 @@ class controls
                 state.manual_zoom = false;
             }
         }
-        auto [lo, hi] = display.range.value_or(display.scaling == scale::logarithmic ? log_start : linear_start);
+        auto [lo, hi] = display.range.value_or(axis.logarithmic() ? log_start : linear_start);
         bool fixed = display.range.has_value();
         if (ImGui::Checkbox("Fixed range", &fixed))
         {
@@ -185,7 +169,7 @@ class controls
         {
             const bool lower = ImGui::InputDouble("Lower", &lo);
             const bool upper = ImGui::InputDouble("Upper", &hi);
-            if ((lower || upper) && valid_range(lo, hi, display.scaling == scale::logarithmic))
+            if ((lower || upper) && valid_range(lo, hi, axis.logarithmic()))
             {
                 axis.set_limits(lo, hi);
             }
