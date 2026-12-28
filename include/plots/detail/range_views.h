@@ -1,5 +1,5 @@
 /** @file
- * Loop views that every supported compiler can build.
+ * Loop views and range helpers that every supported compiler can build.
  * This header needs only the standard library.
  */
 #pragma once
@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <ranges>
 #include <utility>
+#include <vector>
 #include <version>
 
 namespace plots::detail
@@ -56,5 +57,18 @@ constexpr auto strided_indices(std::size_t first, std::size_t end, std::size_t s
     const auto count = remaining / step + (remaining % step != 0);
     return std::views::iota(0uz, count) | std::views::transform([=](std::size_t k) { return start + k * step; });
 #endif
+}
+
+/**
+ * Make a vector with the result of `change` for each element, in the same order.
+ *
+ *     const auto names = to_vector(labels, [](const std::string &label) { return label.c_str(); });
+ *
+ * Use it when a loop would only convert elements and append them. Keep the loop when it also skips
+ * elements, fills a second list or appends to something that is not a vector.
+ */
+template <std::ranges::viewable_range Range, class Change> constexpr auto to_vector(Range &&range, Change change)
+{
+    return std::forward<Range>(range) | std::views::transform(std::move(change)) | std::ranges::to<std::vector>();
 }
 } // namespace plots::detail

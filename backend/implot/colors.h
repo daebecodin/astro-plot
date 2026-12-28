@@ -5,6 +5,7 @@
 
 #include "backend/appearance.h"
 #include "backend/palettes.h"
+#include "detail/range_views.h"
 #include "figure.h"
 #include "markers.h"
 #include <imgui.h>
@@ -16,7 +17,6 @@
 #include <span>
 #include <string>
 #include <utility>
-#include <vector>
 
 namespace plots::detail
 {
@@ -90,11 +90,7 @@ inline ImPlotColormap colormap_id(palette map, bool reversed = false)
     {
         return existing;
     }
-    std::vector<ImVec4> colors;
-    for (const int color : palette_stops(map))
-    {
-        colors.push_back(rgba(from_hex(color)));
-    }
+    auto colors = to_vector(palette_stops(map), [](int color) { return rgba(from_hex(color)); });
     if (reversed)
     {
         std::ranges::reverse(colors);

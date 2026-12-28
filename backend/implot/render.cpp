@@ -54,12 +54,8 @@ std::optional<detail::axis_link> initial_link(const matrix &layout, std::size_t 
 {
     limits bounds = detail::empty_range;
     bool log = false;
-    for (const auto &fig : layout.figures())
+    for (const auto &fig : detail::flat_figures(layout))
     {
-        if (fig.spatial())
-        {
-            continue;
-        }
         const auto &display = detail::axis_of(fig, dimension);
         if (display.range)
         {

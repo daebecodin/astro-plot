@@ -5,6 +5,7 @@
 #include "backend/palettes.h"
 #include "backend/places.h"
 #include "config/theme.h"
+#include "detail/range_views.h"
 #include "parts.h"
 #include "schema.h"
 
@@ -38,17 +39,21 @@ std::vector<const figure *> linked_figures(const matrix &figures, const pane &pl
     {
         return {&fig};
     }
-    std::vector<const figure *> result;
-    for (const auto &other : figures.figures())
-    {
-        if (!other.spatial())
-        {
-            reject_used({{other.options(dimension).invert != fig.options(dimension).invert,
-                          "linked axes with different directions"}});
-            result.push_back(&other);
-        }
-    }
-    return result;
+    auto linked = detail::flat_figures(figures);
+    const bool turned = std::ranges::any_of(linked, [&](const figure &other) {
+        return other.options(dimension).invert != fig.options(dimension).invert;
+    });
+    reject_used({{turned, "linked axes with different directions"}});
+    return detail::to_vector(linked, [](const figure &other) { return &other; });
+}
+
+/// Leave some space on both sides of a range, so that no sample touches the edge of the plot.
+limits with_margin(limits range)
+{
+    constexpr double margin = .05; /* Share of the range that stays free on each side. */
+    const auto [lower, upper] = range;
+    const double space = margin * (upper - lower);
+    return {lower - space, upper + space};
 }
 
 /// Find the range of linked axes that shows every sample with a small margin. An explicit range wins.
@@ -64,15 +69,7 @@ std::optional<limits> whole_range(std::span<const figure *const> linked, std::si
         }
         detail::extend_bounds(bounds, *fig, dimension);
     }
-    const auto range = detail::shown_range(bounds, log);
-    if (!range)
-    {
-        return std::nullopt;
-    }
-    constexpr double margin = .05; /* Share of the range that stays free on each side. */
-    const auto [lower, upper] = place(*range, log);
-    const double space = margin * (upper - lower);
-    return limits{lower - space, upper + space};
+    return detail::shown_range(bounds, log).transform([&](limits range) { return with_margin(place(range, log)); });
 }
 
 /**
@@ -152,9 +149,10 @@ void add_ticks(object &result, const axis &settings, const detail::axis_options 
     {
         result[key::tick_mode] = value::listed;
         result[key::tick_values] = options.ticks->values;
-        for (const auto &label : options.ticks->labels)
+        /* Without labels, Plotly writes the numbers. */
+        if (const auto &labels = options.ticks->labels; !labels.empty())
         {
-            result[key::tick_labels].push_back(plain_text(label));
+            result[key::tick_labels] = detail::to_vector(labels, plain_text);
         }
     }
     if (!options.numbers)

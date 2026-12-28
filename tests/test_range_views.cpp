@@ -13,6 +13,7 @@ namespace
 {
 using plots::detail::enumerate;
 using plots::detail::strided_indices;
+using plots::detail::to_vector;
 
 TEST(RangeViews, EnumerateReachesTheOriginalElements)
 {
@@ -52,5 +53,15 @@ TEST(RangeViews, StridedIndicesAcceptAStepBeyondTheEnd)
 {
     constexpr auto step = static_cast<std::size_t>(std::numeric_limits<int>::max());
     EXPECT_EQ(std::ranges::to<std::vector<std::size_t>>(strided_indices(2, 5, step)), std::vector<std::size_t>{2});
+}
+
+/** The flat figures of a matrix are a filtered view, which has no size and cannot be const. */
+TEST(RangeViews, ToVectorKeepsTheOrderAndReachesTheOriginalElements)
+{
+    const std::vector<int> values{3, 1, 2};
+    auto odd = values | std::views::filter([](int value) { return value % 2 != 0; });
+    EXPECT_EQ(to_vector(odd, [](const int &value) { return &value; }),
+              (std::vector<const int *>{&values[0], &values[1]}));
+    EXPECT_TRUE(to_vector(std::vector<int>{}, [](int value) { return value; }).empty());
 }
 } // namespace

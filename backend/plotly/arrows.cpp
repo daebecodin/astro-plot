@@ -56,12 +56,7 @@ object packed(samples values)
         unit = std::isfinite(value) ? std::max(unit, std::abs(value)) : unit;
     }
     unit = unit > 0 ? unit : 1;
-    std::vector<float> small;
-    small.reserve(values.size());
-    for (const double value : values)
-    {
-        small.push_back(static_cast<float>(value / unit));
-    }
+    const auto small = detail::to_vector(values, [&](double value) { return static_cast<float>(value / unit); });
     return {{"unit", unit}, {"floats", base64(std::as_bytes(std::span(small)))}};
 }
 
@@ -83,12 +78,9 @@ object recording(const figure &fig, const detail::curve &positions, const detail
     }
     if (item.mapped)
     {
-        std::vector<double> colors;
-        for (const double value : item.mapped->field.values())
-        {
-            colors.push_back(place(value, fig.log_colors()));
-        }
-        result["colors"] = packed(colors);
+        const bool log = fig.log_colors();
+        result["colors"] =
+            packed(detail::to_vector(item.mapped->field.values(), [&](double value) { return place(value, log); }));
     }
     return result;
 }

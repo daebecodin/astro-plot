@@ -26,6 +26,12 @@ inline const axis &axis_of(const figure &fig, std::size_t dimension)
     return dimension == 0 ? fig.xaxis() : dimension == 1 ? fig.yaxis() : fig.zaxis();
 }
 
+/// Visit the 2D figures of a matrix. Only their axes can be linked.
+inline auto flat_figures(const matrix &layout)
+{
+    return layout.figures() | std::views::filter([](const figure &fig) { return !fig.spatial(); });
+}
+
 /** Accumulate one coordinate across datasets and panes, ignoring gaps and infinities. */
 inline void extend_bounds(limits &bounds, const figure &fig, std::size_t dimension)
 {

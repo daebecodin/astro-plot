@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../detail/range_views.h"
 #include "../detail/throw_if.h"
 #include "../detail/validation.h"
 #include "defaults.h"
@@ -54,10 +55,7 @@ struct tick_set
     /// Cache native string pointers after the owned labels reach their final storage.
     void index_labels()
     {
-        for (const auto &label : labels)
-        {
-            names.push_back(label.c_str());
-        }
+        names = to_vector(labels, [](const std::string &label) { return label.c_str(); });
     }
     /// Return native tick labels or a null pointer for automatic numbers.
     [[nodiscard]] auto strings() const

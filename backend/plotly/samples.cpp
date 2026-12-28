@@ -7,17 +7,13 @@
 
 #include <format>
 #include <limits>
+#include <ranges>
 
 namespace plots::plotly
 {
 std::vector<entry> every_sample(const drawn_item &item)
 {
-    std::vector<entry> result(item.data.x.size());
-    for (std::size_t i = 0; i < result.size(); ++i)
-    {
-        result[i].sample = i;
-    }
-    return result;
+    return detail::to_vector(std::views::iota(0uz, item.data.x.size()), [](std::size_t i) { return entry{i}; });
 }
 
 std::vector<entry> marked_with_gaps(const drawn_item &item)
