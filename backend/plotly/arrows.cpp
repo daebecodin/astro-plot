@@ -3,7 +3,6 @@
  */
 #include "backend/appearance.h"
 #include "backend/arrows.h"
-#include "backend/palettes.h"
 #include "base64.h"
 #include "config/theme.h"
 #include "detail/range_views.h"
@@ -202,24 +201,6 @@ object heads(std::span<const arrow> arrows, bool mapped)
     }
     return trace;
 }
-
-/// Make a legend entry that does not depend on the arrows, because those change their colors while playing.
-object legend_entry(const std::string &name, rgb color, float width, bool spatial)
-{
-    const auto nothing = object::array({nullptr});
-    object entry{{key::type, spatial ? value::scatter3d : value::scatter},
-                 {key::name, name},
-                 {key::legend_group, name},
-                 {key::mode, value::lines},
-                 {key::line, {{key::color, css(color)}, {key::width, width}}},
-                 {key::x, nothing},
-                 {key::y, nothing}};
-    if (spatial)
-    {
-        entry[key::z] = nothing;
-    }
-    return entry;
-}
 } // namespace
 
 void add_arrows(object &result, const pane &place, std::size_t index, const theme &colors)
@@ -232,10 +213,8 @@ void add_arrows(object &result, const pane &place, std::size_t index, const them
     const auto color = ink.color().value_or(colors.series_color(index));
     const auto width = detail::line_width(ink);
 
-    /* A mapped field shows the middle of its palette in the legend. */
-    const auto palette = detail::palette_stops(fig.colormap());
-    const auto swatch = mapped ? detail::from_hex(palette[palette.size() / 2]) : color;
-    result.push_back(legend_entry(positions.label, swatch, width, spatial));
+    const object line{{key::color, css(mapped ? middle_color(fig) : color)}, {key::width, width}};
+    result.push_back(legend_entry(positions.label, {{key::mode, value::lines}, {key::line, line}}, spatial));
 
     const auto add = [&](object trace, const char *show) {
         trace[key::name] = positions.label;

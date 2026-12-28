@@ -52,6 +52,17 @@ object traces(std::span<const pane> panes, bool shared_legend, const theme &colo
 /// Add the traces of one vector field.
 void add_arrows(object &result, const pane &place, std::size_t index, const theme &colors);
 
+/// Return the color that stands for a whole palette in the legend.
+rgb middle_color(const figure &fig);
+
+/**
+ * Make a trace that is only an entry in the legend.
+ *
+ * Arrows and items with changing colors need it, because Plotly has no single color for them. `look` holds the
+ * mode and the line or marker to show.
+ */
+object legend_entry(const std::string &name, const object &look, bool spatial);
+
 /// Describe everything around the data: titles, axes, colors and legends.
 object layout(const matrix &figures, std::span<const pane> panes, const window &settings);
 

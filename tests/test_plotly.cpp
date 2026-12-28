@@ -517,19 +517,90 @@ TEST_F(Plotly, SharesOneColorScale)
     EXPECT_EQ(spatial[2]["intensity"][5], 10);
 }
 
+TEST_F(Plotly, ColorsAndSizesEachPoint)
+{
+    const auto dots = [] { return figure::xy().scatter("A", t, e); };
+    const auto marker = [](const figure &fig) { return parse(fig)["data"].back()["marker"]; };
+    const auto stars = dots().color_by(times).size_by(energy, {.small = 2, .large = 4});
+    auto look = marker(stars);
+    EXPECT_EQ(look["color"], json(t));
+    EXPECT_EQ(look["coloraxis"], "coloraxis");
+    EXPECT_EQ(look["line"]["color"], json(t)) << "The edge follows the fill";
+    EXPECT_EQ(look["size"], json({4., 6., 8.})) << "Our sizes are radii";
+    auto data = parse(stars)["data"];
+    ASSERT_EQ(data.size(), 2);
+    EXPECT_EQ(data[0]["marker"]["color"], "#21918c") << "The legend shows the middle of the palette";
+    EXPECT_EQ(data[1]["showlegend"], false);
+    EXPECT_EQ(marker(dots().color_by(times).logcolor())["color"], json({0., 1., 2.}));
+
+    const std::vector shades{plots::red, plots::green, plots::blue};
+    look = marker(dots().color_by(times).points({.colors = shades, .edges = shades, .opacity = {1, .5f, 0}}));
+    EXPECT_EQ(look["color"], json({"#ff0000", "#00ff00", "#0000ff"})) << "Own colors win over color_by()";
+    EXPECT_FALSE(look.contains("coloraxis"));
+    EXPECT_EQ(look["opacity"], json({1., .5, 0.}));
+    const auto hollow = plots::style().hollow().marker_every(2);
+    look = marker(dots().style(hollow).color_by(times));
+    EXPECT_TRUE(look["color"].is_string());
+    EXPECT_EQ(look["line"]["color"], json({1., 1., 100., 100.})) << "The gap after a sample repeats its value";
+
+    look = marker(figure::xyz().scatter("A", t, e, t).size_by(energy).color_by(times));
+    EXPECT_EQ(look["color"], json(t));
+    EXPECT_EQ(look["size"].size(), 3);
+
+    const auto hover = parse(dots().tooltip(energy))["data"][0];
+    EXPECT_EQ(hover["customdata"], json(e));
+    EXPECT_EQ(hover["hovertemplate"], "x = %{x}<br>y = %{y}<br>Energy = %{customdata:.6~g} J");
+}
+
+/** A flat line in Plotly has one color, so the page gets one trace per color. In 3D, one trace is enough. */
+TEST_F(Plotly, ColorsLines)
+{
+    const std::vector<double> x{0, 1, 2, 3, 4}, level{0, 0, 9, 0, 0};
+    const plots::series field("Level", level);
+    auto data = parse(figure::xy().line("A", x, x).color_by(field).colormap(plots::grayscale))["data"];
+    ASSERT_EQ(data.size(), 4) << "Legend entry, two colors, and the color bar";
+    EXPECT_FALSE(data[0].contains("showlegend"));
+    EXPECT_EQ(data[1]["x"], json({2, 3})) << "The piece after sample 2 has its color";
+    EXPECT_EQ(data[2]["x"], json({0, 1, 2, nullptr, 3, 4}));
+    EXPECT_EQ(data[2]["line"]["color"], "#fbfbfb");
+    EXPECT_EQ(data[2]["legendgroup"], "A");
+    EXPECT_EQ(data[3]["marker"]["coloraxis"], "coloraxis");
+
+    data = parse(figure::xy().line("A", x, x).color_by(field).colormap(plots::deep))["data"];
+    EXPECT_EQ(data[1]["line"]["color"], "#4c72b0") << "Separate colors stay exact";
+
+    data = parse(figure::xyz().line("A", x, x, x).color_by(field))["data"];
+    ASSERT_EQ(data.size(), 2);
+    EXPECT_EQ(data[1]["line"]["color"], json(level));
+
+    /* While playing, each part and the marker of the newest sample must know their samples. */
+    data = parse(figure::xy().line("A", x, x).color_by(field).colormap(plots::grayscale).animate(x))["data"];
+    ASSERT_EQ(data.size(), 5);
+    EXPECT_EQ(data[2]["meta"], json({{"show", "part"}, {"clock", 0}, {"samples", {0, 1, 2, 2, 3, 4}}}));
+    EXPECT_EQ(data[4]["meta"]["path"]["x"], json(x));
+    EXPECT_EQ(data[4]["meta"]["marker"]["color"], json(level));
+    EXPECT_EQ(data[4]["marker"]["color"], json::array({0.}));
+}
+
 /** Every setting the page would lose must be reported by name. */
 TEST_F(Plotly, NamesWhatItCannotDraw)
 {
     const auto flat = [] { return figure::xy().line("A", t, e); };
     const auto dots = [] { return figure::xy().scatter("A", t, e); };
     const auto space = [](plots::view start = {}) { return figure::xyz(start).line("A", t, e, t); };
+    std::vector<double> many;
+    std::vector<plots::rgb> shades;
+    for (int i = 0; i < 40; ++i)
+    {
+        many.push_back(i);
+        shades.emplace_back(i, i, i);
+    }
     const std::vector<std::pair<figure, std::string>> cases{
         {flat().annotate(1, 1, "Here"), "annotations"},
         {flat().hline(1), "reference lines"},
         {space().xyplane(0), "planes"},
-        {dots().color_by(energy).colorbar(), "color_by() on lines and points"},
-        {dots().size_by(energy), "size_by()"},
-        {flat().tooltip(energy), "tooltip()"},
+        {space().points({.opacity = {1, 0, 1}}), "points({.opacity}) in 3D"},
+        {figure::xy().line("A", many, many).points({.colors = shades}), "more than 32 colors"},
         {flat().focus("A", 1), "focus()"},
         {space().box_scale(1, 2, 1), "box_scale()"},
         {space().clip(false), "clip(false) in 3D"},

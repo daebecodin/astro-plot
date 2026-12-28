@@ -440,7 +440,10 @@ as `.window`.
   and the recorded time below it. You can zoom and turn the view while it plays.
 - **Size:** the page stores each recording once and draws every moment from it. 2,000 time steps of 441
   arrows take 14 MB, and of 1,000 arrows in 3D 44 MB. Vectors and colors keep seven digits.
-- **Colors:** `.color_by()` and `.colorbar()` work for vector fields, but not yet for lines and points.
+- **Colors:** a flat line in Plotly has a single color. With `.color_by()`, the page divides it into parts with
+  up to 32 colors, so the color changes in small steps and dashes begin again with each part. Colors from
+  `.points()` stay exact, and more than 32 of them on a flat line are an error.
+- **Opacity:** `.points({.opacity = ...})` works in 2D. In 3D it is an error.
 - `.clip(false)` works for 2D lines and points only. In 3D and for arrows it is an error.
 - A page fits the data once, when it opens. `.fitx(false)` therefore changes nothing.
 - Anything else throws `std::invalid_argument` and is named in the message, such as
@@ -734,8 +737,7 @@ extend a plane beyond those bounds. Planes do not affect fitting.
 
 ### Plotting TODOs
 
-- [ ] Plotly: matrices, annotations, reference lines, `color_by()` on lines and points, `size_by()`,
-  tooltips, `focus()`, start views, legend settings and symlog axes.
+- [ ] Plotly: annotations, reference lines, `focus()`, start views, legend settings and symlog axes.
 - [ ] Accept already configured solver instances in `astro::bench`. Define how to reset solver state and preserve controller settings between trials.
 - [ ] Equation rendering, including Greek symbols, subscripts, superscripts,
   fractions and roots. Evaluate full LaTeX support separately.

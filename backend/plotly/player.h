@@ -19,7 +19,7 @@ inline constexpr std::string_view player_controls = R"html(<div id="controls">
 </div>
 )html";
 
-/** The heads of arrows in space have the same shape as in backend/arrowhead.h. */
+/** The heads of arrows in space have the same shape as in backend/arrows.h. */
 inline constexpr std::string_view player_script = R"js(
 const {clocks} = plot.playback;
 const seconds = Math.max(...clocks.map(clock => clock.seconds));
@@ -37,10 +37,17 @@ for (const {meta} of recorded) {
     }
 }
 
-// Copy a range of the coordinates.
+// Copy a range of the coordinates and of the values for the tooltip.
 function cut(trace, begin, end) {
-    const part = {x: trace.x.slice(begin, end), y: trace.y.slice(begin, end)};
-    return trace.z ? {...part, z: trace.z.slice(begin, end)} : part;
+    const stored = ["x", "y", "z", "customdata"].filter(name => trace[name]);
+    return Object.fromEntries(stored.map(name => [name, trace[name].slice(begin, end)]));
+}
+
+// Reduce every list in the look of a marker to the value of one sample.
+function lookAt(look, sample) {
+    const pick = value => Array.isArray(value) ? [value[sample]] :
+        typeof value === "object" ? lookAt(value, sample) : value;
+    return Object.fromEntries(Object.entries(look).map(([name, value]) => [name, pick(value)]));
 }
 
 const along = (point, direction, amount) => point.map((value, axis) => value + amount * direction[axis]);
@@ -76,11 +83,14 @@ function headBase({tail, reach}, head) {
 const columns = points => ({x: points.map(([x]) => x), y: points.map(([, y]) => y), z: points.map(([, , z]) => z)});
 const repeat = (values, times) => values.flatMap(value => Array(times).fill(value));
 
-// How each kind of trace looks after `count` samples. The kinds are set in traces.cpp and arrows.cpp.
+// How each kind of trace looks after `count` samples. The kinds are set in traces.cpp, samples.cpp, lines.cpp
+// and arrows.cpp.
 const show = {
     path: (trace, {first, every, size}, count) =>
         cut(trace, 0, size * Math.ceil(Math.max(0, count - first) / every)),
-    newest: (trace, {of}, count) => cut(recorded[of], count - 1, count),
+    part: (trace, {samples}, count) => cut(trace, 0, samples.findLastIndex(sample => sample < count) + 1),
+    newest: (trace, {of, path = recorded[of], marker}, count) =>
+        ({...cut(path, count - 1, count), marker: marker ? lookAt(marker, count - 1) : trace.marker}),
     arrows(trace, field, count) {
         const arrows = arrowsAt(field, count - 1);
         const {x: u, y: v} = columns(arrows.map(({reach}) => reach));
