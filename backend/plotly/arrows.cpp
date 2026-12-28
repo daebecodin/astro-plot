@@ -4,6 +4,7 @@
 #include "backend/appearance.h"
 #include "backend/arrowhead.h"
 #include "backend/palettes.h"
+#include "base64.h"
 #include "config/theme.h"
 #include "detail/range_views.h"
 #include "parts.h"
@@ -12,7 +13,6 @@
 #include <bit>
 #include <limits>
 #include <span>
-#include <string_view>
 #include <vector>
 
 namespace plots::plotly
@@ -46,26 +46,6 @@ std::vector<arrow> last_arrows(const figure &fig, const detail::item_style &item
         }
     }
     return result;
-}
-
-/// Encode bytes as base64, the usual way to store binary data in a text file.
-std::string base64(std::span<const std::byte> bytes)
-{
-    constexpr std::string_view digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string text;
-    text.reserve((bytes.size() + 2) / 3 * 4);
-    for (const auto start : detail::strided_indices(0, bytes.size(), 3))
-    {
-        /* Three bytes hold 24 bits, which become four digits of 6 bits. */
-        const auto byte = [&](std::size_t i) { return i < bytes.size() ? std::to_integer<unsigned>(bytes[i]) : 0; };
-        const unsigned group = byte(start) << 16 | byte(start + 1) << 8 | byte(start + 2);
-        for (const int shift : {18, 12, 6, 0})
-        {
-            text += digits[group >> shift & 0b111111];
-        }
-    }
-    const auto missing = (3 - bytes.size() % 3) % 3;
-    return text.replace(text.size() - missing, missing, missing, '=');
 }
 
 /**
@@ -247,13 +227,13 @@ object legend_entry(const std::string &name, rgb color, float width, bool spatia
 }
 } // namespace
 
-void add_arrows(object &result, const figure &fig, std::size_t index)
+void add_arrows(object &result, const figure &fig, std::size_t index, const theme &colors)
 {
     const auto &positions = *fig.lines()[index];
     const auto &item = fig.styles()[index];
     const auto &ink = item.appearance;
     const bool mapped = item.mapped != nullptr, spatial = fig.spatial();
-    const auto color = ink.color().value_or(theme::dark.series_color(index));
+    const auto color = ink.color().value_or(colors.series_color(index));
     const auto width = detail::line_width(ink);
 
     /* A mapped field shows the middle of its palette in the legend. */

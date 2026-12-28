@@ -26,6 +26,14 @@ plots::plotly::show(fig);                          // open it in the browser
 plots::plotly::save(fig, "energy.html", "output"); // or write the page to a file
 ```
 
+Both open with nothing but the plot. One object with settings for the window works for both:
+
+```cpp
+const plots::window controls{.player = true, .toolbar = true, .hover = true};
+fig.show(controls);
+plots::plotly::show(fig, controls);
+```
+
 The [plotting guide](doc/plotting.md) covers series, styles, axes, matrices, playback and export.
 
 ## When a call returns

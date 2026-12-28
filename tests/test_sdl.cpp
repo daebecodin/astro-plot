@@ -5,6 +5,7 @@
 #include "plots/implot.h"
 
 #include <SDL3/SDL.h>
+#include <concepts>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <implot.h>
@@ -89,7 +90,16 @@ TEST_F(SDLWindow, DrawResizeCloseAndReopen)
 }
 } // namespace
 
-/** Run the real window loop. A queued quit event closes each window on its first frame. */
+/** The base class can be named, and an address needs the kind of object show() is called on. */
+static_assert(std::derived_from<plots::figure, plots::detail::displayable<plots::figure>>);
+static_assert(std::invocable<decltype(&plots::matrix::show<const plots::matrix &>), const plots::matrix &,
+                             const plots::window &>);
+
+/**
+ * Run the real window loop. A queued quit event closes each window on its first frame.
+ *
+ * Named and const plots keep their contents after being shown. Temporaries hand them over.
+ */
 TEST(Display, ShowKeepsNamedPlotsAndMovesTemporaries)
 {
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_VIDEO)) << SDL_GetError();
@@ -106,13 +116,17 @@ TEST(Display, ShowKeepsNamedPlotsAndMovesTemporaries)
     plots::figure fig = builder;
     plots::matrix grid({fig, fig});
     open(builder);
+    open(std::as_const(builder));
+    open(std::move(std::as_const(builder))); /* A const object cannot be moved from. */
+    open(fig);
     open(std::as_const(fig));
     open(grid);
+    open(std::as_const(grid));
     EXPECT_EQ(builder.lines().size(), 1u);
     EXPECT_EQ(fig.lines().size(), 1u);
     EXPECT_EQ(grid.size(), 2u);
 
-    open(std::move(builder));
+    open(std::move(builder)); /* Hands over the figure part, just as moving the figure does. */
     open(std::move(fig));
     open(std::move(grid));
     EXPECT_TRUE(builder.lines().empty());
@@ -120,6 +134,7 @@ TEST(Display, ShowKeepsNamedPlotsAndMovesTemporaries)
     EXPECT_EQ(grid.size(), 0u);
 
     open(plots::figure::xy().line("Test", x, x));
+    open(plots::figure::xyz().line("Path", x, x, x));
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 

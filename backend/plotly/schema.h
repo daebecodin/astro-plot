@@ -15,8 +15,17 @@ namespace key
 {
 inline constexpr auto data = "data";
 inline constexpr auto layout = "layout";
+inline constexpr auto config = "config";     /**< What the reader can do with the page. */
 inline constexpr auto playback = "playback"; /**< Ours: the clock of an animated figure. */
 inline constexpr auto meta = "meta";         /**< Ours: how the page plays a trace. Plotly passes it through. */
+
+inline constexpr auto follow_size = "responsive"; /**< Fit the plot to the browser window. */
+inline constexpr auto toolbar = "displayModeBar";
+inline constexpr auto hidden_buttons = "modeBarButtonsToRemove";
+inline constexpr auto upload_button = "showSendToCloud"; /**< Offers to send the data to Plotly's server. */
+inline constexpr auto wheel_zoom = "scrollZoom";
+inline constexpr auto double_click = "doubleClick";
+inline constexpr auto axis_handles = "showAxisDragHandles"; /**< Drag an axis to move it, or its ends to zoom. */
 
 inline constexpr auto type = "type";
 inline constexpr auto mode = "mode";
@@ -44,6 +53,7 @@ inline constexpr auto lighting = "lighting";
 inline constexpr auto hover = "hoverinfo";
 inline constexpr auto hover_text = "hovertemplate";
 inline constexpr auto hover_values = "customdata";
+inline constexpr auto clip = "cliponaxis"; /**< Whether markers end at the edge of the plot. */
 
 inline constexpr auto color_axis = "coloraxis";
 inline constexpr auto color_scale = "colorscale";
@@ -56,6 +66,11 @@ inline constexpr auto color_bar = "colorbar";
 inline constexpr auto title = "title";
 inline constexpr auto text = "text";
 inline constexpr auto font = "font";
+inline constexpr auto font_family = "family";
+inline constexpr auto hover_mode = "hovermode";
+inline constexpr auto hover_label = "hoverlabel";
+inline constexpr auto drag_mode = "dragmode";
+inline constexpr auto margin = "margin";
 inline constexpr auto show_legend = "showlegend";
 inline constexpr auto legend = "legend";
 inline constexpr auto marker_sizes = "itemsizing"; /**< How large markers are in the legend. */
@@ -72,6 +87,7 @@ inline constexpr auto grid_color = "gridcolor";
 inline constexpr auto zero_color = "zerolinecolor";
 inline constexpr auto show_grid = "showgrid";
 inline constexpr auto show_zero = "zeroline";
+inline constexpr auto show_tick_labels = "showticklabels";
 inline constexpr auto range = "range";
 inline constexpr auto fit = "autorange";
 inline constexpr auto smallest = "minallowed";
@@ -136,5 +152,14 @@ inline constexpr auto listed = "array";     /**< Ticks at the positions in tick_
 inline constexpr auto scientific = "e";     /**< Write 1e-5 instead of 10µ. */
 inline constexpr auto box_like_data = "data"; /**< One unit is equally long on all three axes. */
 inline constexpr auto box_like_cube = "cube";
+
+inline constexpr auto closest = "closest"; /**< Hovering shows the values of the closest point. */
+inline constexpr auto pan = "pan";         /**< What dragging does. */
+inline constexpr auto zoom = "zoom";
+inline constexpr auto turn = "turntable";
+inline constexpr auto reset = "reset"; /**< What a double click does. */
+inline constexpr auto reset_or_fit = "reset+autosize";
+
+inline constexpr auto page_font = "plot-font"; /**< Ours: the font file that the page brings along. */
 } // namespace value
 } // namespace plots::plotly

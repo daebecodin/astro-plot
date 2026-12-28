@@ -61,15 +61,13 @@ template <bool spatial> constexpr int either(int in_space, int in_plane)
     return spatial ? in_space : in_plane;
 }
 
-/// Translate decorations and fitting into the flags of the selected library.
-template <bool spatial> int axis_flags(const config &settings, bool grid, bool invert, bool fit)
+/// Translate the visible parts and fitting into the flags of the selected library.
+template <bool spatial> int axis_flags(const figure &fig, bool invert, bool fit)
 {
-    const auto [labels, marks, values, canvas] = settings.decorations();
     return combine_flags({
-        {!grid, either<spatial>(ImPlot3DAxisFlags_NoGridLines, ImPlotAxisFlags_NoGridLines)},
-        {!labels || canvas, either<spatial>(ImPlot3DAxisFlags_NoLabel, ImPlotAxisFlags_NoLabel)},
-        {!marks || canvas, either<spatial>(ImPlot3DAxisFlags_NoTickMarks, ImPlotAxisFlags_NoTickMarks)},
-        {!values || canvas, either<spatial>(ImPlot3DAxisFlags_NoTickLabels, ImPlotAxisFlags_NoTickLabels)},
+        {!fig.grid_visible(), either<spatial>(ImPlot3DAxisFlags_NoGridLines, ImPlotAxisFlags_NoGridLines)},
+        {!fig.ticks_visible(), either<spatial>(ImPlot3DAxisFlags_NoTickMarks, ImPlotAxisFlags_NoTickMarks)},
+        {!fig.ticks_visible(), either<spatial>(ImPlot3DAxisFlags_NoTickLabels, ImPlotAxisFlags_NoTickLabels)},
         {invert, either<spatial>(ImPlot3DAxisFlags_Invert, ImPlotAxisFlags_Invert)},
         {fit, either<spatial>(ImPlot3DAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit)},
     });
@@ -162,12 +160,12 @@ template <bool spatial> void setup_range(int id, const limits &range)
 
 /// Resolve decorations, transforms, limits and navigation for a single axis. Only planar axes can be linked.
 template <bool spatial>
-void setup(int id, const axis &axis, const axis_options &options, const config &settings, bool grid, bool automatic,
+void setup(int id, const figure &fig, const axis &axis, const axis_options &options, bool automatic,
            std::optional<axis_link> *linked)
 {
     const auto &[label, range, mode] = axis;
     const bool shared = linked && linked->has_value();
-    const int flags = axis_flags<spatial>(settings, grid, options.invert, automatic && !range && !shared);
+    const int flags = axis_flags<spatial>(fig, options.invert, automatic && !range && !shared);
     if constexpr (spatial)
     {
         ImPlot3D::SetupAxis(id, label.c_str(), flags);
@@ -191,9 +189,8 @@ void setup(int id, const axis &axis, const axis_options &options, const config &
 } // namespace
 
 /// Configure each visible coordinate before submitting plot items.
-void setup_axes(const figure &fig, linked_axes &links, const config &settings, bool manual, bool reset)
+void setup_axes(const figure &fig, linked_axes &links, bool manual, bool reset)
 {
-    const auto show_grid = settings.show_grid(fig.grid_visible());
     const std::array axes{&fig.xaxis(), &fig.yaxis(), &fig.zaxis()};
     constexpr std::array ids{ImAxis_X1, ImAxis_Y1};
     for (int i = 0; i < (fig.spatial() ? 3 : 2); ++i)
@@ -202,11 +199,11 @@ void setup_axes(const figure &fig, linked_axes &links, const config &settings, b
         const bool automatic = !fig.focus() && (reset || (!manual && options.fit.value_or(fig.auto_fit())));
         if (fig.spatial())
         {
-            setup<true>(i, *axes[i], options, settings, show_grid, automatic, nullptr);
+            setup<true>(i, fig, *axes[i], options, automatic, nullptr);
         }
         else
         {
-            setup<false>(ids[i], *axes[i], options, settings, show_grid, automatic, &links[i]);
+            setup<false>(ids[i], fig, *axes[i], options, automatic, &links[i]);
         }
     }
 }

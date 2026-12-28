@@ -387,22 +387,28 @@ const auto fig = plots::figure::xy().line(time, energy).logy();
 plots::plotly::show(fig);                            // opens the browser and returns right away
 plots::plotly::save(fig, "energy.html", "output");   // writes the page to a file
 const std::string page = plots::plotly::html(fig);   // the same page as text
-const std::string data = plots::plotly::json(fig);   // only Plotly's data and layout
+const std::string data = plots::plotly::json(fig);   // only Plotly's data, layout and config
 ```
+
+All four take the [window settings](#window-figure-and-data-settings) as their last argument.
+
 
 - A page shows lines, points and vector fields in 2D and 3D, with their colors, opacity, widths, dash
   patterns and markers. It shows the title, the legend and the axes with their labels, limits, navigation bounds,
-  direction, log or equal scale, grid, ticks and number formats. It uses the colors of
-  `plots::theme::dark`.
+  direction, log or equal scale, grid, ticks and number formats.
+- **Mouse:** in 2D, drag to move the plot, turn the wheel to zoom and double-click to reset. Hold Shift and
+  drag to zoom into a box. In 3D, drag to turn it, and use the right button to move it.
+- **Upload:** Plotly's button that sends the data to its server is always left out.
 - In 3D, Plotly has fewer dashes and marker shapes, so the page uses the closest one. The dashes are
   dotted, dashed, long dashed and dash-dot. The shapes are circle, square, diamond, x and plus:
   triangles become diamonds, and stars, pentagons and hexagons become circles. The edge width of
   hollow markers has no effect.
-- **Animation:** an animated figure plays when the page opens, with a button, a slider and the recorded
-  time below it. You can zoom and turn the view while it plays.
+- **Animation:** an animated figure plays when the page opens. `{.player = true}` adds a button, a slider
+  and the recorded time below it. You can zoom and turn the view while it plays.
 - **Size:** the page stores each recording once and draws every moment from it. 2,000 time steps of 441
   arrows take 14 MB, and of 1,000 arrows in 3D 44 MB. Vectors and colors keep seven digits.
 - **Colors:** `.color_by()` and `.colorbar()` work for vector fields, but not yet for lines and points.
+- `.clip(false)` works for 2D lines and points only. In 3D and for arrows it is an error.
 - A page fits the data once, when it opens. `.fitx(false)` therefore changes nothing.
 - Anything else throws `std::invalid_argument` and is named in the message, such as
   "Not supported by plotly yet: annotations". Matrices do not compile yet.
@@ -423,8 +429,7 @@ const std::string data = plots::plotly::json(fig);   // only Plotly's data and l
   half-width in axis units. A static plot uses its last sample. Coordinates stay
   in the original frame.
 - `void playback::draw()` advances animated data automatically. Pass
-  `{.playback = true}` to display play, pause and seek controls. The default
-  hover shows the current endpoint. The connected overlay inspects all visible samples.
+  `{.player = true}` to display play, pause and seek controls.
 - `matrix(rows, columns, figures)` places figures from left to right, then
   top to bottom. Figures share immutable coordinate buffers.
 - `layout[row, column]` borrows a figure from a named matrix, like
@@ -529,33 +534,62 @@ auto fig = plots::figure::xy()
   on that axis. Explicit limits, focus and shared axes take precedence.
   All these axis calls have corresponding Y and, on 3D figures, Z forms.
 
-### Configuration, legends and themes
+### Window, figure and data settings
+
+Every setting belongs to one of four objects:
+
+| Object | Holds | Example |
+|---|---|---|
+| `plots::style` | The look of the data | width, dashes, markers, opacity |
+| `plots::figure` | One plot and what is written around it | title, limits, `.grid()`, `.ticks()`, `.legend()` |
+| `plots::matrix` | The arrangement of several figures | shared axes, one common legend, spacing |
+| `plots::window` | The window or browser tab | zoom, toolbar, play button, theme |
+
+A window shows only the plot until you ask for more. Pass the same settings to both backends:
+
+```cpp
+const plots::window controls{.player = true, .toolbar = true, .hover = true};
+fig.show(controls);
+plots::plotly::show(fig, controls);
+```
+
+| [Window field](../include/plots/config/window.h) | Default | ImPlot | Plotly |
+|---|---|---|---|
+| `zoom`, `pan`, `rotate` | on | What the mouse may do | The same |
+| `player` | off | Play button and slider of an animated figure | The same |
+| `toolbar` | off | Settings, Reset and right-click menus | Plotly's row of buttons |
+| `hover` | off | Mouse position and the values of the nearest point | The values of the nearest point |
+| `input` | on | `false` ignores the mouse and keyboard | The same, for the whole page |
+| `theme` | `plots::theme::dark` | Colors, padding, borders and rounding | Colors and padding |
+| `font` | empty | Font file of the SDL window. Embedded drawing uses the font of the host | A `.ttf` or `.otf` file, stored in the page |
+
+List the fields in the order of the table, because C++ requires the order of the struct. An embedded
+`plots::playback` takes the same settings.
+
+A figure without data can prepare the look of many. Copy it and add the data:
+
+```cpp
+const auto prepared = plots::figure::xy().grid(false).title("Energy");
+const auto first = plots::figure::builder<2>(prepared).line(time, kinetic);
+const auto second = plots::figure::builder<2>(prepared).line(time, potential);
+```
+
+`.grid(false)`, `.ticks(false)` and `.legend(false)` hide one part, and an empty title or label takes no
+space. `.ticks(false)` hides the marks and their numbers. `.canvas()` hides everything around the data, and
+later calls bring parts back: `.canvas().title("Orbit")`. `.clip(false)` lets data cross the edge of the plot.
+
+### Legends and themes
 
 ```cpp
 const auto key = plots::legend().position(plots::position::bottom_left)
     .horizontal().padding(6).spacing(8).size(14).interactive().highlight();
 fig.legend(key).grid();
 constexpr plots::theme midnight{.window = {12, 15, 22}, .plot = {17, 20, 27}};
-plots::show(fig, {.interface = true, .overlay = false, .theme = midnight});
+plots::show(fig, {.toolbar = true, .theme = midnight});
 ```
 
-The [session configuration](../include/plots/config/config.h) works with `show(figure, config)`,
-`show(matrix, config)` and embedded `playback(matrix, config)`. The settings
-apply only while drawing that session. Explicit pane grid and legend settings
-override their window defaults. Use `matrix.legend(key)` for one shared legend.
-Positions cover the corners, edge centers and center. Legends support
-`.background(rgb)`, `.border(rgb)`, and hover highlighting of the entry.
-Use `.legend(false)` to hide an individual legend.
-
-| Config fields | Effect |
-|---|---|
-| `grid`, `legend`, `title`, `labels`, `ticks`, `tick_labels` | Choose visible decorations |
-| `mouse_coordinates`, `menus`, `input` | Control native coordinate readout, context menus and interaction |
-| `pan`, `zoom`, `rotation` | Enable navigation gestures |
-| `clip` | 3D box clipping and 2D marker-edge clipping |
-| `canvas` | Hide decorations, native menus and coordinate readout |
-| `theme` | Defaults to `plots::theme::dark`. Supply another named RGB aggregate to reuse a preset. |
-| `font` | Optional font file for the standalone SDL host. Embedded drawing uses the host font. |
+Use `matrix.legend(key)` for one shared legend. Positions cover the corners, edge centers and center.
+Legends support `.background(rgb)`, `.border(rgb)`, and hover highlighting of the entry.
 
 The theme includes plot, axis, text, legend, control and tooltip colors,
 an eight-color series cycle, padding, spacing, border thickness and rounding.
@@ -591,21 +625,14 @@ Point opacity multiplies the corresponding line or marker opacity.
 uses their midpoint for a constant field. Call it after `.points()` to retain
 other overrides. Set a marker on a line to display sizes along the whole line.
 
-### Research interface and connected tooltip
+### Settings panel and values under the mouse
 
-| Configuration | Settings panel | Playback controls when animated | Connected tooltip |
-|---|---|---|---|
-| `{}` | Off | Off | Off |
-| `{.playback = true}` | Off | On | Off |
-| `{.overlay = true}` | Off | Off | On |
-| `{.interface = true}` | On | On | On |
-| `{.interface = true, .playback = false, .overlay = false}` | On | Off | Off |
+With `{.toolbar = true}`, **Settings** selects a pane and edits its grid, ticks, legend, title, labels, axes,
+camera, datasets, palette and appearance. **Reset** restores the constructed settings
+and navigation. Playback time is independent.
 
-**Settings** selects a pane and edits the session's axes, camera, datasets,
-legend, palette and appearance. **Reset** restores the constructed settings
-and navigation. Playback time is independent. The overlay draws a line to
-the closest projected sample in the hovered pane and reports its series,
-index, coordinates, units and available timestamp. It skips hidden series and
+With `{.hover = true}`, a line connects the mouse to the closest projected sample in its pane. A box reports
+the series, index, coordinates, units and available timestamp. It skips hidden series and
 future samples. The search is linear in the visible samples in that pane.
 The same 3D depth limitation described under annotations applies to picking.
 

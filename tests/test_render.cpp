@@ -4,14 +4,15 @@
 #include "backend/colors.h"
 #include "backend/drawing.h"
 #include "plots/implot.h"
+#include <algorithm>
 #include <array>
-#include <concepts>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <implot.h>
 #include <implot3d.h>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <utility>
 
 namespace
@@ -26,6 +27,64 @@ void expect_color(const ImVec4 &actual, plots::rgb expected, float opacity)
     EXPECT_FLOAT_EQ(b, blue / 255.f);
     EXPECT_FLOAT_EQ(alpha, opacity);
 }
+
+/** Draw sessions without a window and move a mouse over them. */
+class screen
+{
+  public:
+    static constexpr float size = 600;
+
+    screen()
+    {
+        ImGui::CreateContext();
+        ImPlot::CreateContext();
+        ImPlot3D::CreateContext();
+        auto &io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DeltaTime = .1f; /* The 3D menu waits for a possible second click. */
+        io.DisplaySize = {size, size};
+        io.Fonts->AddFontDefaultVector();
+        unsigned char *pixels;
+        int width, height;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    }
+    ~screen()
+    {
+        ImPlot3D::DestroyContext();
+        ImPlot::DestroyContext();
+        ImGui::DestroyContext();
+    }
+    screen(const screen &) = delete;
+    screen &operator=(const screen &) = delete;
+
+    /// Draw a few frames, because the first ones still look for the size and the limits.
+    const ImDrawData &draw(plots::playback &view)
+    {
+        for (int frame = 0; frame < 4; ++frame)
+        {
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos({0, 0});
+            ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+            ImGui::Begin("Screen", nullptr, ImGuiWindowFlags_NoDecoration);
+            view.draw();
+            ImGui::End();
+            ImGui::Render();
+        }
+        return *ImGui::GetDrawData();
+    }
+    /// Press a mouse button at a position and let it go, as a person would.
+    void click(plots::playback &view, int button, float x, float y)
+    {
+        auto &io = ImGui::GetIO();
+        io.AddMousePosEvent(x, y);
+        draw(view);
+        for (const bool down : {true, false})
+        {
+            io.AddMouseButtonEvent(button, down);
+            draw(view);
+        }
+    }
+};
 } // namespace
 
 TEST(Render, MixedGridResizesAndReopens)
@@ -523,7 +582,7 @@ TEST(Render, TimedAnnotationsInBothDimensions)
                        .zlim(-1, 1)
                        .annotate(annotation(0, 0, 0, "Event", style).until(0))
                        .animate(t, 4);
-    playback player(matrix(1, 2, {a, b}), {.playback = true});
+    playback player(matrix(1, 2, {a, b}), {.player = true});
     ImGui::CreateContext();
     ImPlot::CreateContext();
     ImPlot3D::CreateContext();
@@ -609,7 +668,7 @@ TEST(Render, ResearchSessionAndSharedPresentation)
                        .xzplane(10)
                        .yzplane(0);
     const auto layout = matrix(1, 2, {a, b}).legend(legend().horizontal().position(position::bottom));
-    playback session(layout, {.interface = true, .pan = false, .zoom = false});
+    playback session(layout, {.zoom = false, .pan = false, .player = true, .toolbar = true, .hover = true});
     ImGui::CreateContext();
     ImPlot::CreateContext();
     ImPlot3D::CreateContext();
@@ -689,84 +748,6 @@ TEST(Render, ResearchSessionAndSharedPresentation)
     ImGui::DestroyContext();
 }
 
-TEST(Display, FluentAndExplicitSettingsUseOneConfiguration)
-{
-    constexpr double x[]{0, 1};
-    auto fig = plots::figure::xy().line("Test", x, x);
-    auto window = fig.interface();
-    EXPECT_TRUE(window.settings().panel());
-    EXPECT_TRUE(window.settings().controls());
-    EXPECT_TRUE(window.settings().tooltip());
-    window.overlay(false).playback(false);
-    EXPECT_FALSE(window.settings().controls());
-    EXPECT_FALSE(window.settings().tooltip());
-    auto plain = plots::display(fig);
-    EXPECT_FALSE(plain.settings().panel());
-}
-
-/**
- * Named and const plots keep their contents after being displayed. Temporaries hand them over.
- * Each check takes a function that displays its argument, so interface() and show() share them.
- */
-void check_callers(auto open)
-{
-    constexpr double x[]{0, 1};
-    const auto make = [&] { return plots::figure::xy().line("Test", x, x); };
-
-    auto builder = make();
-    static_assert(std::same_as<decltype(builder), plots::figure::builder<2>>);
-    open(builder);
-    open(std::as_const(builder));
-    EXPECT_EQ(builder.lines().size(), 1u);
-    /* A const object cannot be moved from, even when it is cast to a temporary. */
-    open(std::move(std::as_const(builder)));
-    EXPECT_EQ(builder.lines().size(), 1u);
-
-    plots::figure fig = builder;
-    open(fig);
-    open(std::as_const(fig));
-    EXPECT_EQ(fig.lines().size(), 1u);
-
-    plots::matrix grid({fig, fig});
-    open(grid);
-    open(std::as_const(grid));
-    EXPECT_EQ(grid.size(), 2u);
-
-    /* Moving a builder hands over its figure part, just as moving the figure does. */
-    open(std::move(builder));
-    EXPECT_TRUE(builder.lines().empty());
-    open(std::move(fig));
-    EXPECT_TRUE(fig.lines().empty());
-    open(std::move(grid));
-    EXPECT_EQ(grid.size(), 0u);
-
-    open(make());
-    open(plots::figure::xyz().line("Path", x, x, x));
-    open(plots::matrix({make(), make()}));
-}
-
-TEST(Display, InterfaceKeepsNamedPlotsAndMovesTemporaries)
-{
-    check_callers([](auto &&plot) {
-        const auto window = std::forward<decltype(plot)>(plot).interface();
-        static_assert(std::same_as<decltype(window), const plots::display>);
-        EXPECT_TRUE(window.settings().panel());
-    });
-}
-
-/// The CRTP base can still be named, and an address needs the kind of object it is called on.
-TEST(Display, BaseNameAndAddressesStayUsable)
-{
-    static_assert(std::derived_from<plots::figure, plots::detail::displayable<plots::figure>>);
-    static_assert(std::derived_from<plots::matrix, plots::detail::displayable<plots::matrix>>);
-    constexpr double x[]{0, 1};
-    const plots::figure fig = plots::figure::xy().line("Test", x, x);
-    constexpr auto open = &plots::figure::interface<const plots::figure &>;
-    EXPECT_TRUE(open(fig).settings().panel());
-    constexpr auto show = &plots::matrix::show<const plots::matrix &>;
-    static_assert(std::invocable<decltype(show), const plots::matrix &>);
-}
-
 /// Borders belong to the viewport, and undefined pixels never do.
 TEST(Geometry, ViewportContainsItsBorder)
 {
@@ -808,40 +789,25 @@ TEST(Render, ArrowsFollowTheTimeStep)
     using namespace plots;
     const double t[]{0, 1}, zero[]{0, 0}, origin[]{0}, right[]{1, 0}, up[]{0, 1};
     const auto ink = rgb(173, 31, 57);
-    const auto flat = figure::xy().quiver("Flat", t, origin, origin, right, up, {.longest = 1}).color(ink);
+    const auto flat = figure::xy()
+                          .quiver("Flat", t, origin, origin, right, up, {.longest = 1})
+                          .color(ink)
+                          .legend(false);
     const auto spatial = figure::xyz()
                              .quiver("Space", t, origin, origin, origin, right, zero, up, {.longest = 1})
-                             .color(ink);
+                             .color(ink)
+                             .legend(false);
     /** Screen area covered by the arrow. */
     struct box
     {
         float left{FLT_MAX}, right{-FLT_MAX}, top{FLT_MAX}, bottom{-FLT_MAX};
     };
     const auto draw = [&](const figure &fig, double fraction) {
-        ImGui::CreateContext();
-        ImPlot::CreateContext();
-        ImPlot3D::CreateContext();
-        auto &io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.DisplaySize = {600, 600};
-        io.Fonts->AddFontDefaultVector();
-        unsigned char *pixels;
-        int width, height;
-        io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
-        playback view(matrix(1, 1, {fig}), {.legend = false});
+        screen display;
+        playback view(matrix(1, 1, {fig}));
         view.seek(fraction);
         box area;
-        for (int frame = 0; frame < 3; ++frame)
-        {
-            ImGui::NewFrame();
-            ImGui::SetNextWindowPos({0, 0});
-            ImGui::SetNextWindowSize(io.DisplaySize);
-            ImGui::Begin("Arrow", nullptr, ImGuiWindowFlags_NoDecoration);
-            view.draw();
-            ImGui::End();
-            ImGui::Render();
-        }
-        for (const auto *list : ImGui::GetDrawData()->CmdLists)
+        for (const auto *list : display.draw(view).CmdLists)
         {
             for (const auto &vertex : list->VtxBuffer)
             {
@@ -853,9 +819,6 @@ TEST(Render, ArrowsFollowTheTimeStep)
                 }
             }
         }
-        ImPlot3D::DestroyContext();
-        ImPlot::DestroyContext();
-        ImGui::DestroyContext();
         return area;
     };
     const auto first = draw(flat, 0), last = draw(flat, 1);
@@ -887,39 +850,94 @@ TEST(Render, TooltipDescribesTheNearestArrow)
 {
     using namespace plots;
     const double t[]{0, 1, 2}, x[]{0, 1}, u[]{1, 1, 1, 1, 1, 1};
-    const auto count_vertices = [](const figure &fig, bool overlay) {
-        ImGui::CreateContext();
-        ImPlot::CreateContext();
-        ImPlot3D::CreateContext();
-        auto &io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.DisplaySize = {600, 600};
-        io.Fonts->AddFontDefaultVector();
-        unsigned char *pixels;
-        int width, height;
-        io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
-        playback view(matrix(1, 1, {fig}), {.overlay = overlay});
+    const auto count_vertices = [](const figure &fig, bool hover) {
+        screen display;
+        ImGui::GetIO().AddMousePosEvent(screen::size / 2, screen::size / 2);
+        playback view(matrix(1, 1, {fig}), {.hover = hover});
         view.seek(1);
-        for (int frame = 0; frame < 4; ++frame)
-        {
-            io.AddMousePosEvent(300, 300);
-            ImGui::NewFrame();
-            ImGui::SetNextWindowPos({0, 0});
-            ImGui::SetNextWindowSize(io.DisplaySize);
-            ImGui::Begin("Arrows", nullptr, ImGuiWindowFlags_NoDecoration);
-            view.draw();
-            ImGui::End();
-            ImGui::Render();
-        }
-        const int total = ImGui::GetDrawData()->TotalVtxCount;
-        ImPlot3D::DestroyContext();
-        ImPlot::DestroyContext();
-        ImGui::DestroyContext();
-        return total;
+        return display.draw(view).TotalVtxCount;
     };
     const auto flat = figure::xy().quiver("Flat", t, x, x, u, u);
     const auto spatial = figure::xyz().quiver("Space", t, x, x, x, u, u, u);
     constexpr int text = 100; /* Vertices of a few rows of text. */
     EXPECT_GT(count_vertices(flat, true), count_vertices(flat, false) + text);
     EXPECT_GT(count_vertices(spatial, true), count_vertices(spatial, false) + text);
+}
+
+/** A plain window shows nothing but the plot, wherever the mouse is. */
+TEST(Render, WindowShowsValuesAndMenusOnlyOnRequest)
+{
+    using namespace plots;
+    const double x[]{-1, 0, 1};
+    const auto flat = figure::xy().line("Flat", x, x).legend(false);
+    const auto spatial = figure::xyz().line("Space", x, x, x).legend(false);
+    constexpr float outside = -1, center = screen::size / 2;
+    const auto vertices = [](const figure &fig, const window &settings, float place, int button) {
+        screen display;
+        playback view(matrix(1, 1, {fig}), settings);
+        display.click(view, button, place, place);
+        return display.draw(view).TotalVtxCount;
+    };
+    constexpr int text = 40; /* Fewer vertices than any line of text needs. */
+    for (const figure &fig : {figure(flat), figure(spatial)})
+    {
+        const int plain = vertices(fig, {}, outside, 1);
+        EXPECT_NEAR(vertices(fig, {}, center, 1), plain, text) << "No coordinates, values or menu";
+        EXPECT_GT(vertices(fig, {.hover = true}, center, 1), plain + text);
+        const int buttons = vertices(fig, {.toolbar = true}, outside, 1);
+        EXPECT_GT(buttons, plain + text) << "Settings and Reset";
+        EXPECT_GT(vertices(fig, {.toolbar = true}, center, 1), buttons + text) << "The right-click menu";
+    }
+    const auto moving = figure::xy().line("Moving", x, x).animate(x);
+    EXPECT_GT(vertices(moving, {.player = true}, outside, 1), vertices(moving, {}, outside, 1) + text);
+}
+
+/** canvas() leaves the data and nothing around it, and clip(false) lets markers cross the edge. */
+TEST(Render, FigureHidesItsOwnParts)
+{
+    using namespace plots;
+    const double x[]{0, 1};
+    const auto ink = rgb(173, 31, 57);
+    const auto stars = [&] { return figure::xy().title("Title").scatter("A", x, x, style().marker(marker::star)); };
+    const auto uses = [](const figure &fig, rgb color) {
+        screen display;
+        playback view(matrix(1, 1, {fig}));
+        int count = 0;
+        for (const auto *list : display.draw(view).CmdLists)
+        {
+            count += std::ranges::count(list->VtxBuffer, detail::packed(color), &ImDrawVert::col);
+        }
+        return count;
+    };
+    EXPECT_GT(uses(stars(), theme::dark.axis), 0) << "Numbers and labels";
+    EXPECT_GT(uses(stars(), theme::dark.title), 0);
+    const auto bare = stars().canvas();
+    EXPECT_EQ(uses(bare, theme::dark.axis) + uses(bare, theme::dark.title) + uses(bare, theme::dark.grid), 0);
+    EXPECT_GT(uses(stars().canvas().color(ink), ink), 0) << "The data stay";
+    EXPECT_GT(uses(stars().ticks(false), theme::dark.axis), 0) << "The labels stay";
+    EXPECT_LT(uses(stars().ticks(false), theme::dark.axis), uses(stars(), theme::dark.axis));
+
+    const auto clip_width = [&](const figure &fig) {
+        screen display;
+        playback view(matrix(1, 1, {fig}));
+        float width = 0;
+        for (const auto *list : display.draw(view).CmdLists)
+        {
+            for (const auto &command : list->CmdBuffer)
+            {
+                const auto indices = std::span(list->IdxBuffer.Data, list->IdxBuffer.Size)
+                                         .subspan(command.IdxOffset, command.ElemCount);
+                const bool draws_star = std::ranges::any_of(indices, [&](auto index) {
+                    return list->VtxBuffer[command.VtxOffset + index].col == detail::packed(ink);
+                });
+                if (draws_star)
+                {
+                    width = std::max(width, command.ClipRect.z - command.ClipRect.x);
+                }
+            }
+        }
+        return width;
+    };
+    const auto free = stars().color(ink).legend(false);
+    EXPECT_LT(clip_width(free), clip_width(figure::builder<2>(free).clip(false)));
 }

@@ -77,7 +77,7 @@ void draw_flat(const drawing &item, const arrow_field &field, std::size_t first)
     auto &list = *ImGui::GetWindowDrawList();
     const auto &[origin, size] = item.rect;
     const float width = line_width(item.settings().appearance);
-    if (item.clip)
+    if (item.fig.clipped())
     {
         list.PushClipRect(origin, item.rect.end(), true);
     }
@@ -85,7 +85,7 @@ void draw_flat(const drawing &item, const arrow_field &field, std::size_t first)
         const auto &[tail, tip] = ends;
         draw_arrow(list, ImPlot::PlotToPixels(tail[0], tail[1]), ImPlot::PlotToPixels(tip[0], tip[1]), width, color);
     });
-    if (item.clip)
+    if (item.fig.clipped())
     {
         list.PopClipRect();
     }

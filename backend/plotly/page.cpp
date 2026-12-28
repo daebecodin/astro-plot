@@ -2,7 +2,7 @@
  * Put a figure in a web page, save the page and open it in the browser.
  */
 #include "backend/output_name.h"
-#include "config/theme.h"
+#include "base64.h"
 #include "player.h"
 #include "plots/plotly.h"
 #include "schema.h"
@@ -11,6 +11,7 @@
 #include <atomic>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <spawn.h>
 #include <stdexcept>
 #include <string_view>
@@ -42,18 +43,69 @@ std::string escape_tags(std::string text)
     return text;
 }
 
-/// Put the controls below the plot, in the colors of the theme.
-std::string player_style()
+/// Read a font file and put it into the page. A browser may not load one from elsewhere on the disk.
+std::string font_face(const std::string &path)
 {
-    const auto &colors = theme::dark;
-    return std::format("body {{ display: flex; flex-direction: column; height: 100vh; background: {}; color: {};"
-                       " font: 14px sans-serif }}\n"
+    if (path.empty())
+    {
+        return {};
+    }
+    std::ifstream file(path, std::ios::binary);
+    const std::string font{std::istreambuf_iterator<char>(file), {}};
+    constexpr std::string_view collection = "ttcf"; /* A file with several fonts starts with this. */
+    if (font.empty() || font.starts_with(collection))
+    {
+        throw std::invalid_argument("Unable to load plot font: " + path + ". A page needs a .ttf or .otf file");
+    }
+    return std::format("@font-face {{ font-family: {}; src: url(data:font/ttf;base64,{}) }}\n", value::page_font,
+                       base64(std::as_bytes(std::span(font))));
+}
+
+/// Style the page and the controls below the plot in the colors of the theme.
+std::string page_style(const window &settings)
+{
+    const auto &colors = settings.theme;
+    return font_face(settings.font) +
+           std::format("body {{ margin: 0; height: 100vh; display: flex; flex-direction: column;\n"
+                       "       background: {}; color: {}; font: 14px {}, sans-serif }}\n"
                        "#plot {{ flex: 1; min-height: 0 }}\n"
-                       "#controls {{ display: flex; gap: 12px; align-items: center; padding: 8px 16px }}\n"
+                       "#controls {{ display: {}; gap: 12px; align-items: center; padding: 8px 16px }}\n"
                        "#slider {{ flex: 1; accent-color: {} }}\n"
                        "#clock {{ min-width: 12em; font-variant-numeric: tabular-nums }}",
-                       css(colors.frame), css(colors.text), css(colors.accent));
+                       css(colors.frame), css(colors.text), value::page_font, settings.player ? "flex" : "none",
+                       css(colors.accent));
 }
+
+/// Write which movements of the mouse the window allows, for the script below.
+std::string allowed(const window &settings)
+{
+    return std::format("{{zoom: {}, pan: {}, rotate: {}}}", settings.zoom, settings.pan, settings.rotate);
+}
+
+/** Draw the plot. Both kinds of pages, still and animated, use these functions. */
+constexpr std::string_view drawing_script = R"js(
+// Find the 3D views. They are not part of Plotly's public interface: check every use of this when script_version
+// changes.
+const scenes = () => canvas._fullLayout._subplots.gl3d.map(name => canvas._fullLayout[name]._scene);
+
+// Plotly also zooms, pans and turns with other mouse buttons and with Shift, Ctrl and Alt. Stop what the window
+// does not allow.
+function limitMouse({zoom, pan, rotate}) {
+    for (const {camera} of scenes()) {
+        Object.assign(camera, {zoomSpeed: Number(zoom), translateSpeed: Number(pan), rotateSpeed: Number(rotate)});
+    }
+    const zoomsBox = event => event.shiftKey && event.target.closest(".draglayer");
+    if (!zoom) {
+        canvas.addEventListener("mousedown", event => zoomsBox(event) && event.stopPropagation(), true);
+    }
+}
+
+// Load the font of the page first, because Plotly measures its text only once.
+const start = data => Promise.all([...document.fonts].map(font => font.load()))
+    .catch(() => {})
+    .then(() => Plotly.newPlot(canvas, data, plot.layout, plot.config))
+    .then(() => limitMouse(allowed));
+)js";
 
 void write(const std::filesystem::path &path, const std::string &page)
 {
@@ -100,12 +152,9 @@ void open_in_browser(const std::filesystem::path &page)
 }
 } // namespace
 
-std::string html(const figure &fig)
+std::string html(const figure &fig, const window &settings)
 {
-    constexpr std::string_view still_style = "#plot { height: 100vh }";
-    constexpr std::string_view still_script = R"(
-Plotly.newPlot("plot", plot.data, plot.layout, config);
-)";
+    constexpr std::string_view still_script = "start(plot.data);\n";
     const bool animated = !fig.times().empty();
     return std::format(R"(<!DOCTYPE html>
 <html lang="en">
@@ -113,8 +162,7 @@ Plotly.newPlot("plot", plot.data, plot.layout, config);
 <meta charset="utf-8">
 <title>Plots</title>
 <style>
-body {{ margin: 0 }}
-{2}
+{1}
 </style>
 <!-- Use a copy of Plotly next to this page. Without one, load the same version from the internet. -->
 <script src="plotly-{0}.min.js"></script>
@@ -124,27 +172,29 @@ if (typeof Plotly === "undefined") {{
 }}
 </script>
 </head>
-<body>
+<body{2}>
 <div id="plot"></div>
 {3}<script>
-const plot = {1};
-const config = {{responsive: true, scrollZoom: true}};
+const plot = {4};
+const allowed = {5};
+const canvas = document.getElementById("plot");
 if (typeof Plotly === "undefined") {{
-    document.getElementById("plot").textContent =
-        "This page needs the internet, or the file plotly-{0}.min.js next to it.";
-}} else {{{4}}}
+    canvas.textContent = "This page needs the internet, or the file plotly-{0}.min.js next to it.";
+}} else {{{6}{7}}}
 </script>
 </body>
 </html>
 )",
-                       script_version, escape_tags(json(fig)), animated ? player_style() : std::string(still_style),
-                       animated ? player_controls : "", animated ? player_script : still_script);
+                       script_version, page_style(settings), settings.input ? "" : " inert",
+                       animated ? player_controls : "", escape_tags(json(fig, settings)), allowed(settings),
+                       drawing_script, animated ? player_script : still_script);
 }
 
-void save(const figure &fig, std::filesystem::path name, const std::filesystem::path &directory)
+void save(const figure &fig, std::filesystem::path name, const std::filesystem::path &directory,
+          const window &settings)
 {
     name = detail::output_name(std::move(name), ".html");
-    const auto page = html(fig);
+    const auto page = html(fig, settings);
     if (!directory.empty())
     {
         std::filesystem::create_directories(directory);
@@ -152,10 +202,10 @@ void save(const figure &fig, std::filesystem::path name, const std::filesystem::
     write(directory / name, page);
 }
 
-void show(const figure &fig)
+void show(const figure &fig, const window &settings)
 {
     const auto page = temporary_page();
-    write(page, html(fig));
+    write(page, html(fig, settings));
     open_in_browser(page);
 }
 } // namespace plots::plotly

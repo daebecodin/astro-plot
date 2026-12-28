@@ -3,7 +3,7 @@
  *
  * Plotly's own animations store a full copy of the plot for every frame. Two lines with 2,000 samples
  * would already need more than 100 MB. This page stores each recording once, and the script below cuts out
- * the part that is visible at the moment.
+ * the part that is visible at the moment. page.cpp holds the functions that this script shares with a still page.
  */
 #pragma once
 
@@ -108,22 +108,19 @@ function frame(count) {
     return recorded.map(({meta, ...trace}) => meta ? {...trace, ...show[meta.show](trace, meta, count)} : trace);
 }
 
-const canvas = document.getElementById("plot"), button = document.getElementById("play");
-const slider = document.getElementById("slider"), label = document.getElementById("clock");
+const button = document.getElementById("play"), slider = document.getElementById("slider");
+const label = document.getElementById("clock");
 plot.layout.uirevision = "keep"; // Keep the zoom, camera and hidden items of the reader in every frame.
 
 let elapsed = 0, playing = true, shown = 1, previous = 0, pending = 0;
 
 // Every redraw restarts Plotly's 3D camera, which then ignores the mouse for half a second. A frame leaves out
-// the two functions that do this, so that the reader can turn the view while it plays. They are not part of
-// Plotly's public interface: check this again when script_version changes.
+// the two functions that do this, so that the reader can turn the view while it plays.
 function redraw(count) {
-    const scene = canvas._fullLayout.scene?._scene, restarts = ["setViewport", "updateFx"];
-    if (scene) {
-        restarts.forEach(name => scene[name] = () => {});
-    }
-    Plotly.react(canvas, frame(count), plot.layout, config)
-        .then(() => restarts.forEach(name => delete scene?.[name]));
+    const restarts = ["setViewport", "updateFx"], views = scenes();
+    views.forEach(view => restarts.forEach(name => view[name] = () => {}));
+    Plotly.react(canvas, frame(count), plot.layout, plot.config)
+        .then(() => views.forEach(view => restarts.forEach(name => delete view[name])));
 }
 
 function draw() {
@@ -168,6 +165,6 @@ slider.oninput = () => {
 // A hidden tab gets no frames. Without this, the plot would jump ahead when the reader returns.
 document.addEventListener("visibilitychange", () => previous = performance.now());
 
-Plotly.newPlot(canvas, frame(1), plot.layout, config).then(() => run(true));
+start(frame(1)).then(() => run(true));
 )js";
 } // namespace plots::plotly

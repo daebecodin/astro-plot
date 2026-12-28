@@ -53,30 +53,6 @@ void focus_limits(const figure &fig, std::size_t count)
     }
 }
 
-/// Show endpoint coordinates and the corresponding recorded time near the cursor.
-void hover(const std::string &label, const std::array<samples, 3> &coordinates, int i, samples times)
-{
-    const auto &[x, y, z] = coordinates;
-    const auto [px, py] = z.empty() ? ImPlot::PlotToPixels(x[i], y[i]) : ImPlot3D::PlotToPixels(x[i], y[i], z[i]);
-    constexpr float reach = 7; /* Pixels from the endpoint that still count as hovering. */
-    if (!ImGui::IsMouseHoveringRect({px - reach, py - reach}, {px + reach, py + reach}))
-    {
-        return;
-    }
-    ImGui::BeginTooltip();
-    ImGui::TextUnformatted(label.c_str());
-    if (!times.empty())
-    {
-        ImGui::Text("t = %.8g", times[i]);
-    }
-    ImGui::Text("x = %.8g   y = %.8g", x[i], y[i]);
-    if (!z.empty())
-    {
-        ImGui::Text("z = %.8g", z[i]);
-    }
-    ImGui::EndTooltip();
-}
-
 /** Start linked views at the union of their data. Explicit limits stay locked. */
 std::optional<detail::axis_link> initial_link(const matrix &layout, std::size_t dimension)
 {
@@ -111,7 +87,7 @@ std::optional<detail::axis_link> initial_link(const matrix &layout, std::size_t 
 // BeginPlot has registered the pane as the current ImGui item. Handle input
 // before axis setup so the first wheel event can zoom an auto-fitting plot.
 /// Apply rotation, zoom and reset input to the hovered spatial pane.
-bool setup_camera(const figure &fig, detail::camera &camera, const config &settings)
+bool setup_camera(const figure &fig, detail::camera &camera, const window &settings)
 {
     auto &[angles, manual_zoom] = camera;
     auto &[elevation, azimuth] = angles;
@@ -153,38 +129,34 @@ bool setup_camera(const figure &fig, detail::camera &camera, const config &setti
     return reset;
 }
 
-/// Translate the figure and session settings into ImPlot3D flags.
-int spatial_flags(const figure &fig, const config &settings)
+/// Translate the figure and window settings into ImPlot3D flags.
+int spatial_flags(const figure &fig, const window &settings)
 {
-    const auto [mouse, pan, zoom, rotate, title, clip, menus, input, canvas] = settings.plot_flags();
     return detail::combine_flags({{true, ImPlot3DFlags_NoLegend},
                                   {fig.equal_scale(), ImPlot3DFlags_Equal},
-                                  {!title || canvas, ImPlot3DFlags_NoTitle},
-                                  {!mouse || canvas, ImPlot3DFlags_NoMouseText},
-                                  {!menus || canvas, ImPlot3DFlags_NoMenus},
-                                  {!clip, ImPlot3DFlags_NoClip},
-                                  {!input, ImPlot3DFlags_NoInputs},
-                                  {!rotate, ImPlot3DFlags_NoRotate},
-                                  {!pan, ImPlot3DFlags_NoPan},
-                                  {!zoom, ImPlot3DFlags_NoZoom}});
+                                  {!fig.clipped(), ImPlot3DFlags_NoClip},
+                                  {!settings.hover, ImPlot3DFlags_NoMouseText},
+                                  {!settings.toolbar, ImPlot3DFlags_NoMenus},
+                                  {!settings.input, ImPlot3DFlags_NoInputs},
+                                  {!settings.rotate, ImPlot3DFlags_NoRotate},
+                                  {!settings.pan, ImPlot3DFlags_NoPan},
+                                  {!settings.zoom, ImPlot3DFlags_NoZoom}});
 }
 
-/// Translate the figure and session settings into ImPlot flags. Clipping is set on each item instead.
-int planar_flags(const figure &fig, const config &settings)
+/// Translate the figure and window settings into ImPlot flags. Clipping is set on each item instead.
+int planar_flags(const figure &fig, const window &settings)
 {
     return detail::combine_flags({{true, ImPlotFlags_NoLegend},
                                   {fig.equal_scale(), ImPlotFlags_Equal},
-                                  {!settings.title, ImPlotFlags_NoTitle},
-                                  {!settings.mouse_coordinates, ImPlotFlags_NoMouseText},
-                                  {!settings.menus, ImPlotFlags_NoMenus},
+                                  {!settings.hover, ImPlotFlags_NoMouseText},
+                                  {!settings.toolbar, ImPlotFlags_NoMenus},
                                   {!settings.input, ImPlotFlags_NoInputs},
-                                  {!settings.zoom, ImPlotFlags_NoBoxSelect},
-                                  {settings.canvas, ImPlotFlags_CanvasOnly}});
+                                  {!settings.zoom, ImPlotFlags_NoBoxSelect}});
 }
 
 /// Configure the native plotting context and return whether drawing may proceed.
 bool begin_plot(const figure &fig, ImVec2 size, detail::linked_axes &links, detail::camera &camera,
-                const config &settings)
+                const window &settings)
 {
     const auto title = fig.title().empty() ? "##figure" : fig.title().c_str();
     bool reset = false;
@@ -202,7 +174,7 @@ bool begin_plot(const figure &fig, ImVec2 size, detail::linked_axes &links, deta
     {
         return false;
     }
-    detail::setup_axes(fig, links, settings, camera.manual_zoom, reset);
+    detail::setup_axes(fig, links, camera.manual_zoom, reset);
     return true;
 }
 
@@ -251,7 +223,7 @@ void prepare_colors(const figure &fig, detail::figure_cache &cache, ImPlotColorm
 
 /** Submit strokes before markers so overlaid points stay visible. */
 void draw_items(const figure &fig, detail::figure_cache &cache, detail::batch &scratch, detail::viewport rect,
-                std::size_t count, bool points, const config &settings)
+                std::size_t count, bool points)
 {
     for (std::size_t index = 0; index < fig.lines().size(); ++index)
     {
@@ -267,20 +239,15 @@ void draw_items(const figure &fig, detail::figure_cache &cache, detail::batch &s
             {
                 const auto first = field->first(detail::latest_sample(count, field->steps()));
                 const int arrows = static_cast<int>(field->count());
-                detail::draw_arrows({fig, static_cast<int>(index), arrows, colors, rect, settings.clipped()}, *field,
-                                    first, scratch);
+                detail::draw_arrows({fig, static_cast<int>(index), arrows, colors, rect}, *field, first, scratch);
             }
             continue;
         }
         const int n = static_cast<int>(count ? count : line.x.size());
-        const detail::drawing item{fig, static_cast<int>(index), n, colors, rect, settings.clipped()};
+        const detail::drawing item{fig, static_cast<int>(index), n, colors, rect};
         if (points)
         {
             detail::draw_markers(item, scratch);
-            if (!settings.tooltip() && settings.interactive())
-            {
-                hover(line.label, line.coordinates(), n - 1, fig.times());
-            }
         }
         else
         {
@@ -310,7 +277,7 @@ void draw_colorbar(const figure &fig, const std::string &label, limits range, Im
 
 /// Submit a single pane and return its plot rectangle in screen coordinates.
 detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, detail::batch &scratch,
-                             detail::linked_axes &links, ImVec2 size, double elapsed, const config &settings)
+                             detail::linked_axes &links, ImVec2 size, double elapsed, const window &settings)
 {
     const auto map = detail::colormap_id(fig.colormap(), fig.reversed());
     prepare_colors(fig, cache, map);
@@ -332,9 +299,9 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
         {
             detail::draw_guides(fig, cache, rect, count);
         }
-        draw_items(fig, cache, scratch, rect, count, false, settings);
-        draw_items(fig, cache, scratch, rect, count, true, settings);
-        if (settings.tooltip())
+        draw_items(fig, cache, scratch, rect, count, false);
+        draw_items(fig, cache, scratch, rect, count, true);
+        if (settings.can_hover())
         {
             detail::draw_overlay(fig, cache, rect, count);
         }
@@ -367,11 +334,11 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
 } // namespace
 
 /// Own the layout and initialize per-pane state for one playback session.
-playback::playback(matrix layout, config settings)
+playback::playback(matrix layout, window settings)
     : layout_(std::move(layout)), settings_(settings), defaults_(settings)
 {
-    settings_.colors().validate();
-    if (settings_.panel())
+    settings_.theme.validate();
+    if (settings_.toolbar)
     {
         original_ = layout_;
     }
@@ -401,7 +368,7 @@ void playback::initialize()
     for (auto &fig : layout_.panes())
     {
         detail::check_arrow_count(fig);
-        fig.apply_cycle(settings_.colors());
+        fig.apply_cycle(settings_.theme);
         const auto pane = figures_.size();
         duration_ = std::max(duration_, fig.duration());
         const auto total = fig.lines().size() + fig.guides().size();
@@ -434,7 +401,7 @@ void playback::initialize()
 /// Draw the play button and time slider when enabled, then move the clock by one frame.
 void playback::advance()
 {
-    if (settings_.controls())
+    if (settings_.player)
     {
         if (ImGui::Button(playing_ ? "Pause" : "Play"))
         {
@@ -464,10 +431,10 @@ void playback::draw(bool transparent)
 {
     ImGui::PushID(this);
     detail::theme_scope theme(settings_, transparent);
-    ImGui::BeginDisabled(!settings_.interactive());
-    if (settings_.panel())
+    ImGui::BeginDisabled(!settings_.input);
+    if (settings_.toolbar)
     {
-        controls();
+        toolbar();
     }
     ImGui::PushID(static_cast<int>(generation_));
     if (duration_ > 0)
@@ -500,9 +467,9 @@ void playback::draw(bool transparent)
         ImGui::PushID(static_cast<int>(i));
         const auto rect =
             draw_figure(fig, figures_[i], scratch_, links_, {pane_width, pane_height}, elapsed_, settings_);
-        if (!layout_.shared_legend() && settings_.show_legend(fig.legend_visible()))
+        if (!layout_.shared_legend() && fig.legend_visible())
         {
-            detail::draw_legend(layout_, figures_, legends_[i], rect, fig.legend_options(), settings_.colors());
+            detail::draw_legend(layout_, figures_, legends_[i], rect, fig.legend_options(), settings_.theme);
         }
         ImGui::PopID();
     }
@@ -510,10 +477,10 @@ void playback::draw(bool transparent)
     {
         ImPlot::EndAlignedPlots();
     }
-    if (layout_.shared_legend() && settings_.show_legend())
+    if (layout_.shared_legend() && shared_legend_)
     {
         detail::draw_legend(layout_, figures_, legends_.front(), {origin, size}, layout_.legend_options(),
-                            settings_.colors());
+                            settings_.theme);
     }
     ImGui::SetCursorScreenPos(origin);
     ImGui::Dummy({std::max(0.f, width), std::max(0.f, height)});

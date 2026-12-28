@@ -163,7 +163,7 @@ void symbols_2d(const drawing &item, marker shape, marked_samples selection)
     auto &list = *ImGui::GetWindowDrawList();
     const auto radius = marker_radius(appearance);
     const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, false, item.index, true));
-    if (item.clip)
+    if (item.fig.clipped())
     {
         list.PushClipRect(item.rect.origin, item.rect.end(), true);
     }
@@ -177,7 +177,7 @@ void symbols_2d(const drawing &item, marker shape, marked_samples selection)
         auto ink = point_ink(appearance, i);
         draw_symbol(list, center, shape, ink, item.colors ? item.colors[i] : base, ink.marker_size().value_or(radius));
     }
-    if (item.clip)
+    if (item.fig.clipped())
     {
         list.PopClipRect();
     }
@@ -287,7 +287,7 @@ void draw_markers(const drawing &item, batch &scratch)
     else
     {
         auto spec = marker_spec<ImPlotSpec>(item, paint, scratch);
-        spec.Flags = combine_flags({{true, ImPlotItemFlags_NoFit}, {!item.clip, ImPlotScatterFlags_NoClip}});
+        spec.Flags = combine_flags({{true, ImPlotItemFlags_NoFit}, {!item.fig.clipped(), ImPlotScatterFlags_NoClip}});
         ImPlot::PlotScatter(item.name(), xs, ys, n, spec);
     }
 }

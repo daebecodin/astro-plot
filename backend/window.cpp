@@ -46,10 +46,10 @@ struct contexts
 };
 
 /// Install the chosen font and window color in the standalone context.
-void configure(const config &settings)
+void configure(const window &settings)
 {
     auto &io = ImGui::GetIO();
-    const auto &path = settings.font_path();
+    const auto &path = settings.font;
     if (path.empty())
     {
         io.Fonts->AddFontDefaultVector();
@@ -58,7 +58,7 @@ void configure(const config &settings)
     {
         throw std::invalid_argument("Unable to load plot font: " + path);
     }
-    ImGui::GetStyle().Colors[ImGuiCol_WindowBg] = detail::rgba(settings.colors().window_color());
+    ImGui::GetStyle().Colors[ImGuiCol_WindowBg] = detail::rgba(settings.theme.window);
 }
 
 /// Draw one full-size layout with optional transparent backgrounds.
@@ -95,7 +95,7 @@ struct software_backend
 } // namespace
 
 /// Display the supplied layout in a blocking standalone window.
-void show(matrix layout, config settings)
+void show(matrix layout, window settings)
 {
     contexts gui;
     configure(settings);

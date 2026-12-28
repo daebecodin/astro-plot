@@ -38,9 +38,9 @@ class Plotly : public testing::Test
     }
 };
 
-json parse(const figure &fig)
+json parse(const figure &fig, const plots::window &settings = {})
 {
-    return json::parse(plots::plotly::json(fig));
+    return json::parse(plots::plotly::json(fig, settings));
 }
 
 std::string read(const std::filesystem::path &path)
@@ -117,6 +117,7 @@ TEST_F(Plotly, PlacesLimitsAndTicks)
     EXPECT_EQ(axis(flat().xformat(plots::format::scientific, 3), "xaxis")["tickformat"], ".3e");
     EXPECT_EQ(axis(flat(), "xaxis")["showgrid"], true);
     EXPECT_EQ(axis(flat().grid(false), "xaxis")["showgrid"], false);
+    EXPECT_EQ(axis(flat().ticks(false), "xaxis")["showticklabels"], false);
     EXPECT_EQ(parse(figure::xyz().line("A", t, e, t).zlim(0, 5))["layout"]["scene"]["zaxis"]["range"], json({0., 5.}));
 }
 
@@ -207,6 +208,79 @@ TEST_F(Plotly, PlaysLinesAndPoints)
     EXPECT_FALSE(parse(figure::xy().line("A", t, e)).contains("playback"));
     EXPECT_NE(plots::plotly::html(figure::xy().line("A", t, e).animate(t)).find("id=\"slider\""), std::string::npos);
     EXPECT_EQ(plots::plotly::html(figure::xy().line("A", t, e)).find("id=\"slider\""), std::string::npos);
+}
+
+/** The page is only the plot until the window asks for more, and the mouse can do only what it allows. */
+TEST_F(Plotly, FollowsTheWindow)
+{
+    const figure flat = figure::xy().line("A", t, e), space = figure::xyz().line("A", t, e, t);
+    const auto plain = parse(flat), busy = parse(flat, {.toolbar = true, .hover = true});
+    EXPECT_EQ(plain["config"]["displayModeBar"], false);
+    EXPECT_EQ(plain["config"]["scrollZoom"], true);
+    EXPECT_EQ(plain["layout"]["hovermode"], false);
+    EXPECT_EQ(plain["layout"]["dragmode"], "pan") << "Plotly would draw a box, ImPlot moves the plot";
+    EXPECT_EQ(busy["config"]["displayModeBar"], true);
+    EXPECT_EQ(busy["config"]["showSendToCloud"], false) << "No button may offer to upload the data";
+    EXPECT_EQ(busy["layout"]["hovermode"], "closest");
+
+    const auto fixed = parse(flat, {.zoom = false, .pan = false});
+    EXPECT_EQ(fixed["config"]["scrollZoom"], false);
+    EXPECT_EQ(fixed["config"]["modeBarButtonsToRemove"], json({"zoom", "zoomIn", "zoomOut", "autoScale", "pan"}));
+    EXPECT_EQ(fixed["layout"]["dragmode"], false);
+
+    const auto drag = [&](const plots::window &settings) {
+        return parse(space, settings)["layout"]["scene"]["dragmode"];
+    };
+    EXPECT_EQ(drag({}), "turntable");
+    EXPECT_EQ(drag({.rotate = false}), "pan");
+    EXPECT_EQ(drag({.pan = false, .rotate = false}), "zoom") << "Without it, the wheel would stop as well";
+    EXPECT_EQ(drag({.zoom = false, .pan = false, .rotate = false}), false);
+
+    const auto page = [](const plots::window &settings) {
+        return plots::plotly::html(figure::xy().line("A", t, e).animate(t), settings);
+    };
+    EXPECT_TRUE(page({}).contains("#controls { display: none"));
+    EXPECT_TRUE(page({.player = true}).contains("#controls { display: flex"));
+    EXPECT_TRUE(page({}).contains("<body>"));
+    EXPECT_TRUE(page({.input = false}).contains("<body inert>"));
+    EXPECT_TRUE(page({.pan = false}).contains("{zoom: true, pan: false, rotate: true}"));
+}
+
+TEST_F(Plotly, UsesTheThemeAndFont)
+{
+    auto colors = plots::theme::dark;
+    colors.frame = plots::white;
+    colors.axis = plots::blue;
+    colors.cycle.front() = plots::red;
+    const auto file = [&](const char *name, const char *content) {
+        std::ofstream(dir / name) << content;
+        return (dir / name).string();
+    };
+    const plots::window settings{.theme = colors, .font = file("font.ttf", "abc")};
+    const auto fig = figure::xy().line("A", t, e);
+    auto plot = parse(fig, settings);
+    EXPECT_EQ(plot["layout"]["paper_bgcolor"], "#ffffff");
+    EXPECT_EQ(plot["layout"]["xaxis"]["color"], "#0000ff");
+    EXPECT_EQ(plot["data"][0]["line"]["color"], "#ff0000");
+    EXPECT_EQ(plot["layout"]["font"]["family"], "plot-font");
+    EXPECT_TRUE(plots::plotly::html(fig, settings).contains("src: url(data:font/ttf;base64,YWJj)"));
+    EXPECT_FALSE(parse(fig)["layout"]["font"].contains("family"));
+
+    for (const auto &path : {(dir / "missing.ttf").string(), file("collection.ttc", "ttcf and several fonts")})
+    {
+        EXPECT_THROW(std::ignore = plots::plotly::html(fig, {.font = path}), std::invalid_argument) << path;
+    }
+}
+
+TEST_F(Plotly, ShowsOnlyTheDataOnACanvas)
+{
+    const auto layout = parse(figure::xy().line(times, energy).canvas())["layout"];
+    EXPECT_EQ(layout["title"]["text"], "");
+    EXPECT_EQ(layout["xaxis"]["title"]["text"], "");
+    EXPECT_EQ(layout["showlegend"], false);
+    EXPECT_EQ(layout["margin"], json({{"l", 8}, {"r", 8}, {"t", 8}, {"b", 8}})) << "No room for a missing title";
+    EXPECT_FALSE(parse(figure::xy().line(times, energy).ticks(false))["layout"].contains("margin"));
+    EXPECT_EQ(parse(figure::xy().scatter("A", t, e).clip(false))["data"][0]["cliponaxis"], false);
 }
 
 /** Without fixed limits, Plotly would fit every frame again and the view would shake. */
@@ -313,6 +387,7 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
         {flat().tooltip(energy), "tooltip()"},
         {flat().focus("A", 1), "focus()"},
         {space().box_scale(1, 2, 1), "box_scale()"},
+        {space().clip(false), "clip(false) in 3D"},
         {space({.elevation = 10}), "start view"},
         {flat().legend(plots::legend().horizontal()), "legend settings"},
         {flat().symlogy(), "symlog"},

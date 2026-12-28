@@ -1,8 +1,9 @@
 /** @file
- * Verify theme, tick, interface and legend configuration.
+ * Verify the settings of windows, figures, axes and points.
  */
 #include "backend/stroke.h"
 #include "figure.h"
+#include <array>
 #include <gtest/gtest.h>
 
 namespace
@@ -16,18 +17,37 @@ static_assert(has_plane<figure::builder<3>> && !has_plane<figure::builder<2>>);
 static_assert(has_line<figure::builder<2>> && !has_line<figure::builder<3>>);
 constexpr double x[]{1, 2, 3}, y[]{-1, 0, 1};
 
-TEST(Config, ControlsDefaultAndExplicitOverrides)
+TEST(Config, WindowHoldsOnlyThePlotByDefault)
 {
-    const config plain{};
-    EXPECT_FALSE(plain.panel() || plain.controls() || plain.tooltip());
-    const config research{.interface = true};
-    EXPECT_TRUE(research.panel() && research.controls() && research.tooltip());
-    const config overrides{.interface = true, .playback = false, .overlay = false};
-    EXPECT_TRUE(overrides.panel());
-    EXPECT_FALSE(overrides.controls() || overrides.tooltip());
-    const config isolated{.playback = true};
-    EXPECT_TRUE(isolated.controls());
-    EXPECT_FALSE(isolated.panel() || isolated.tooltip());
+    constexpr auto moves = [](const window &settings) {
+        return std::array{settings.can_zoom(), settings.can_pan(), settings.can_rotate()};
+    };
+    const window plain{};
+    EXPECT_FALSE(plain.player || plain.toolbar || plain.hover);
+    EXPECT_EQ(moves(plain), (std::array{true, true, true})) << "Nothing visible, so it can stay on";
+    const window locked{.hover = true, .input = false};
+    EXPECT_EQ(moves(locked), (std::array{false, false, false}));
+    EXPECT_FALSE(locked.can_hover());
+}
+
+/** One figure without data can prepare the look of many. */
+TEST(Config, PreparedFigureIsCopied)
+{
+    const series time("Time", x, "s"), energy("Energy", y, "J");
+    const auto prepared = figure::xy().canvas().title("Energy").legend();
+    const figure first = figure::builder<2>(prepared).line(time, energy);
+    const figure second = figure::builder<2>(prepared).scatter(time, energy).ticks();
+    EXPECT_TRUE(prepared.lines().empty());
+    for (const auto &fig : {first, second})
+    {
+        EXPECT_EQ(fig.lines().size(), 1u);
+        EXPECT_EQ(fig.title(), "Energy") << "A call after canvas() brings this part back";
+        EXPECT_TRUE(fig.xaxis().label.empty() && fig.yaxis().label.empty()) << "A named series must not undo canvas()";
+        EXPECT_TRUE(fig.legend_visible() && !fig.grid_visible());
+    }
+    EXPECT_FALSE(first.ticks_visible());
+    EXPECT_TRUE(second.ticks_visible());
+    EXPECT_FALSE(figure::xy().colorbar().canvas().has_colorbar());
 }
 
 TEST(Config, AxisSettingsAndReferences)

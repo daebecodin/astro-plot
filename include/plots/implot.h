@@ -70,7 +70,7 @@ class playback
 {
   public:
     /// Own the layout and initialize per-pane state for one playback session.
-    explicit playback(matrix layout, config settings = {});
+    explicit playback(matrix layout, window settings = {});
     /// Submit one frame to the active host context and optionally omit background fills.
     void draw(bool transparent = false);
     /// Pause at a normalized position between the first and last sample.
@@ -83,13 +83,14 @@ class playback
 
   private:
     matrix layout_;
-    config settings_;
+    window settings_;
     std::optional<matrix> original_;
-    config defaults_;
+    window defaults_;
+    bool shared_legend_{true}; /**< The panel can hide the legend that all panes share. */
     int selected_{};
     unsigned generation_{};
-    /// Edit playback and pane settings in the built-in research interface.
-    void controls();
+    /// Draw the buttons for settings and reset, and the panel with the settings.
+    void toolbar();
     /// Draw the playback controls and move the clock by one frame.
     void advance();
     /// Prepare per-pane caches, shared navigation and legend membership.
@@ -104,76 +105,21 @@ class playback
 };
 
 /** Blocking standalone window. Call on the main thread outside an existing GUI host. */
-void show(matrix layout, config settings = {});
+void show(matrix layout, window settings = {});
 /// Display the supplied layout in a blocking standalone window.
-inline void show(figure fig, config settings = {})
+inline void show(figure fig, window settings = {})
 {
     matrix layout(1, 1);
     layout.add(std::move(fig));
     show(std::move(layout), settings);
 }
 
-/** A presentation owns its layout and defers the window loop until show(). */
-class display
+/* Defined here because plots::show() needs the complete figure and matrix classes. */
+template <class Plot>
+template <class Self>
+void detail::displayable<Plot>::show(this Self &&self, const window &settings)
 {
-    matrix layout_;
-    config settings_;
-
-  public:
-    /// Retain an entire layout or promote a single figure to one pane.
-    explicit display(matrix layout, config settings = {})
-        : layout_(std::move(layout)), settings_(std::move(settings))
-    {
-    }
-    explicit display(figure fig, config settings = {}) : display(matrix(1, 1), std::move(settings))
-    {
-        layout_.add(std::move(fig));
-    }
-
-    /// Enable panel, playback and overlay defaults while respecting individual overrides.
-    display &interface()
-    {
-        settings_.interface = true;
-        return *this;
-    }
-    /// Select the display theme without changing the stored plots.
-    display &theme(plots::theme preset)
-    {
-        settings_.theme = std::move(preset);
-        return *this;
-    }
-    /// Override playback controls independently of the panel.
-    display &playback(bool enabled = true)
-    {
-        settings_.playback = enabled;
-        return *this;
-    }
-    /// Override the point tooltip independently of the panel.
-    display &overlay(bool enabled = true)
-    {
-        settings_.overlay = enabled;
-        return *this;
-    }
-    /// Inspect the effective configuration without opening a window.
-    [[nodiscard]] const config &settings() const &
-    {
-        return settings_;
-    }
-    /// Launch the same backend used by the free show function.
-    void show() const
-    {
-        plots::show(layout_, settings_);
-    }
-};
-
-/* Defined here because display and plots::show() need the complete figure and matrix classes. */
-template <class Plot> template <class Self> display detail::displayable<Plot>::interface(this Self &&self)
-{
-    return display(as_plot(std::forward<Self>(self)), {.interface = true});
-}
-template <class Plot> template <class Self> void detail::displayable<Plot>::show(this Self &&self)
-{
-    plots::show(as_plot(std::forward<Self>(self)));
+    plots::show(as_plot(std::forward<Self>(self)), settings);
 }
 
 struct image_options
@@ -181,7 +127,7 @@ struct image_options
     int width = 1600, height = 1000;
     bool transparent = false;
     double fraction = 1;
-    config settings{};
+    window settings{};
 };
 
 /** Render a PNG offscreen. The filename is relative to the supplied directory. */

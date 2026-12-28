@@ -16,12 +16,13 @@ namespace plots::plotly
 {
 namespace
 {
-void check_item(const detail::item_style &item)
+void check_item(const detail::item_style &item, bool clipped, bool spatial)
 {
     const auto &ink = item.appearance;
     reject_used({{item.mapped && !item.arrows, "color_by() on lines and points"},
                  {ink.points() != nullptr, "points() and size_by()"},
-                 {ink.tooltip() != nullptr, "tooltip()"}});
+                 {ink.tooltip() != nullptr, "tooltip()"},
+                 {!clipped && (spatial || item.arrows), "clip(false) in 3D and for arrows"}});
 }
 
 /// Choose the closest of the few dash patterns that Plotly has in 3D.
@@ -317,20 +318,27 @@ void add_item(object &result, const detail::curve &data, const detail::item_styl
 }
 } // namespace
 
-object traces(const figure &fig)
+object traces(const figure &fig, const theme &colors)
 {
     auto result = object::array();
     for (const auto &[i, line] : detail::enumerate(fig.lines()))
     {
         const auto &item = fig.styles()[i];
-        check_item(item);
+        check_item(item, fig.clipped(), fig.spatial());
         if (item.arrows)
         {
-            add_arrows(result, fig, i);
+            add_arrows(result, fig, i, colors);
         }
         else
         {
-            add_item(result, *line, item, theme::dark.series_color(i), fig.spatial(), !fig.times().empty());
+            add_item(result, *line, item, colors.series_color(i), fig.spatial(), !fig.times().empty());
+        }
+    }
+    for (auto &trace : result)
+    {
+        if (!fig.clipped())
+        {
+            trace[key::clip] = false;
         }
     }
     return result;

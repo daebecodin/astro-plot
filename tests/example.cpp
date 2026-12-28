@@ -58,5 +58,5 @@ int main()
                      .colorbar()
                      .animate(time)
                      .focus("Curve", 3);
-    plots::show(plots::matrix({wave, helix}), {.interface = true});
+    plots::show(plots::matrix({wave, helix}), {.player = true, .toolbar = true, .hover = true});
 }

@@ -4,9 +4,9 @@
 #pragma once
 
 #include "config/axis.h"
-#include "config/config.h"
 #include "config/defaults.h"
 #include "config/legend.h"
+#include "config/window.h"
 #include "data/group.h"
 #include "detail/cleanup.h"
 #include "detail/range_views.h"
@@ -47,14 +47,12 @@ struct view
     constexpr bool operator==(const view &) const = default;
 };
 
-class display;
-
 namespace detail
 {
 /**
- * Shared display shortcuts for figures and matrices.
+ * The member function show() of figures and matrices.
  *
- * Plot is the class that inherits them. Self is the object they were called on, together with
+ * Plot is the class that inherits it. Self is the object they were called on, together with
  * its constness and whether it is a temporary, so one function covers every kind of call:
  *
  *   fig.show()                 named or const object, copied so the caller keeps it
@@ -63,14 +61,12 @@ namespace detail
  *   figure::xy().line(...)     a builder, shown as the figure it builds. Its setters return a
  *             .show()          reference, so this counts as a named object and is copied
  *
- * Both are templates, so an address needs the kind of object: &figure::show<const figure &>.
+ * It is a template, so an address needs the kind of object: &figure::show<const figure &>.
  */
 template <class Plot> struct displayable
 {
-    /// Create a presentation with the research interface enabled.
-    template <class Self> [[nodiscard]] display interface(this Self &&self);
-    /// Open a window using the ordinary session defaults.
-    template <class Self> void show(this Self &&self);
+    /// Open an ImPlot window, as plots::show() does. Include plots/implot.h to call it.
+    template <class Self> void show(this Self &&self, const window &settings = {});
 
   private:
     /**
@@ -188,15 +184,25 @@ class figure : public detail::displayable<figure>
     {
         return legend_;
     }
-    /// Return the optional grid override for this figure.
-    [[nodiscard]] auto grid_visible() const noexcept
+    /// Check whether the plot has a grid.
+    [[nodiscard]] bool grid_visible() const noexcept
     {
         return grid_;
     }
-    /// Return the figure-level legend override before session defaults.
-    [[nodiscard]] auto legend_visible() const noexcept
+    /// Check whether the plot has its own legend. A shared one belongs to the matrix.
+    [[nodiscard]] bool legend_visible() const noexcept
     {
         return show_legend_;
+    }
+    /// Check whether the axes have marks and numbers.
+    [[nodiscard]] bool ticks_visible() const noexcept
+    {
+        return ticks_;
+    }
+    /// Check whether markers and arrows are cut off at the edge of the plot.
+    [[nodiscard]] bool clipped() const noexcept
+    {
+        return clip_;
     }
     /// Check whether increasing scalar values traverse the palette backwards.
     [[nodiscard]] bool reversed() const noexcept
@@ -534,7 +540,7 @@ class figure : public detail::displayable<figure>
     std::array<detail::axis_options, 3> options_{};
     std::array<double, 3> box_{1, 1, 1};
     plots::legend legend_;
-    std::optional<bool> grid_, show_legend_;
+    bool grid_{true}, show_legend_{true}, ticks_{true}, clip_{true};
     bool reverse_{}, log_colors_{};
     std::vector<detail::item_style> styles_;
     std::size_t last_begin_{};
@@ -591,11 +597,33 @@ class figure::builder final : public figure
         return *this;
     }
 
-    /// Override grid visibility for this figure.
+    /// Show or hide the grid.
     builder &grid(bool show = true)
     {
         grid_ = show;
         return *this;
+    }
+    /// Show or hide the marks and numbers on every axis.
+    builder &ticks(bool show = true)
+    {
+        ticks_ = show;
+        return *this;
+    }
+    /// Cut markers and arrows off at the edge of the plot, or let them reach beyond it.
+    builder &clip(bool on = true)
+    {
+        clip_ = on;
+        return *this;
+    }
+    /** Show only the data. A later call brings a single part back, as in canvas().title("Orbit"). */
+    builder &canvas()
+    {
+        for (std::size_t i = 0; i < axes_.size(); ++i)
+        {
+            label(i, "");
+        }
+        bar_ = false;
+        return title("").ticks(false).grid(false).legend(false);
     }
     /// Configure visibility and layout of the figure legend.
     builder &legend(bool show = true)

@@ -30,11 +30,6 @@ struct theme
                               {240, 152, 218}}};
     float padding{8}, spacing{6}, thickness{1}, rounding{3};
     static const theme dark;
-    /// Return the surrounding canvas color.
-    [[nodiscard]] auto window_color() const noexcept
-    {
-        return window;
-    }
     /// Borrow the legend fill and outline colors.
     [[nodiscard]] auto legend_colors() const noexcept
     {

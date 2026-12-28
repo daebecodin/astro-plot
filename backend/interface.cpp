@@ -5,6 +5,7 @@
 #include "detail/range_views.h"
 #include "drawing.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace plots::detail
@@ -275,60 +276,53 @@ class controls
     }
 
     /// Edit the settings shared by every pane of the window.
-    static void window_section(config &options)
+    static void window_section(window &options)
     {
         if (!ImGui::CollapsingHeader("Window"))
         {
             return;
         }
-        bool play = options.controls(), tip = options.tooltip();
-        if (ImGui::Checkbox("Playback controls", &play))
-        {
-            options.playback = play;
-        }
-        if (ImGui::Checkbox("Point overlay", &tip))
-        {
-            options.overlay = tip;
-        }
-        ImGui::Checkbox("Coordinates", &options.mouse_coordinates);
+        ImGui::Checkbox("Play button and slider", &options.player);
+        ImGui::Checkbox("Values next to the mouse", &options.hover);
         ImGui::Checkbox("Pan", &options.pan);
         ImGui::Checkbox("Zoom", &options.zoom);
-        ImGui::Checkbox("Rotation", &options.rotation);
-        ImGui::Checkbox("Tick labels", &options.tick_labels);
-        ImGui::Checkbox("Tick marks", &options.ticks);
-        ImGui::Checkbox("Axis labels", &options.labels);
-        ImGui::Checkbox("Title", &options.title);
+        ImGui::Checkbox("Rotate", &options.rotate);
     }
 
-    /// Show or hide the grid and legend. A shared legend belongs to the window, others to their pane.
-    static void visibility_controls(figure &fig, config &options, bool shared)
+    /// Hide the title and axis labels, or bring back those of the original figure.
+    static void text_controls(figure &fig, const figure &original)
     {
-        bool show_grid = fig.grid_.value_or(options.grid);
-        if (ImGui::Checkbox("Grid", &show_grid))
+        bool title = !fig.title_.empty();
+        if (ImGui::Checkbox("Title", &title))
         {
-            fig.grid_ = show_grid;
+            fig.title_ = title ? original.title_ : "";
         }
         ImGui::SameLine();
-        bool show = shared ? options.legend : fig.show_legend_.value_or(options.legend);
-        if (!ImGui::Checkbox("Legend", &show))
+        bool labels = std::ranges::any_of(fig.axes_, [](const auto &axis) { return !axis.display.label.empty(); });
+        if (ImGui::Checkbox("Axis labels", &labels))
         {
-            return;
-        }
-        if (shared)
-        {
-            options.legend = show;
-        }
-        else
-        {
-            fig.show_legend_ = show;
+            for (std::size_t i = 0; i < fig.axes_.size(); ++i)
+            {
+                fig.axes_[i].display.label = labels ? original.axes_[i].display.label : "";
+            }
         }
     }
 
   public:
-    /// Apply the built-in controls to the currently selected pane.
-    static void edit(figure &fig, figure_cache &cache, const matrix &layout, config &options, legend *shared)
+    /**
+     * Apply the built-in controls to the selected pane, which began as `original`.
+     *
+     * `shared` is the legend of all panes with its visibility, or null if each pane has its own.
+     */
+    static void edit(figure &fig, const figure &original, figure_cache &cache, const matrix &layout, window &options,
+                     legend *shared, bool &shared_visible)
     {
-        visibility_controls(fig, options, shared);
+        ImGui::Checkbox("Grid", &fig.grid_);
+        ImGui::SameLine();
+        ImGui::Checkbox("Ticks", &fig.ticks_);
+        ImGui::SameLine();
+        ImGui::Checkbox("Legend", shared ? &shared_visible : &fig.show_legend_);
+        text_controls(fig, original);
         if (fig.spatial() && ImGui::CollapsingHeader("Camera"))
         {
             camera_controls(cache.orientation, fig.box_);
@@ -352,22 +346,24 @@ class controls
 
 namespace plots
 {
-/// Edit playback and pane settings in the built-in research interface.
-void playback::controls()
+/// Draw the buttons for settings and reset, and the panel with the settings.
+void playback::toolbar()
 {
+    constexpr auto panel = "##panel";
     if (ImGui::Button("Settings"))
     {
-        ImGui::OpenPopup("Research");
+        ImGui::OpenPopup(panel);
     }
     ImGui::SameLine();
     if (ImGui::Button("Reset"))
     {
         layout_ = *original_;
         settings_ = defaults_;
+        shared_legend_ = true;
         ++generation_;
         initialize();
     }
-    if (!ImGui::BeginPopup("Research"))
+    if (!ImGui::BeginPopup(panel))
     {
         return;
     }
@@ -380,8 +376,8 @@ void playback::controls()
         }
     }
     ImGui::PushID(selected_);
-    detail::controls::edit(layout_.panes()[selected_], figures_[selected_], layout_, settings_,
-                           layout_.shared_legend() ? &layout_.shared_options() : nullptr);
+    detail::controls::edit(layout_.panes()[selected_], original_->figures()[selected_], figures_[selected_], layout_,
+                           settings_, layout_.shared_legend() ? &layout_.shared_options() : nullptr, shared_legend_);
     ImGui::PopID();
     ImGui::EndPopup();
 }

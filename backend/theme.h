@@ -11,9 +11,9 @@ class theme_scope
 {
   public:
     /// Apply theme and input changes for one drawing pass.
-    explicit theme_scope(const config &settings, bool transparent)
+    explicit theme_scope(const window &settings, bool transparent)
     {
-        const auto &colors = settings.colors();
+        const auto &colors = settings.theme;
         const auto gui = [&](ImGuiCol id, rgb color) {
             ImGui::PushStyleColor(id, rgba(color));
             ++gui_count_;

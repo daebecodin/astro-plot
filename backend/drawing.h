@@ -19,7 +19,6 @@ struct drawing
     int index, count;
     ImU32 *colors;
     viewport rect;
-    bool clip{true};
 
     /// Borrow the visible item's coordinate arrays in XYZ order.
     [[nodiscard]] auto coordinates() const
@@ -55,7 +54,7 @@ ImVec2 project(const figure &, double x, double y, double z);
 /// Check explicit bounds or the current endpoint tracking window.
 bool inside(const figure &, const std::array<double, 3> &point, std::size_t count);
 /// Configure each visible coordinate before submitting plot items.
-void setup_axes(const figure &, linked_axes &, const config &, bool manual, bool reset);
+void setup_axes(const figure &, linked_axes &, bool manual, bool reset);
 /// Compute finite reference plane extents without changing automatic fitting.
 box_bounds data_bounds(const figure &);
 /// Draw reference lines or spatial planes within the current view.
