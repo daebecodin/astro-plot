@@ -1,10 +1,11 @@
 /** @file
  * Put figures in a web page, save the page and open it in the browser.
  */
+#include "page.h"
 #include "backend/output_file.h"
 #include "base64.h"
 #include "browser.h"
-#include "page.h"
+#include "parts.h"
 #include "player.h"
 #include "plots/plotly.h"
 #include "schema.h"
@@ -68,6 +69,37 @@ std::string page_style(const window &settings)
                        css(colors.accent));
 }
 
+/**
+ * Highlight the entry of a legend that is under the mouse, unless the legend has it off.
+ *
+ * Plotly has no setting for this. The class of the entries is not part of its public interface: check it when
+ * script_version changes.
+ */
+std::string highlight_style(const matrix &figures, const theme &colors)
+{
+    std::string rules;
+    const auto add = [&](const legend &options, const std::string &id) {
+        if (options.highlight)
+        {
+            rules += std::format("\n.{} .legendtoggle:hover {{ fill: {} !important; fill-opacity: .5 !important }}", id,
+                                 css(colors.button));
+        }
+    };
+    const bool shared = figures.shared_legend();
+    if (shared)
+    {
+        add(figures.legend_options(), key::legend);
+    }
+    for (const auto &place : arrange(figures, colors))
+    {
+        if (!shared || place.inset)
+        {
+            add(place.fig.legend_options(), place.id(key::legend));
+        }
+    }
+    return rules;
+}
+
 /// Write which movements of the mouse the window allows, for the script below.
 std::string allowed(const window &settings)
 {
@@ -92,11 +124,29 @@ function limitMouse({zoom, pan, rotate}) {
     }
 }
 
+// Plotly 4.4.0 stops with an error when a line across the whole plot belongs between the grid and the data. So it
+// draws them below the grid, and this moves them up. The layers are not part of Plotly's public interface: check
+// this when script_version changes.
+function raiseLines() {
+    for (const [index, {xref, yref}] of (plot.layout.shapes ?? []).entries()) {
+        const subplot = (xref + yref).replace(" domain", "");
+        const line = canvas.querySelector(`.layer-below .shapelayer > [data-index="${index}"]`);
+        const layer = canvas.querySelector(`.subplot.${subplot} .layer-between .shapelayer`);
+        if (line && layer) {
+            layer.append(line);
+        }
+    }
+}
+
 // Load the font of the page first, because Plotly measures its text only once.
 const start = data => Promise.all([...document.fonts].map(font => font.load()))
     .catch(() => {})
     .then(() => Plotly.newPlot(canvas, data, plot.layout, plot.config))
-    .then(() => limitMouse(allowed));
+    .then(() => {
+        limitMouse(allowed);
+        raiseLines();
+        canvas.on("plotly_afterplot", raiseLines);
+    });
 )js";
 
 /// Name a page after this process and a counter, so that two plots never replace each other.
@@ -125,10 +175,10 @@ std::string start_script(bool animated, const std::optional<picture> &still)
 {
     if (!still)
     {
-        return animated ? "start(frame(shown)).then(() => run(true));\n" : "start(plot.data);\n";
+        return animated ? "timeNotes();\nstart(frame(shown)).then(() => run(true));\n" : "start(plot.data);\n";
     }
     const auto drawn = std::format("console.log(\"{}\")", report::drawn);
-    const auto first = animated ? std::format("elapsed = {} * seconds;\nshown = visible();\n"
+    const auto first = animated ? std::format("elapsed = {} * seconds;\nshown = visible();\ntimeNotes();\n"
                                               "start(frame(shown)).then(() => run(false))",
                                               still->fraction)
                                 : std::string("start(plot.data)");
@@ -162,7 +212,8 @@ void write(const std::filesystem::path &path, const std::string &page)
 std::string html(const matrix &figures, const window &settings, const std::optional<picture> &still)
 {
     const bool animated = std::ranges::any_of(figures.figures(), moves);
-    return std::format(R"(<!DOCTYPE html>
+    return std::format(
+        R"(<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -191,12 +242,11 @@ if (typeof Plotly === "undefined") {{
 </body>
 </html>
 )",
-                       script_version, page_style(settings) + (still ? picture_style(*still) : ""),
-                       settings.input ? "" : " inert",
-                       animated ? player_controls : "", escape_tags(json(figures, settings)), allowed(settings),
-                       drawing_script, animated ? player_script : "",
-                       still ? std::format("    console.log(\"{}\");\n", report::no_plotly) : "",
-                       start_script(animated, still));
+        script_version,
+        page_style(settings) + highlight_style(figures, settings.theme) + (still ? picture_style(*still) : ""),
+        settings.input ? "" : " inert", animated ? player_controls : "", escape_tags(json(figures, settings)),
+        allowed(settings), drawing_script, animated ? player_script : "",
+        still ? std::format("    console.log(\"{}\");\n", report::no_plotly) : "", start_script(animated, still));
 }
 
 void save(const matrix &figures, const output &options)

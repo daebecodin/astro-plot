@@ -17,10 +17,7 @@ namespace
 void check_figure(const figure &fig)
 {
     detail::throw_if(fig.lines().empty(), "Add a series to each figure");
-    reject_used({{!fig.annotations().empty(), "annotations"},
-                 {!fig.guides().empty(), "reference lines and planes"},
-                 {fig.focus().has_value(), "focus()"},
-                 {fig.legend_options() != legend{}, "legend settings"}});
+    reject_used({{fig.focus().has_value(), "focus()"}});
     for (const auto &inset : fig.insets())
     {
         /* Plotly draws every 3D plot in front of the flat ones. */
@@ -90,7 +87,6 @@ object add_clocks(std::span<pane> panes)
 std::string json(const matrix &figures, const window &settings)
 {
     detail::throw_if(!figures.size(), "Add a figure before displaying a matrix");
-    reject_used({{figures.legend_options() != legend{}, "legend settings"}});
     std::ranges::for_each(figures.figures(), check_figure);
     auto panes = arrange(figures, settings.theme);
     auto clocks = add_clocks(panes);

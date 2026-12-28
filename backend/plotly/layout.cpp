@@ -79,12 +79,14 @@ std::optional<limits> whole_range(std::span<const figure *const> linked, std::si
  * Find the visible range of linked axes, or return nothing to let Plotly fit the data.
  *
  * An animation needs room for the whole recording from the start, so that the view stands still. Plotly
- * would also cut off arrows, because it fits only the points where they begin.
+ * would also cut off arrows, because it fits only the points where they begin, and make room for notes and
+ * reference lines, which must not change the view.
  */
 std::optional<limits> visible_range(std::span<const figure *const> linked, std::size_t dimension)
 {
     const bool fits_itself = std::ranges::all_of(linked, [&](const figure *fig) {
-        return !detail::axis_of(*fig, dimension).range && fig->times().empty() && !fig->has_arrows();
+        return !detail::axis_of(*fig, dimension).range && fig->times().empty() && !fig->has_arrows() &&
+               fig->guides().empty() && fig->annotations().empty();
     });
     return fits_itself ? std::nullopt : whole_range(linked, dimension);
 }
@@ -357,33 +359,81 @@ void add_colors(object &layout, const pane &place)
                                          {key::color_bar, std::move(bar)}};
 }
 
-/// Put the legend of each pane into its corner. The only figure and a shared legend use the side of the page.
-void add_legend(object &layout, const pane &place, bool shared, const theme &colors)
+/// Find the place of a legend that covers the plot, as ImPlot draws it.
+object legend_place(const region &plot, position corner, const theme &colors)
+{
+    constexpr std::array across{value::left, value::center, value::right};
+    constexpr std::array upright{value::top, value::middle, value::bottom};
+    const auto &[x, y] = plot;
+    const auto [column, row] = detail::cell_of(corner);
+    return {{key::x, std::lerp(x.lower, x.upper, column / 2.)},
+            {key::y, std::lerp(y.upper, y.lower, row / 2.)},
+            {key::anchor_x, across[column]},
+            {key::anchor_y, upright[row]},
+            {key::background, css(colors.legend)}};
+}
+
+/// Describe the settings of a legend. page.cpp adds the highlight.
+object legend_look(const legend &options)
+{
+    const auto &[place, horizontal, interactive, highlight, background, border, padding, spacing, size] = options;
+    constexpr legend usual;
+    reject_used({{padding != usual.padding || spacing != usual.spacing, "legend padding and spacing"}});
+    auto look = object::object();
+    if (horizontal)
+    {
+        look[key::orientation] = value::in_a_row;
+    }
+    if (!interactive)
+    {
+        look.update({{key::entry_click, false}, {key::entry_double_click, false}});
+    }
+    if (background)
+    {
+        look[key::background] = css(*background);
+    }
+    if (border)
+    {
+        look.update({{key::frame_color, css(*border)}, {key::frame_width, 1}});
+    }
+    if (size)
+    {
+        look[key::font] = {{key::size, *size}};
+    }
+    return look;
+}
+
+/**
+ * Add the legend of a pane, or the shared one.
+ *
+ * Panes have it in a corner. The only figure and a matrix have room beside the plot, which is the top right
+ * place there. Any other place, and a row of entries, are inside the plot.
+ */
+void add_legend(object &layout, const matrix &figures, const pane &place, bool shared, const theme &colors)
 {
     const auto &fig = place.fig;
+    const auto &options = shared ? figures.legend_options() : fig.legend_options();
+    const bool whole_page = shared || !place.area;
     auto look = object::object();
     if (fig.spatial())
     {
         look[key::marker_sizes] = value::constant; /* The sizes are corrected only for the 3D view. */
     }
-    if (!shared && place.area)
+    if (!whole_page)
     {
-        constexpr std::array across{value::left, value::center, value::right};
-        constexpr std::array upright{value::top, value::middle, value::bottom};
-        const auto &[x, y] = *place.area;
-        const auto [column, row] = detail::cell_of(detail::legend_corner(fig));
-        look.update({{key::x, std::lerp(x.lower, x.upper, column / 2.)},
-                     {key::y, std::lerp(y.upper, y.lower, row / 2.)},
-                     {key::anchor_x, across[column]},
-                     {key::anchor_y, upright[row]},
-                     {key::background, css(colors.legend)},
-                     {key::visible, fig.legend_visible()}});
+        look.update(legend_place(*place.area, detail::legend_corner(fig), colors));
+        look[key::visible] = fig.legend_visible();
+    }
+    else if (options.position != position::top_right || options.horizontal)
+    {
+        look.update(legend_place({{0, 1}, {0, 1}}, options.position, colors));
     }
     else if (!shared && fig.has_colorbar() && fig.color_axis().range)
     {
         /* The bar takes the place of the legend, so the legend moves into the corner of the plot. */
         look.update({{key::x, .99}, {key::anchor_x, value::right}, {key::background, css(colors.legend)}});
     }
+    look.update(legend_look(options));
     if (!look.empty())
     {
         layout[shared ? key::legend : place.id(key::legend)].update(look);
@@ -485,12 +535,21 @@ object layout(const matrix &figures, std::span<const pane> panes, const window &
             add_flat_axes(result, figures, panes, place, colors);
         }
         add_colors(result, place);
-        add_legend(result, place, shared && !place.inset, colors);
+        add_legend(result, figures, place, shared && !place.inset, colors);
         add_input(result, place, settings);
         if (place.area && !place.fig.title().empty())
         {
             result[key::notes].push_back(pane_title(place, colors));
         }
+        for (auto &note : notes(place))
+        {
+            auto &target = place.fig.spatial() ? result[place.id(key::scene)] : result;
+            target[key::notes].push_back(std::move(note));
+        }
+    }
+    if (auto lines = reference_lines(panes, shared); !lines.empty())
+    {
+        result[key::shapes] = std::move(lines);
     }
     return result;
 }

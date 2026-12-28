@@ -32,7 +32,7 @@ std::string error_of(auto call)
 }
 
 const std::vector<double> many(20'000, 1);
-const plots::figure noted = plots::figure::xy().line("A", many, many).annotate({.text = "Here", .x = 1, .y = 1});
+const plots::figure roomy = plots::figure::xy().line("A", many, many).legend({.padding = 9});
 const plots::figure large = plots::figure::xyz().line("B", many, many, many);
 
 /** Both namespaces have the same functions, so an alias or a using-declaration can stand for either one. */
@@ -47,15 +47,31 @@ template <class Plot> constexpr bool same_functions()
 static_assert(same_functions<plots::figure>() && same_functions<plots::matrix>());
 static_assert(!std::default_initializable<plots::output>, "A file needs a name");
 
-TEST(Backend, NamespacesAreCalledTheSameWay)
+/** Hide every program that opens a browser, so that no mistake in a test can open a page. */
+class Backend : public testing::Test
+{
+    std::string old_path_ = std::getenv("PATH");
+
+  protected:
+    void SetUp() override
+    {
+        setenv("PATH", "/nowhere", 1);
+    }
+    void TearDown() override
+    {
+        setenv("PATH", old_path_.c_str(), 1);
+    }
+};
+
+TEST_F(Backend, NamespacesAreCalledTheSameWay)
 {
     const plots::window controls{.toolbar = true};
     {
         namespace plt = plots::plotly;
-        EXPECT_TRUE(error_of([] { plt::show(noted); }).contains("Not supported by plotly"));
-        EXPECT_TRUE(error_of([&] { plt::save(noted, {.file = "a", .window = controls}); }).contains("Not supported"));
+        EXPECT_TRUE(error_of([] { plt::show(roomy); }).contains("Not supported by plotly"));
+        EXPECT_TRUE(error_of([&] { plt::save(roomy, {.file = "a", .window = controls}); }).contains("Not supported"));
         using plt::show;
-        EXPECT_TRUE(error_of([&] { show(noted, controls); }).contains("Not supported by plotly"));
+        EXPECT_TRUE(error_of([&] { show(roomy, controls); }).contains("Not supported by plotly"));
     }
     {
         namespace plt = plots::implot;
@@ -67,24 +83,24 @@ TEST(Backend, NamespacesAreCalledTheSameWay)
 }
 
 /** Each figure is one that only the other backend can draw, so its error shows who was asked. */
-TEST(Backend, OpensWithTheChosenOne)
+TEST_F(Backend, OpensWithTheChosenOne)
 {
     using plots::backend;
     const auto open = [](const auto &plot, const plots::display &options) {
         return error_of([&] { plot.show(options); });
     };
     EXPECT_TRUE(open(large, {.backend = backend::implot}).contains("ImPlot cannot draw"));
-    EXPECT_TRUE(open(noted, {.window = {.toolbar = true}}).contains("Not supported by plotly")) << "The default";
-    EXPECT_TRUE(open(plots::matrix({noted}), {}).contains("Not supported by plotly"));
-    EXPECT_TRUE(open(noted, {.backend = backend(7)}).contains("Unknown backend"));
+    EXPECT_TRUE(open(roomy, {.window = {.toolbar = true}}).contains("Not supported by plotly")) << "The default";
+    EXPECT_TRUE(open(plots::matrix({roomy}), {}).contains("Not supported by plotly"));
+    EXPECT_TRUE(open(roomy, {.backend = backend(7)}).contains("Unknown backend"));
 
     /* The names in the braces choose between the window settings and the options with a backend. */
-    EXPECT_TRUE(error_of([&] { noted.show({.playback = true}); }).contains("Not supported by plotly"));
+    EXPECT_TRUE(error_of([&] { roomy.show({.playback = true}); }).contains("Not supported by plotly"));
     EXPECT_TRUE(error_of([&] { large.show({.backend = backend::implot}); }).contains("ImPlot cannot draw"));
 
     /* Each window closes on its first frame. */
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_VIDEO)) << SDL_GetError();
-    for (const auto &layout : {plots::matrix({noted}), plots::matrix({noted, noted})})
+    for (const auto &layout : {plots::matrix({roomy}), plots::matrix({roomy, roomy})})
     {
         SDL_Event quit{.type = SDL_EVENT_QUIT};
         SDL_PushEvent(&quit);
@@ -94,7 +110,7 @@ TEST(Backend, OpensWithTheChosenOne)
 }
 
 /** Without a backend, Plotly writes the file. Here it finds no browser for pictures, so its error shows it. */
-TEST(Backend, SavesWithTheChosenOne)
+TEST_F(Backend, SavesWithTheChosenOne)
 {
     using plots::backend;
     const auto dir = std::filesystem::temp_directory_path() / std::format("backend-test-{}", SDL_GetTicksNS());

@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace plots::plotly
 {
@@ -24,6 +25,33 @@ inline std::string css(rgb color, float opacity = 1)
         return std::format("#{:02x}{:02x}{:02x}", red, green, blue);
     }
     return std::format("rgba({}, {}, {}, {})", red, green, blue, opacity);
+}
+
+/// Write text so that Plotly shows it as it is. It would read "<v>" or "&" as a part of a web page.
+inline std::string plain_text(std::string_view text)
+{
+    std::string result;
+    for (const char letter : text)
+    {
+        switch (letter)
+        {
+        case '<':
+            result += "&lt;";
+            break;
+        case '>':
+            result += "&gt;";
+            break;
+        case '&':
+            result += "&amp;";
+            break;
+        case '\n':
+            result += "<br>";
+            break;
+        default:
+            result += letter;
+        }
+    }
+    return result;
 }
 
 struct setting

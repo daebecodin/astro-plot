@@ -443,7 +443,10 @@ as `.window`.
 
 - A page shows lines, points and vector fields in 2D and 3D, with their colors, opacity, widths, dash
   patterns and markers. It shows the title, the legend and the axes with their labels, limits, navigation bounds,
-  direction, log or equal scale, grid, ticks and number formats.
+  direction, log or equal scale, grid, ticks and number formats, and also notes, reference lines and planes.
+- **Legend:** the only figure and a shared legend have it beside the plot, so it covers no data. Any other place
+  than `top_right`, or `.horizontal = true`, moves it into the plot. `.padding` and `.spacing` are errors, because
+  Plotly has no such settings.
 - **Mouse:** in 2D, drag to move the plot, turn the wheel to zoom and double-click to reset. Hold Shift and
   drag to zoom into a box. In 3D, drag to turn it, and use the right button to move it.
 - **Upload:** Plotly's button that sends the data to its server is always left out.
@@ -462,7 +465,7 @@ as `.window`.
 - `.clip(false)` works for 2D lines and points only. In 3D and for arrows it is an error.
 - A page fits the data once, when it opens. `.fitx(false)` therefore changes nothing.
 - Anything else throws `std::invalid_argument` and is named in the message, such as
-  "Not supported by plotly yet: annotations".
+  "Not supported by plotly yet: symlog axes".
 - **Matrices:** both calls also take a `plots::matrix`, with 2D and 3D panes, shared axes and a shared
   legend. All panes play together. The page shows the recorded time if they have the same clock, and the
   seconds of playback otherwise. The space between panes suits a page of about 1100 x 720 pixels, so labels
@@ -705,7 +708,7 @@ const plots::legend key{
 };
 fig.legend(key).grid();
 constexpr plots::theme midnight{.window = {12, 15, 22}, .plot = {17, 20, 27}};
-plots::implot::show(fig, {.toolbar = true, .theme = midnight}); // Plotly has no legend settings yet
+plots::plotly::show(fig, {.toolbar = true, .theme = midnight});
 ```
 
 Use `matrix.legend(key)` for one shared legend. Positions cover the corners, edge centers and center.
@@ -772,7 +775,7 @@ extend a plane beyond those bounds. Planes do not affect fitting.
 
 ### Plotting TODOs
 
-- [ ] Plotly: annotations, reference lines, `focus()`, legend settings and symlog axes.
+- [ ] Plotly: `focus()` and symlog axes.
 - [ ] Accept already configured solver instances in `astro::bench`. Define how to reset solver state and preserve controller settings between trials.
 - [ ] Equation rendering, including Greek symbols, subscripts, superscripts,
   fractions and roots. Evaluate full LaTeX support separately.
@@ -841,7 +844,8 @@ ctest --preset conan-release --output-on-failure
 ```
 
 Leave out `-DPLOTS_GUI=ON` to build and test without a window, and both options to build only the figures. The
-window part includes the page writer, because it also saves `.html` files. GCC on macOS cannot build the window, because SDL needs Clang there.
+window part includes the page writer, because it also saves `.html` files. GCC on macOS cannot build the window,
+because SDL needs Clang there.
 
 The code has four parts. Each backend uses the first two. ImPlot also calls `plots::plotly::save()` for `.html` files:
 

@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "backend/bounds.h"
 #include "detail/throw_if.h"
 #include "detail/validation.h"
 #include "figure.h"
@@ -60,7 +61,6 @@ struct projected_note
     float x, y;
 };
 
-using box_bounds = std::array<limits, 3>;
 struct figure_cache
 {
     axis scale;

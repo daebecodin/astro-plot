@@ -216,17 +216,6 @@ void attach(object &trace, const pane &place)
     trace[key::y_axis] = place.id(key::y);
 }
 
-/// Let all panes use one legend, where each name appears once. A click then works in every pane.
-void share_legend(object &trace, const std::set<std::string> &earlier)
-{
-    const std::string name = trace[key::name];
-    trace[key::legend_group] = name;
-    if (earlier.contains(name))
-    {
-        trace[key::show_legend] = false;
-    }
-}
-
 /// Give a pane its own legend. The names of groups count for the whole page, so they need a number as well.
 void separate_legend(object &trace, const pane &place)
 {
@@ -241,6 +230,22 @@ void separate_legend(object &trace, const pane &place)
     }
 }
 } // namespace
+
+void join_legend(object &entry, const pane &place, bool shared, const std::set<std::string> &earlier)
+{
+    if (!shared || place.inset)
+    {
+        separate_legend(entry, place);
+        return;
+    }
+    /* A click on a group then works in every pane. */
+    const std::string name = entry[key::name];
+    entry[key::legend_group] = name;
+    if (earlier.contains(name))
+    {
+        entry[key::show_legend] = false;
+    }
+}
 
 rgb middle_color(const figure &fig)
 {
@@ -275,14 +280,13 @@ object traces(std::span<const pane> panes, bool shared_legend, const theme &colo
         for (auto i = first; i < result.size(); ++i)
         {
             attach(result[i], place);
-            if (shared_legend && !place.inset)
-            {
-                share_legend(result[i], names);
-            }
-            else
-            {
-                separate_legend(result[i], place);
-            }
+            join_legend(result[i], place, shared_legend, names);
+        }
+        const auto planes = result.size();
+        add_planes(result, place);
+        for (auto i = planes; i < result.size(); ++i)
+        {
+            attach(result[i], place);
         }
         for (const auto &line : place.fig.lines())
         {

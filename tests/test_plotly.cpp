@@ -279,6 +279,129 @@ TEST_F(Plotly, PlaysLinesAndPoints)
 }
 
 /** Plotly numbers everything after the first pane. Each pane needs its own place, axes and legend. */
+TEST_F(Plotly, WritesNotes)
+{
+    const plots::text_style boxed{.color = plots::red,
+                                  .background = plots::black,
+                                  .border = plots::white,
+                                  .size = 20,
+                                  .offset = {-15, 0},
+                                  .angle = 30,
+                                  .opacity = .5f,
+                                  .arrow = true};
+    const auto flat = parse(figure::xy()
+                                .line("A", t, e)
+                                .logx()
+                                .annotate({.text = "<v> & w\nnext", .x = 100, .y = 2})
+                                .annotate({.text = "Boxed", .x = 1, .y = 2, .style = boxed}))["layout"];
+    const auto &plain = flat["annotations"][0];
+    EXPECT_EQ(plain["text"], "&lt;v&gt; &amp; w<br>next") << "Shown as written, not as a web page";
+    EXPECT_EQ(plain["x"], 2) << "A power of ten on a log axis";
+    EXPECT_EQ(plain["yref"], "y");
+    EXPECT_EQ(plain["showarrow"], false);
+    EXPECT_EQ((std::array{plain["xanchor"], plain["yanchor"]}), (std::array<json, 2>{"left", "bottom"}));
+    EXPECT_EQ((std::array{plain["xshift"], plain["yshift"]}), (std::array<json, 2>{10, 10})) << "Right and up";
+    EXPECT_TRUE(flat["yaxis"].contains("range")) << "Notes do not change the view";
+
+    const auto &arrow = flat["annotations"][1];
+    EXPECT_EQ((std::array{arrow["ax"], arrow["ay"]}), (std::array<json, 2>{-15, 0}));
+    EXPECT_EQ((std::array{arrow["xanchor"], arrow["yanchor"]}), (std::array<json, 2>{"right", "middle"}));
+    EXPECT_EQ(arrow["textangle"], -30) << "Plotly turns clockwise";
+    EXPECT_EQ(arrow["font"], json({{"color", "#ff0000"}, {"size", 20}}));
+    EXPECT_EQ(arrow["arrowcolor"], "#ff0000");
+    EXPECT_EQ(arrow["bgcolor"], "#000000");
+    EXPECT_EQ(arrow["bordercolor"], "#ffffff");
+    EXPECT_EQ(arrow["opacity"], .5);
+
+    const auto space = figure::xyz().line("B", t, e, t).annotate({.text = "There", .x = 1, .y = 2, .z = 3});
+    const auto both = parse(plots::matrix({figure::xy().line("A", t, e), space}))["layout"];
+    EXPECT_EQ(both["scene2"]["annotations"][0]["z"], 3);
+    EXPECT_FALSE(both["scene2"]["annotations"][0].contains("xref"));
+
+    const auto moving = figure::xy()
+                            .line("A", t, e)
+                            .annotate({.text = "Later", .x = 1, .y = 2, .from = 1})
+                            .annotate({.text = "Always", .x = 1, .y = 2});
+    EXPECT_FALSE(parse(moving)["layout"]["annotations"][0].contains("meta")) << "A still figure shows every note";
+    const auto timed = parse(figure::builder<2>(moving).animate({.time = t}))["layout"]["annotations"];
+    EXPECT_EQ(timed[0]["meta"], json({{"clock", 0}, {"from", 1}}));
+    EXPECT_FALSE(timed[1].contains("meta"));
+}
+
+TEST_F(Plotly, DrawsReferenceLines)
+{
+    const plots::reference zero{.at = 0, .label = "Zero", .style = {.pattern = plots::pattern::dotted}};
+    const auto one = figure::xy().line("A", t, e).hline(zero).vline(
+        {.at = 1, .label = "<Turn>", .style = {.color = plots::red, .width = 3}, .in_legend = true});
+    const auto shapes = parse(one)["layout"]["shapes"];
+    const auto &across = shapes[0], &upright = shapes[1];
+    EXPECT_EQ(across["xref"], "x domain") << "Reaches from edge to edge in every zoom";
+    EXPECT_EQ((std::array{across["y0"], across["y1"]}), (std::array<json, 2>{0, 0}));
+    EXPECT_EQ(across["layer"], "below") << "Behind the data";
+    EXPECT_EQ(across["line"]["dash"], "2px,4px");
+    EXPECT_EQ(across["label"]["text"], "Zero");
+    EXPECT_FALSE(across.contains("showlegend"));
+    EXPECT_EQ(upright["yref"], "y domain");
+    EXPECT_EQ((std::array{upright["x0"], upright["x1"]}), (std::array<json, 2>{1, 1}));
+    EXPECT_EQ(upright["line"]["width"], 3);
+    EXPECT_EQ(upright["showlegend"], true);
+
+    const auto shared = parse(plots::matrix({one, one}).legend())["layout"]["shapes"];
+    EXPECT_EQ(shared[3]["xref"], "x2");
+    EXPECT_EQ(shared[1]["name"], "&lt;Turn&gt;");
+    EXPECT_EQ(shared[1]["legendgroup"], shared[3]["legendgroup"]) << "A click works in both panes";
+    EXPECT_EQ(shared[1]["showlegend"], true);
+    EXPECT_EQ(shared[3]["showlegend"], false) << "One entry for both panes";
+    EXPECT_EQ(parse(plots::matrix({one, one}))["layout"]["shapes"][3]["legend"], "legend2");
+}
+
+TEST_F(Plotly, DrawsReferencePlanes)
+{
+    const auto plot = parse(figure::xyz()
+                                .line("A", t, e, t)
+                                .ylim(0, 9)
+                                .xyplane({.at = 1})
+                                .yzplane({.at = 2, .style = {.color = plots::red, .opacity = .5f}}));
+    const auto &flat = plot["data"][1], &upright = plot["data"][2];
+    EXPECT_EQ(flat["type"], "mesh3d");
+    EXPECT_EQ(flat["z"], json({1, 1, 1, 1}));
+    EXPECT_EQ(flat["y"], json({0, 0, 9, 9})) << "As large as the plot";
+    EXPECT_FLOAT_EQ(flat["opacity"].get<float>(), .16f);
+    EXPECT_EQ(upright["x"], json({2, 2, 2, 2}));
+    EXPECT_EQ(upright["color"], "#ff0000");
+    EXPECT_TRUE(plot["layout"]["scene"]["zaxis"].contains("range")) << "Planes do not change the view";
+}
+
+TEST_F(Plotly, FollowsLegendSettings)
+{
+    const auto fig = figure::xy().line("A", t, e);
+    const auto legend = [](const auto &plot) { return parse(plot)["layout"]["legend"]; };
+    const plots::legend row{.position = plots::bottom_left,
+                            .horizontal = true,
+                            .interactive = false,
+                            .background = plots::black,
+                            .border = plots::red,
+                            .size = 9};
+    const auto expected = json({{"x", 0.},
+                                {"y", 0.},
+                                {"xanchor", "left"},
+                                {"yanchor", "bottom"},
+                                {"orientation", "h"},
+                                {"itemclick", false},
+                                {"itemdoubleclick", false},
+                                {"bgcolor", "#000000"},
+                                {"bordercolor", "#ff0000"},
+                                {"borderwidth", 1},
+                                {"font", {{"size", 9}}}});
+    EXPECT_EQ(legend(figure::builder<2>(fig).legend(row)), expected);
+    EXPECT_EQ(legend(plots::matrix({fig, fig}).legend(row)), expected) << "Shared by all panes";
+    EXPECT_FALSE(parse(fig)["layout"].contains("legend")) << "Without settings, it stands beside the plot";
+
+    const std::string highlight = ".legend .legendtoggle:hover";
+    EXPECT_TRUE(html(fig).contains(highlight));
+    EXPECT_FALSE(html(figure::builder<2>(fig).legend({.highlight = false})).contains(highlight));
+}
+
 TEST_F(Plotly, DividesThePage)
 {
     const figure flat = figure::xy().line("A", t, e).title("Flat").xlabel("X");
@@ -654,14 +777,11 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
         shades.emplace_back(i, i, i);
     }
     const std::vector<std::pair<figure, std::string>> cases{
-        {flat().annotate({.text = "Here", .x = 1, .y = 1}), "annotations"},
-        {flat().hline({.at = 1}), "reference lines"},
-        {space().xyplane({.at = 0}), "planes"},
         {space().points({.opacity = {1, 0, 1}}), "points({.opacity}) in 3D"},
         {figure::xy().line("A", many, many).points({.colors = shades}), "more than 32 colors"},
         {flat().focus({.label = "A", .radius = 1}), "focus()"},
         {space().clip(false), "clip(false) in 3D"},
-        {flat().legend({.horizontal = true}), "legend settings"},
+        {flat().legend({.padding = 9}), "legend padding and spacing"},
         {flat().symlogy(), "symlog"},
         {flat().yzoom(1, 2), "zoom limits"},
         {flat().xticks({.at = {1, 2}, .keep = true}), "custom ticks next to"},

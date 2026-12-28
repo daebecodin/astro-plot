@@ -180,8 +180,7 @@ object heads(std::span<const arrow> arrows, bool mapped)
 {
     auto trace = empty_trace(value::mesh, {key::x, key::y, key::z, key::i, key::j, key::k});
     trace[key::hover] = value::skip;
-    /* Without light and shadow, the heads have the colors of the color bar. */
-    trace[key::lighting] = {{"ambient", 1}, {"diffuse", 0}, {"specular", 0}, {"fresnel", 0}};
+    trace[key::lighting] = even_light();
     for (const auto &item : arrows)
     {
         const auto tip = trace[key::x].size();

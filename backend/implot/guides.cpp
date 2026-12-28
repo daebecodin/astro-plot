@@ -8,45 +8,17 @@
 
 namespace plots::detail
 {
-/** Freeze plane extents once for axes without explicit bounds. Never feed them into fitting. */
-box_bounds data_bounds(const figure &fig)
-{
-    box_bounds result{};
-    if (!fig.spatial() || fig.guides().empty())
-    {
-        return result;
-    }
-    for (std::size_t i = 0; i < result.size(); ++i)
-    {
-        const auto &display = axis_of(fig, i);
-        if (display.range)
-        {
-            result[i] = *display.range;
-            continue;
-        }
-        limits bounds = empty_range;
-        extend_bounds(bounds, fig, i);
-        result[i] = shown_range(bounds, display.scaling == scale::logarithmic).value_or(limits{});
-    }
-    return result;
-}
-
 namespace
 {
 /// Draw a constant-coordinate plane across the two remaining axis extents.
 void plane(const guide &guide, const box_bounds &bounds)
 {
-    std::array<std::array<double, 4>, 3> coordinates;
-    const auto &[a, b] = bounds[(guide.axis + 1) % 3];
-    const auto &[c, d] = bounds[(guide.axis + 2) % 3];
-    if (a >= b || c >= d)
+    const auto coordinates = corners(guide, bounds);
+    if (!coordinates)
     {
         return;
     }
-    coordinates[guide.axis].fill(guide.value);
-    coordinates[(guide.axis + 1) % 3] = {a, b, b, a};
-    coordinates[(guide.axis + 2) % 3] = {c, c, d, d};
-    const auto &[x, y, z] = coordinates;
+    const auto &[x, y, z] = *coordinates;
     ImPlot3DSpec spec;
     spec.FillColor = rgba(guide.appearance.color.value_or(gray));
     spec.FillAlpha = guide.appearance.opacity.value_or(style_defaults::plane_opacity);

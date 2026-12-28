@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "backend/bounds.h"
 #include "config/window.h"
 #include "figure.h"
 #include "values.h"
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -52,6 +54,28 @@ object traces(std::span<const pane> panes, bool shared_legend, const theme &colo
 
 /// Add the traces of one vector field.
 void add_arrows(object &result, const pane &place, std::size_t index, const theme &colors);
+
+/// Add the reference planes of a plot in space. They are traces, because Plotly has no other flat areas there.
+void add_planes(object &result, const pane &place);
+
+/// Describe the reference lines of all flat plots. Plotly calls them shapes.
+object reference_lines(std::span<const pane> panes, bool shared_legend);
+
+/// Describe the notes of one figure. Plotly calls them annotations.
+object notes(const pane &place);
+
+/**
+ * Put a trace or a reference line into the legend of its pane, or into the shared one.
+ *
+ * A shared legend shows each name once, so `earlier` has the names that are there already.
+ */
+void join_legend(object &entry, const pane &place, bool shared, const std::set<std::string> &earlier);
+
+/// Light a surface without shadows, so that it has exactly its color.
+inline object even_light()
+{
+    return {{"ambient", 1}, {"diffuse", 0}, {"specular", 0}, {"fresnel", 0}};
+}
 
 /// Return the width to ask for, so that a line is as wide as the style says.
 float drawn_width(const plots::style &ink, bool spatial);

@@ -151,6 +151,20 @@ function clockText() {
     return `${name} = ${Number(recordedTime(clocks[0]).toPrecision(5))} ${unit}`.trimEnd();
 }
 
+// Show each note only during its part of the recording. Return whether one appeared or disappeared.
+const timed = [plot.layout, ...Object.values(plot.layout)]
+    .flatMap(part => part?.annotations ?? []).filter(note => note.meta);
+function timeNotes() {
+    let changed = false;
+    for (const note of timed) {
+        const {clock, from = -Infinity, until = Infinity} = note.meta, time = recordedTime(clocks[clock]);
+        const visible = from <= time && time <= until;
+        changed ||= note.visible !== visible;
+        note.visible = visible;
+    }
+    return changed;
+}
+
 // Count the samples up to the current moment, for each clock.
 const visible = () => clocks.map(clock => {
     const time = recordedTime(clock);
@@ -162,7 +176,7 @@ function draw() {
     slider.value = elapsed / seconds;
     button.textContent = playing ? "Pause" : "Play";
     label.textContent = clockText();
-    if (counts.some((count, i) => count !== shown[i])) {
+    if (timeNotes() || counts.some((count, i) => count !== shown[i])) {
         shown = counts;
         redraw(counts);
     }

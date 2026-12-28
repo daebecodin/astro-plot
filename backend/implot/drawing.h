@@ -63,8 +63,6 @@ ImVec2 project(const figure &, double x, double y, double z);
 bool inside(const figure &, const std::array<double, 3> &point, std::size_t count);
 /// Configure each visible coordinate before submitting plot items.
 void setup_axes(const figure &, linked_axes &, bool manual, bool reset);
-/// Compute finite reference plane extents without changing automatic fitting.
-box_bounds data_bounds(const figure &);
 /// Draw reference lines or spatial planes within the current view.
 void draw_guides(const figure &, const figure_cache &, viewport, std::size_t count);
 /// Show the nearest visible sample and connect its tooltip to the projected point.
