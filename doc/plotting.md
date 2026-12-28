@@ -1,9 +1,9 @@
 # Standalone numerical plots
 
 The plotting library draws ordinary numbers. Its namespace is `plots`, and it needs no other Astro
-library. Figures are header-only. The window and PNG export are a separate part, `plots_gui`, which
-uses Dear ImGui, ImPlot, ImPlot3D and SDL3. Pages for the browser are a third part, `plots_plotly`,
-which uses Plotly and nlohmann/json.
+library. Figures are header-only. The window is a separate part, `plots_gui`, which uses Dear ImGui,
+ImPlot, ImPlot3D and SDL3. Pages for the browser are a third part, `plots_plotly`, which uses Plotly
+and nlohmann/json. Both save PNG files.
 
 ## Read a plot like an equation
 
@@ -395,7 +395,7 @@ int main()
 }
 ```
 
-Use `plots::implot::show(path)` to open one figure and `plots::implot::save(path, "path.png", "output")` to
+Use `plots::implot::show(path)` to open one figure and `plots::implot::save(path, {.file = "path"})` to
 write a picture. Call on the main thread. The standalone
 host owns an SDL3 window and renderer and blocks until closed. An existing host with ImGui, ImPlot and ImPlot3D
 contexts can retain a `plots::implot::playback` and call `draw()` inside an ImGui window.
@@ -407,13 +407,15 @@ contexts can retain a `plots::implot::playback` and call `draw()` inside an ImGu
 
 const auto fig = plots::figure::xy().line(time, energy).logy();
 plots::plotly::show(fig);                            // opens the browser and returns right away
-plots::plotly::save(fig, "energy.html", "output");   // writes the page to a file
-const std::string page = plots::plotly::html(fig);   // the same page as text
-const std::string data = plots::plotly::json(fig);   // only Plotly's data, layout and config
+plots::plotly::save(fig, {.file = "energy", .folder = "output"});        // a picture, output/energy.png
+plots::plotly::save(fig, {.file = "energy.html", .folder = "output"});   // the page itself
 ```
 
-`show`, `html` and `json` take the [window settings](#window-figure-and-data-settings) as their last argument, and
-`save` takes them as `{.window = controls}`.
+`show` takes the [window settings](#window-figure-and-data-settings) as its last argument, and `save` takes them
+as `.window`.
+
+- **Pictures:** Chrome, Edge or Chromium draws the PNG file without opening a window, which takes about two seconds.
+  Set the environment variable `PLOTS_BROWSER` to the path of the program if it is installed somewhere else.
 
 
 - A page shows lines, points and vector fields in 2D and 3D, with their colors, opacity, widths, dash
@@ -435,11 +437,11 @@ const std::string data = plots::plotly::json(fig);   // only Plotly's data, layo
 - A page fits the data once, when it opens. `.fitx(false)` therefore changes nothing.
 - Anything else throws `std::invalid_argument` and is named in the message, such as
   "Not supported by plotly yet: annotations".
-- **Matrices:** all four calls also take a `plots::matrix`, with 2D and 3D panes, shared axes and a shared
+- **Matrices:** both calls also take a `plots::matrix`, with 2D and 3D panes, shared axes and a shared
   legend. All panes play together. The page shows the recorded time if they have the same clock, and the
   seconds of playback otherwise. The space between panes suits a page of about 1100 x 720 pixels, so labels
   may touch in a much smaller one.
-- Every page loads the same fixed version of Plotly from the internet. To use pages offline, put
+- Every page and picture loads the same fixed version of Plotly from the internet. To work offline, put
   [plotly-4.4.0.min.js](https://cdn.plot.ly/plotly-4.4.0.min.js) (4.7 MB) in the same folder. All
   pages in that folder share it.
 - `show()` writes the page to the temporary folder of the system and starts `open` on macOS or
@@ -454,12 +456,23 @@ const std::string data = plots::plotly::json(fig);   // only Plotly's data, layo
 
 namespace plt = plots::plotly;   // or plots::implot
 plt::show(fig, controls);
-plt::save(fig, "energy", "output", {.window = controls});
+plt::save(fig, {.file = "energy", .folder = "output", .window = controls});
 ```
 
-`using plots::plotly::show;` works as well. Plotly saves a `.html` page and ImPlot a `.png` file. Only
-`plots::implot::save` also has `.width`, `.height`, `.transparent` and `.fraction`, so using one of them with
-Plotly does not compile. `html` and `json` exist only in `plots::plotly`, and `playback` only in `plots::implot`.
+`using plots::plotly::show;` works as well. Both save a PNG file with the same options. An animated figure plays in
+both, and `{.playback = true}` adds the play button and the slider.
+
+| [Save option](../include/plots/config/output.h) | Default | Meaning |
+|---|---|---|
+| `file` | required | The name. Without an ending it becomes `.png`. Plotly also writes `.html` pages |
+| `folder` | the current one | Where the file goes. A missing folder is created |
+| `window` | only the plot | The settings of the window or page |
+| `width`, `height` | 1600, 1000 | Size in pixels |
+| `transparent` | off | No background |
+| `fraction` | 1 | Which moment of an animation, from 0 to 1 |
+
+The last three rows are only for pictures. Setting one for a page is an error, so nothing is ignored without
+telling you. Only `plots::implot` has the class `playback`, which draws inside an ImGui window of your own.
 
 ### Choosing the backend at run time
 
@@ -472,21 +485,13 @@ options.backend = plots::backend::implot;
 fig.show(options);                            // ImPlot, with the same settings
 plots::matrix({path, curve}).show({.backend = plots::backend::implot});
 
-fig.save("energy", "output");                 // Plotly, output/energy.html
-fig.save("energy", "output", {.backend = plots::backend::implot, .width = 1600, .height = 1000}); // energy.png
+fig.save({.file = "energy", .folder = "output"});                  // Plotly, output/energy.png
+fig.save({.backend = plots::backend::implot, .file = "energy"});   // ImPlot, energy.png
 ```
 
 A program that links only Plotly includes `plots/plotly.h` and has `fig.show()` and `fig.show(controls)`.
 
-| [Save option](../include/plots/config/display.h) | Default | Meaning |
-|---|---|---|
-| `backend` | `plots::backend::plotly` | Plotly writes `.html` and ImPlot `.png`. The other ending is an error |
-| `window` | only the plot | The settings of the window or page |
-| `width`, `height` | 1600, 1000 | Size in pixels, only for PNG files |
-| `transparent` | off | No background, only for PNG files |
-| `fraction` | 1 | Which moment of an animation, from 0 to 1, only for PNG files |
-
-Setting one of the last three rows for a page is an error, so nothing is ignored without telling you.
+`fig.save` takes the options of the table above, and `.backend` in front of them.
 
 An ImPlot window blocks until it is closed, and a page returns right away. If the chosen backend cannot draw
 the figure, the call throws `std::invalid_argument`, so a program can catch it and offer the other one.

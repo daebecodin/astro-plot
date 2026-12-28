@@ -1,6 +1,6 @@
 # astro-plot
 
-A C++23 plotting library for research. It draws lines, points, vector fields, reference lines and text in 2D and 3D, with playback. Plotly shows a figure as a page in the browser. ImPlot shows the same figure in a window or saves it as a PNG file.
+A C++23 plotting library for research. It draws lines, points, vector fields, reference lines and text in 2D and 3D, with playback. Plotly shows a figure in the browser and ImPlot shows the same figure in a window. Both save it as a PNG file.
 
 ```cpp
 #include "plots/plotly.h"
@@ -27,8 +27,8 @@ const plots::window controls{.playback = true, .toolbar = true, .hover = true};
 fig.show(controls);                                                 // Plotly
 fig.show({.backend = plots::backend::implot, .window = controls});  // ImPlot
 
-fig.save("energy", "output");                                       // Plotly, output/energy.html
-fig.save("energy", "output", {.backend = plots::backend::implot});  // ImPlot, output/energy.png
+fig.save({.file = "energy", .folder = "output"});                   // Plotly, output/energy.png
+fig.save({.backend = plots::backend::implot, .file = "energy"});    // ImPlot, energy.png
 ```
 
 Each backend also has a namespace with the same functions. Name it once and use it everywhere:
@@ -36,14 +36,15 @@ Each backend also has a namespace with the same functions. Name it once and use 
 ```cpp
 namespace plt = plots::plotly; // or plots::implot
 plt::show(fig, controls);
-plt::save(fig, "energy", "output", {.window = controls});
+plt::save(fig, {.file = "energy", .folder = "output", .window = controls});
 ```
 
 The [plotting guide](doc/plotting.md) covers series, styles, axes, matrices, playback and export.
 
 ## When a call returns
 
-- **Plotly page:** `show()` opens the plot in the browser and returns right away, so your program keeps running. `save()` returns once the page is written.
+- **Plotly page:** `show()` opens the plot in the browser and returns right away, so your program keeps running.
+- **Plotly picture:** `save()` lets Chrome, Edge or Chromium draw the plot without opening a window. It returns once the PNG is written, after about two seconds.
 - **ImPlot window:** `show()` opens a window and blocks. Your program continues when the window is closed. Call it on the main thread.
 - **ImPlot picture:** `save()` opens no window. It returns once the PNG is written.
 
@@ -59,7 +60,7 @@ cmake --build --preset conan-release --parallel
 ctest --preset conan-release --output-on-failure
 ```
 
-To use it in your own CMake project, add it as a subdirectory. Link `plots` to describe figures, `plots_gui` for the window and PNG files, and `plots_plotly` for the browser.
+To use it in your own CMake project, add it as a subdirectory. Link `plots` to describe figures, `plots_gui` for ImPlot, and `plots_plotly` for the browser. Both save PNG files.
 
 ```cmake
 set(PLOTS_GUI ON)    # only for plots_gui

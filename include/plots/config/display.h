@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "output.h"
 #include "window.h"
 
 namespace plots
@@ -30,13 +31,15 @@ struct display
     plots::window window{};
 };
 
-/** Options for save(). Plotly writes a page and ImPlot a PNG file. */
+/** Options for save() of a figure or matrix. The same as plots::output, together with who draws. */
 struct save_options
 {
     plots::backend backend{default_backend};
+    file_name file;
+    std::filesystem::path folder{};
     plots::window window{};
-    int width{1600}, height{1000}; /**< In pixels. This and the rest are only for PNG files. */
+    int width{detail::default_picture::width}, height{detail::default_picture::height};
     bool transparent{};
-    double fraction{1}; /**< Which moment of an animation, from 0 to 1. */
+    double fraction{detail::default_picture::fraction};
 };
 } // namespace plots

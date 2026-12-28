@@ -141,11 +141,14 @@ function clockText() {
     return `${name} = ${Number(recordedTime(clocks[0]).toPrecision(5))} ${unit}`.trimEnd();
 }
 
+// Count the samples up to the current moment, for each clock.
+const visible = () => clocks.map(clock => {
+    const time = recordedTime(clock);
+    return Math.max(1, clock.times.findLastIndex(sample => sample <= time) + 1);
+});
+
 function draw() {
-    const counts = clocks.map(clock => {
-        const time = recordedTime(clock);
-        return Math.max(1, clock.times.findLastIndex(sample => sample <= time) + 1);
-    });
+    const counts = visible();
     slider.value = elapsed / seconds;
     button.textContent = playing ? "Pause" : "Play";
     label.textContent = clockText();
@@ -183,7 +186,5 @@ slider.oninput = () => {
 };
 // A hidden tab gets no frames. Without this, the plot would jump ahead when the reader returns.
 document.addEventListener("visibilitychange", () => previous = performance.now());
-
-start(frame(shown)).then(() => run(true));
 )js";
 } // namespace plots::plotly

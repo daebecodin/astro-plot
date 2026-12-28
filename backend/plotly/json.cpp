@@ -1,8 +1,8 @@
 /** @file
  * Turn figures into the data and layout that Plotly draws.
  */
+#include "page.h"
 #include "parts.h"
-#include "plots/plotly.h"
 #include "schema.h"
 
 #include <algorithm>

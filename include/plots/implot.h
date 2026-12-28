@@ -5,7 +5,6 @@
 
 #include "detail/throw_if.h"
 #include "figure.h"
-#include <filesystem>
 
 namespace plots
 {
@@ -70,7 +69,7 @@ struct figure_cache
  *
  *   namespace plt = plots::implot;
  *   plt::show(orbit, controls);
- *   plt::save(orbit, "orbit", "output", {.window = controls});
+ *   plt::save(orbit, {.file = "orbit", .folder = "output", .window = controls});
  */
 namespace implot
 {
@@ -116,20 +115,11 @@ class playback
     bool playing_{true};
 };
 
-struct save_options
-{
-    plots::window window{};
-    int width{1600}, height{1000}; /**< In pixels. */
-    bool transparent{};
-    double fraction{1}; /**< Which moment of an animation, from 0 to 1. */
-};
-
 /** Open a window and wait until it is closed. Call on the main thread outside an existing GUI host. */
 void show(const matrix &layout, const window &settings = {});
 
-/** Write a PNG file without opening a window. The filename is relative to the supplied directory. */
-void save(const matrix &layout, std::filesystem::path name, const std::filesystem::path &directory,
-          const save_options &options = {});
+/** Write a PNG file without opening a window. */
+void save(const matrix &layout, const output &options);
 
 /* The same for one figure, which is a matrix with one cell. */
 
@@ -137,10 +127,9 @@ inline void show(const figure &fig, const window &settings = {})
 {
     implot::show(matrix(1, 1, {fig}), settings);
 }
-inline void save(const figure &fig, std::filesystem::path name, const std::filesystem::path &directory,
-                 const save_options &options = {})
+inline void save(const figure &fig, const output &options)
 {
-    implot::save(matrix(1, 1, {fig}), std::move(name), directory, options);
+    implot::save(matrix(1, 1, {fig}), options);
 }
 } // namespace implot
 } // namespace plots

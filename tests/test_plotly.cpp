@@ -2,6 +2,7 @@
  * Check the data, page and files that the Plotly backend writes.
  */
 #include "plots/plotly.h"
+#include "backend/plotly/page.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -38,9 +39,29 @@ class Plotly : public testing::Test
     }
 };
 
+/// Every plot becomes a matrix, as it does in show() and save().
+plots::matrix panes(const figure &fig)
+{
+    return plots::matrix(1, 1, {fig});
+}
+plots::matrix panes(const plots::matrix &layout)
+{
+    return layout;
+}
+
+std::string text(const auto &plot, const plots::window &settings = {})
+{
+    return plots::plotly::json(panes(plot), settings);
+}
+
+std::string html(const auto &plot, const plots::window &settings = {})
+{
+    return plots::plotly::html(panes(plot), settings);
+}
+
 json parse(const auto &plot, const plots::window &settings = {})
 {
-    return json::parse(plots::plotly::json(plot, settings));
+    return json::parse(text(plot, settings));
 }
 
 std::string read(const std::filesystem::path &path)
@@ -208,8 +229,8 @@ TEST_F(Plotly, PlaysLinesAndPoints)
     EXPECT_EQ(data[3]["meta"], json({{"show", "path"}, {"clock", 0}, {"first", 1}, {"every", 2}, {"size", 2}}));
 
     EXPECT_FALSE(parse(figure::xy().line("A", t, e)).contains("playback"));
-    EXPECT_NE(plots::plotly::html(figure::xy().line("A", t, e).animate(t)).find("id=\"slider\""), std::string::npos);
-    EXPECT_EQ(plots::plotly::html(figure::xy().line("A", t, e)).find("id=\"slider\""), std::string::npos);
+    EXPECT_NE(html(figure::xy().line("A", t, e).animate(t)).find("id=\"slider\""), std::string::npos);
+    EXPECT_EQ(html(figure::xy().line("A", t, e)).find("id=\"slider\""), std::string::npos);
 }
 
 /** Plotly numbers everything after the first pane. Each pane needs its own place, axes and legend. */
@@ -313,7 +334,7 @@ TEST_F(Plotly, DrawsInsets)
     EXPECT_LT(layout["yaxis3"]["domain"][1], .6) << "At the bottom";
 
     EXPECT_EQ(plot["playback"]["clocks"].size(), 1u);
-    EXPECT_TRUE(plots::plotly::html(fig, {.playback = true}).contains("id=\"slider\"")) << "Only the inset moves";
+    EXPECT_TRUE(html(fig, {.playback = true}).contains("id=\"slider\"")) << "Only the inset moves";
 
     /* The default corner of a legend and an inset is the same, so the legend gives way. */
     const auto corner = parse(figure::xy().line("A", t, e).inset(small))["layout"]["legend"];
@@ -361,7 +382,7 @@ TEST_F(Plotly, FollowsTheWindow)
     EXPECT_EQ(drag({.zoom = false, .pan = false, .rotate = false}), false);
 
     const auto page = [](const plots::window &settings) {
-        return plots::plotly::html(figure::xy().line("A", t, e).animate(t), settings);
+        return html(figure::xy().line("A", t, e).animate(t), settings);
     };
     EXPECT_TRUE(page({}).contains("#controls { display: none"));
     EXPECT_TRUE(page({.playback = true}).contains("#controls { display: flex"));
@@ -387,12 +408,12 @@ TEST_F(Plotly, UsesTheThemeAndFont)
     EXPECT_EQ(plot["layout"]["xaxis"]["color"], "#0000ff");
     EXPECT_EQ(plot["data"][0]["line"]["color"], "#ff0000");
     EXPECT_EQ(plot["layout"]["font"]["family"], "plot-font");
-    EXPECT_TRUE(plots::plotly::html(fig, settings).contains("src: url(data:font/ttf;base64,YWJj)"));
+    EXPECT_TRUE(html(fig, settings).contains("src: url(data:font/ttf;base64,YWJj)"));
     EXPECT_FALSE(parse(fig)["layout"]["font"].contains("family"));
 
     for (const auto &path : {(dir / "missing.ttf").string(), file("collection.ttc", "ttcf and several fonts")})
     {
-        EXPECT_THROW(std::ignore = plots::plotly::html(fig, {.font = path}), std::invalid_argument) << path;
+        EXPECT_THROW(std::ignore = html(fig, {.font = path}), std::invalid_argument) << path;
     }
 }
 
@@ -522,7 +543,7 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
     {
         try
         {
-            std::ignore = plots::plotly::json(fig);
+            std::ignore = text(fig);
             ADD_FAILURE() << name << " was dropped silently";
         }
         catch (const std::invalid_argument &error)
@@ -530,22 +551,116 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
             EXPECT_NE(std::string(error.what()).find(name), std::string::npos) << error.what() << ", expected " << name;
         }
     }
-    EXPECT_THROW(std::ignore = plots::plotly::json(figure::xy()), std::invalid_argument) << "An empty figure";
+    EXPECT_THROW(std::ignore = text(figure::xy()), std::invalid_argument) << "An empty figure";
 }
 
 TEST_F(Plotly, SavesAPage)
 {
     const auto fig = figure::xy().line("</script><b>", t, e);
-    plots::plotly::save(fig, "orbit", dir / "new");
+    plots::plotly::save(fig, {.file = "orbit.html", .folder = dir / "new"});
     const auto page = read(dir / "new" / "orbit.html");
-    EXPECT_EQ(page, plots::plotly::html(fig));
+    EXPECT_EQ(page, html(fig));
     EXPECT_EQ(page.find("</script><b>"), std::string::npos) << "A name must not end the script";
     EXPECT_NE(page.find("\\u003c/script>\\u003cb>"), std::string::npos);
 
-    EXPECT_THROW(plots::plotly::save(fig, "orbit.png", dir), std::invalid_argument);
-    EXPECT_THROW(plots::plotly::save(fig, "../orbit", dir), std::invalid_argument);
+    EXPECT_THROW(plots::plotly::save(fig, {.file = "orbit.jpg", .folder = dir}), std::invalid_argument);
+    EXPECT_THROW(plots::plotly::save(fig, {.file = "../orbit", .folder = dir}), std::invalid_argument);
+    EXPECT_THROW(plots::plotly::save(fig, {.file = "a.html", .folder = dir, .width = 9}), std::invalid_argument);
     std::filesystem::create_directories(dir / "folder.html"); /* A folder cannot be overwritten. */
-    EXPECT_THROW(plots::plotly::save(fig, "folder", dir), std::runtime_error);
+    EXPECT_THROW(plots::plotly::save(fig, {.file = "folder.html", .folder = dir}), std::runtime_error);
+}
+
+/** Replace the browser that takes pictures with a script, so no test needs one or the internet. */
+class PlotlyPicture : public Plotly
+{
+  protected:
+    void SetUp() override
+    {
+        Plotly::SetUp();
+        setenv("PLOTS_BROWSER", (dir / "browser").c_str(), 1);
+    }
+    void TearDown() override
+    {
+        unsetenv("PLOTS_BROWSER");
+        Plotly::TearDown();
+    }
+    /// Install a stand-in that keeps its arguments and the page, writes a "picture" and reports a message.
+    void install_browser(std::string_view message) const
+    {
+        std::ofstream(dir / "browser") << std::format("#!/bin/sh\n"
+                                                      "for option; do echo \"$option\"\n"
+                                                      "case $option in\n"
+                                                      "--screenshot=*) echo png > \"${{option#*=}}\";;\n"
+                                                      "file://*) cp \"${{option#file://}}\" '{0}/page';\n"
+                                                      "ls \"$(dirname \"${{option#file://}}\")\" > '{0}/files';; esac\n"
+                                                      "done > '{0}/options'\n"
+                                                      "echo '{1}' >&2\n",
+                                                      dir.string(), message);
+        std::filesystem::permissions(dir / "browser", std::filesystem::perms::owner_all);
+    }
+    /// Return the message of a call that must fail.
+    static std::string failure(auto call)
+    {
+        try
+        {
+            call();
+        }
+        catch (const std::runtime_error &error)
+        {
+            return error.what();
+        }
+        return {};
+    }
+};
+
+TEST_F(PlotlyPicture, AsksTheBrowserForOneMoment)
+{
+    install_browser("plots: drawn");
+    const auto fig = figure::xy().line("A", t, e).animate(t);
+    plots::plotly::save(fig, {.file = "orbit",
+                              .folder = dir / "new",
+                              .window = {.playback = true},
+                              .width = 640,
+                              .height = 480,
+                              .transparent = true,
+                              .fraction = .25});
+    EXPECT_EQ(read(dir / "new" / "orbit.png"), "png\n");
+    const auto options = read(dir / "options"), page = read(dir / "page");
+    EXPECT_TRUE(options.contains("--window-size=640,480\n"));
+    EXPECT_TRUE(options.contains("--default-background-color=00000000\n"));
+    EXPECT_TRUE(page.contains("width: 640px; height: 480px"));
+    EXPECT_TRUE(page.contains("elapsed = 0.25 * seconds;"));
+    EXPECT_TRUE(page.contains("run(false)).then(() => console.log(\"plots: drawn\"))"));
+
+    const auto start = options.find("file://") + 7;
+    const std::filesystem::path source = options.substr(start, options.find('\n', start) - start);
+    EXPECT_FALSE(std::filesystem::exists(source.parent_path())) << "The temporary folder is removed";
+
+    /* Without these options the background stays. A copy of Plotly next to the picture is used. */
+    std::ofstream(dir / "plotly-4.4.0.min.js") << "";
+    plots::plotly::save(plots::matrix({fig, fig}), {.file = "still.png", .folder = dir});
+    EXPECT_FALSE(read(dir / "options").contains("--default-background-color"));
+    EXPECT_FALSE(read(dir / "page").contains("paper_bgcolor: clear"));
+    EXPECT_TRUE(read(dir / "files").contains("plotly-4.4.0.min.js"));
+}
+
+/** A browser ends without an error even when it could draw nothing, so the page has to say that it worked. */
+TEST_F(PlotlyPicture, ReportsWhatWentWrong)
+{
+    const auto fig = figure::xy().line("A", t, e);
+    const auto save = [&] { plots::plotly::save(fig, {.file = "orbit", .folder = dir}); };
+    EXPECT_TRUE(failure(save).contains("needs Chrome, Edge or Chromium"));
+    install_browser("plots: no plotly");
+    EXPECT_TRUE(failure(save).contains("needs the internet"));
+    install_browser("some other line");
+    EXPECT_TRUE(failure(save).contains("could not draw"));
+    EXPECT_FALSE(std::filesystem::exists(dir / "orbit.png"));
+    install_browser("plots: drawn");
+    std::filesystem::create_directories(dir / "orbit.png"); /* A folder cannot be overwritten. */
+    EXPECT_TRUE(failure(save).contains("Saving the picture failed"));
+
+    EXPECT_THROW(plots::plotly::save(fig, {.file = "a", .folder = dir, .width = 0}), std::invalid_argument);
+    EXPECT_THROW(plots::plotly::save(fig, {.file = "a", .folder = dir, .fraction = 2}), std::invalid_argument);
 }
 
 /** Replace the programs that open a browser. PATH holds nothing else, so the real one cannot start. */
@@ -602,7 +717,7 @@ TEST_F(PlotlyShow, OpensThePageWithoutWaiting)
 
     std::string page = read(dir / "opened");
     page.pop_back(); /* The line break. */
-    EXPECT_EQ(read(page), plots::plotly::html(fig));
+    EXPECT_EQ(read(page), html(fig));
     std::filesystem::remove(page);
 }
 

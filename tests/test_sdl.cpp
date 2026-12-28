@@ -115,8 +115,8 @@ TEST(Export, OffscreenPNG)
     const double x[]{0., 1., 2.}, y[]{-1., 1., 0.};
     auto fig = plots::figure::xy().line("Data", x, y);
     const auto dir = std::filesystem::temp_directory_path() / ("plot-" + std::to_string(SDL_GetTicksNS()));
-    EXPECT_THROW(plots::implot::save(fig, "../bad.png", dir), std::invalid_argument);
-    plots::implot::save(fig, "test", dir, {.width = 480, .height = 320, .transparent = true});
+    EXPECT_THROW(plots::implot::save(fig, {.file = "../bad.png", .folder = dir}), std::invalid_argument);
+    plots::implot::save(fig, {.file = "test", .folder = dir, .width = 480, .height = 320, .transparent = true});
     const auto path = dir / "test.png";
     std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> image(SDL_LoadPNG(path.string().c_str()),
                                                                       SDL_DestroySurface);
@@ -151,7 +151,7 @@ TEST(Export, FailureNamesTheOperation)
     std::string message;
     try
     {
-        plots::implot::save(fig, "test", dir, {.width = 64, .height = 64});
+        plots::implot::save(fig, {.file = "test", .folder = dir, .width = 64, .height = 64});
     }
     catch (const std::runtime_error &error)
     {

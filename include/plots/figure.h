@@ -23,7 +23,6 @@
 #include <concepts>
 #include <cstddef>
 #include <expected>
-#include <filesystem>
 #include <functional>
 #include <initializer_list>
 #include <limits>
@@ -61,9 +60,8 @@ template <class Plot> struct displayable
     void show(const window &settings = {}) const;
     /// Open the plot with the backend in the options. Include plots/backend.h to call it.
     void show(const display &options) const;
-    /// Write the plot to a file in a folder. Include plots/backend.h to call it.
-    void save(const std::filesystem::path &name, const std::filesystem::path &directory,
-              const save_options &options = {}) const;
+    /// Write the plot to a file. Include plots/backend.h to call it.
+    void save(const save_options &options) const;
 
   private:
     [[nodiscard]] const Plot &plot() const noexcept

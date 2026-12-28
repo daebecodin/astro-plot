@@ -3,7 +3,7 @@
  */
 #include "colors.h"
 #include "detail/throw_if.h"
-#include "output_name.h"
+#include "output_file.h"
 #include "plots/implot.h"
 #include "sdl_error.h"
 #include "sdl_renderer.h"
@@ -111,14 +111,12 @@ void show(const matrix &layout, const window &settings)
 }
 
 /// Render a PNG to the requested output directory without opening a window.
-void save(const matrix &layout, std::filesystem::path name, const std::filesystem::path &directory,
-          const save_options &options)
+void save(const matrix &layout, const output &options)
 {
-    const auto &[settings, width, height, transparent, fraction] = options;
-    detail::throw_if(name.extension() == ".html", "ImPlot cannot export pages. Save as .png, or use "
-                                                  "{.backend = plots::backend::plotly}");
-    name = detail::output_name(std::move(name), ".png");
-    detail::throw_if(width <= 0 || height <= 0, "Expected positive image dimensions");
+    const auto &[file, folder, settings, width, height, transparent, fraction] = options;
+    const auto name = detail::output_name(options);
+    detail::throw_if(name.extension() == detail::page_ending, "ImPlot cannot write pages. Save as .png, or use Plotly");
+    detail::check_picture(options);
 
     contexts gui;
     configure(settings);
@@ -142,11 +140,8 @@ void save(const matrix &layout, std::filesystem::path name, const std::filesyste
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer.get());
         detail::check_sdl(SDL_RenderPresent(renderer.get()), "Drawing the image");
     }
-    if (!directory.empty())
-    {
-        std::filesystem::create_directories(directory);
-    }
-    detail::check_sdl(SDL_SavePNG(surface.get(), (directory / name).string().c_str()), "Saving the PNG");
+    const auto path = detail::prepare_folder(options, name);
+    detail::check_sdl(SDL_SavePNG(surface.get(), path.string().c_str()), "Saving the PNG");
 }
 } // namespace implot
 } // namespace plots

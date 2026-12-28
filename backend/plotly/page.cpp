@@ -1,8 +1,10 @@
 /** @file
  * Put figures in a web page, save the page and open it in the browser.
  */
-#include "backend/output_name.h"
+#include "backend/output_file.h"
 #include "base64.h"
+#include "browser.h"
+#include "page.h"
 #include "player.h"
 #include "plots/plotly.h"
 #include "schema.h"
@@ -108,16 +110,6 @@ const start = data => Promise.all([...document.fonts].map(font => font.load()))
     .then(() => limitMouse(allowed));
 )js";
 
-void write(const std::filesystem::path &path, const std::string &page)
-{
-    std::ofstream file(path, std::ios::binary);
-    file << page << std::flush;
-    if (!file)
-    {
-        throw std::runtime_error("Saving the page failed: " + path.string());
-    }
-}
-
 /// Name a page after this process and a counter, so that two plots never replace each other.
 std::filesystem::path temporary_page()
 {
@@ -152,6 +144,35 @@ void open_in_browser(const std::filesystem::path &page)
     }
 }
 
+/// Give the page the size of the picture, because a browser without a window shows less than that.
+std::string picture_style(const picture &still)
+{
+    return std::format("\nhtml, body {{ width: {}px; height: {}px; overflow: hidden{} }}", still.width, still.height,
+                       still.transparent ? "; background: transparent" : "");
+}
+
+/** Take the background away. The legend keeps its own, as in ImPlot. */
+constexpr std::string_view transparent_script = R"js(
+const clear = "rgba(0, 0, 0, 0)";
+Object.assign(plot.layout, {paper_bgcolor: clear, plot_bgcolor: clear});
+Object.keys(plot.layout).filter(name => name.startsWith("scene")).forEach(name => plot.layout[name].bgcolor = clear);
+)js";
+
+/// Write how the page starts: it plays, or it stops at one moment and says that the picture is ready.
+std::string start_script(bool animated, const std::optional<picture> &still)
+{
+    if (!still)
+    {
+        return animated ? "start(frame(shown)).then(() => run(true));\n" : "start(plot.data);\n";
+    }
+    const auto drawn = std::format("console.log(\"{}\")", report::drawn);
+    const auto first = animated ? std::format("elapsed = {} * seconds;\nshown = visible();\n"
+                                              "start(frame(shown)).then(() => run(false))",
+                                              still->fraction)
+                                : std::string("start(plot.data)");
+    return std::format("{}{}.then(() => {});\n", still->transparent ? transparent_script : "", first, drawn);
+}
+
 /// Check whether a figure or one of its insets is animated.
 bool moves(const figure &fig)
 {
@@ -160,9 +181,18 @@ bool moves(const figure &fig)
 }
 } // namespace
 
-std::string html(const matrix &figures, const window &settings)
+void write(const std::filesystem::path &path, const std::string &page)
 {
-    constexpr std::string_view still_script = "start(plot.data);\n";
+    std::ofstream file(path, std::ios::binary);
+    file << page << std::flush;
+    if (!file)
+    {
+        throw std::runtime_error("Saving the page failed: " + path.string());
+    }
+}
+
+std::string html(const matrix &figures, const window &settings, const std::optional<picture> &still)
+{
     const bool animated = std::ranges::any_of(figures.figures(), moves);
     return std::format(R"(<!DOCTYPE html>
 <html lang="en">
@@ -188,28 +218,36 @@ const allowed = {5};
 const canvas = document.getElementById("plot");
 if (typeof Plotly === "undefined") {{
     canvas.textContent = "This page needs the internet, or the file plotly-{0}.min.js next to it.";
-}} else {{{6}{7}}}
+{8}}} else {{{6}{7}{9}}}
 </script>
 </body>
 </html>
 )",
-                       script_version, page_style(settings), settings.input ? "" : " inert",
+                       script_version, page_style(settings) + (still ? picture_style(*still) : ""),
+                       settings.input ? "" : " inert",
                        animated ? player_controls : "", escape_tags(json(figures, settings)), allowed(settings),
-                       drawing_script, animated ? player_script : still_script);
+                       drawing_script, animated ? player_script : "",
+                       still ? std::format("    console.log(\"{}\");\n", report::no_plotly) : "",
+                       start_script(animated, still));
 }
 
-void save(const matrix &figures, std::filesystem::path name, const std::filesystem::path &directory,
-          const save_options &options)
+void save(const matrix &figures, const output &options)
 {
-    detail::throw_if(name.extension() == ".png", "Plotly cannot export PNG files. Save as .html, or use "
-                                                 "{.backend = plots::backend::implot}");
-    name = detail::output_name(std::move(name), ".html");
-    const auto page = html(figures, options.window);
-    if (!directory.empty())
+    const auto &[file, folder, settings, width, height, transparent, fraction] = options;
+    const auto name = detail::output_name(options);
+    if (name.extension() == detail::page_ending)
     {
-        std::filesystem::create_directories(directory);
+        using normal = detail::default_picture;
+        detail::throw_if(width != normal::width || height != normal::height || transparent ||
+                             fraction != normal::fraction,
+                         "Width, height, transparent and fraction are only for PNG files");
+        const auto page = html(figures, settings);
+        return write(detail::prepare_folder(options, name), page);
     }
-    write(directory / name, page);
+    detail::check_picture(options);
+    const picture still{width, height, transparent, fraction};
+    const auto page = html(figures, settings, still);
+    take_picture(page, still, detail::prepare_folder(options, name));
 }
 
 void show(const matrix &figures, const window &settings)
