@@ -204,7 +204,7 @@ void collect_styles(const drawing &item, auto selected, batch &scratch)
 }
 
 /// Build the native marker settings, replacing the shared style with collected per-sample styles.
-template <class Spec> Spec marker_spec(const drawing &item, ImU32 *paint, batch &scratch)
+template <plot_spec Spec> Spec marker_spec(const drawing &item, ImU32 *paint, batch &scratch)
 {
     const auto &appearance = item.settings().appearance;
     auto spec = specification<Spec>(appearance, paint, true, item.index);

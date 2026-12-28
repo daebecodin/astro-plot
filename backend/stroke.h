@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <span>
 
 namespace plots::detail
@@ -66,7 +67,7 @@ class stroke
     }
 
     /** Emit normalized intervals along an edge, retaining phase even outside the viewport. */
-    void edge(double length, double first, double last, auto emit)
+    void edge(double length, double first, double last, std::invocable<double, double> auto emit)
     {
         if (!std::isfinite(length))
         {

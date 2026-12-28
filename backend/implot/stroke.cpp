@@ -10,7 +10,7 @@ namespace plots::detail
 namespace
 {
 /// Fit the original samples and submit visible strokes in bounded batches.
-template <class Spec> void render(const drawing &item, batch &scratch)
+template <plot_spec Spec> void render(const drawing &item, batch &scratch)
 {
     constexpr bool spatial = std::same_as<Spec, ImPlot3DSpec>;
     const auto &settings = item.settings();

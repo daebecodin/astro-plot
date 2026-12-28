@@ -11,6 +11,7 @@
 #include <implot.h>
 #include <implot3d.h>
 #include <algorithm>
+#include <concepts>
 #include <optional>
 #include <span>
 #include <string>
@@ -140,8 +141,12 @@ inline ImVec4 tint(std::optional<rgb> value, ImVec4 fallback)
     return color;
 }
 
+/** The drawing settings of ImPlot or of ImPlot3D. */
+template <class Spec>
+concept plot_spec = std::same_as<Spec, ImPlotSpec> || std::same_as<Spec, ImPlot3DSpec>;
+
 /// Translate appearance and optional per-point colors into a native item specification.
-template <class Spec> Spec specification(const style &appearance, ImU32 *colors, bool points, int index)
+template <plot_spec Spec> Spec specification(const style &appearance, ImU32 *colors, bool points, int index)
 {
     constexpr bool spatial = std::same_as<Spec, ImPlot3DSpec>;
     Spec spec;

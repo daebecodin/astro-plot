@@ -50,7 +50,7 @@ void each_colored(const drawing &item, const arrow_field &field, std::size_t ste
 }
 
 /// Fit the space that the arrows need at any time, and register the item without drawing it.
-void fit(const drawing &item, const arrow_field &field, auto spec)
+void fit(const drawing &item, const arrow_field &field, plot_spec auto spec)
 {
     const auto &[x, y, z] = field.extent();
     const std::array xs{x.lower, x.upper}, ys{y.lower, y.upper}, zs{z.lower, z.upper};
