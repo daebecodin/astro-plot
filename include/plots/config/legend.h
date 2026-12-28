@@ -38,6 +38,9 @@ inline float pixels(float value, bool zero = false)
 class legend
 {
   public:
+    /// Compare every setting, for example with a default legend.
+    constexpr bool operator==(const legend &) const = default;
+
     /// Anchor the legend relative to the available drawing rectangle.
     constexpr legend &position(plots::position p) noexcept
     {

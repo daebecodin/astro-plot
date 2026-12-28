@@ -2,7 +2,8 @@
 
 The plotting library draws ordinary numbers. Its namespace is `plots`, and it needs no other Astro
 library. Figures are header-only. The window and PNG export are a separate part, `plots_gui`, which
-uses Dear ImGui, ImPlot, ImPlot3D and SDL3.
+uses Dear ImGui, ImPlot, ImPlot3D and SDL3. Pages for the browser are a third part, `plots_plotly`,
+which uses Plotly and nlohmann/json.
 
 ## Read a plot like an equation
 
@@ -340,6 +341,28 @@ same functions under a name that says which backend draws. Call on the main thre
 host owns an SDL3 window and renderer and blocks until closed. An existing host with ImGui, ImPlot and ImPlot3D
 contexts can retain a `plots::playback` and call `draw()` inside an ImGui window.
 
+### Plotly pages
+
+```cpp
+#include "plots/plotly.h"
+
+const auto fig = plots::figure::xy().line(time, energy).logy();
+plots::plotly::show(fig);                            // opens the browser and returns right away
+plots::plotly::save(fig, "energy.html", "output");   // writes the page to a file
+const std::string page = plots::plotly::html(fig);   // the same page as text
+const std::string data = plots::plotly::json(fig);   // only Plotly's data and layout
+```
+
+- A page shows lines and points in 2D and 3D, the title, axis labels, log axes, equal scale, colors,
+  line width, point size and the legend. It uses the colors of `plots::theme::dark`.
+- Anything else throws `std::invalid_argument` and is named in the message, such as
+  "Not supported by plotly yet: annotations". Matrices do not compile yet.
+- Every page loads the same fixed version of Plotly from the internet. To use pages offline, put
+  [plotly-4.4.0.min.js](https://cdn.plot.ly/plotly-4.4.0.min.js) (4.7 MB) in the same folder. All
+  pages in that folder share it.
+- `show()` writes the page to the temporary folder of the system and starts `open` on macOS or
+  `xdg-open` on Linux. It does not delete the page, because the browser may still need it.
+
 ### Interaction signatures
 
 - `animate(times, seconds = 10)` plays the stored sequence
@@ -554,8 +577,7 @@ extend a plane beyond those bounds. Planes do not affect fitting.
 
 ### Plotting TODOs
 
-- [ ] Plotly as a second backend. `plots::implot` and `plots::plotly` separate the two, and a plot
-  that a backend cannot draw throws an error that names the backend.
+- [ ] Plotly: matrices, annotations, reference lines, color bars and playback.
 - [ ] Accept already configured solver instances in `astro::bench`. Define how to reset solver state and preserve controller settings between trials.
 - [ ] Equation rendering, including Greek symbols, subscripts, superscripts,
   fractions and roots. Evaluate full LaTeX support separately.
@@ -617,14 +639,14 @@ archive, applies the patch and installs the library. The other packages come fro
 ```sh
 conan create conan/implot3d --build=missing
 conan install . --build=missing
-cmake --preset conan-release -DPLOTS_GUI=ON
+cmake --preset conan-release -DPLOTS_GUI=ON -DPLOTS_PLOTLY=ON
 cmake --build --preset conan-release --parallel
 ctest --preset conan-release --output-on-failure
 ./build/Release/tests/plots_example                # opens a window
 ```
 
-Leave out `-DPLOTS_GUI=ON` to build and test the figures without a window. GCC on macOS can only do
-this, because SDL needs Clang there.
+Leave out `-DPLOTS_GUI=ON` to build and test the figures without a window, and `-DPLOTS_PLOTLY=ON` to
+leave out the pages for the browser. GCC on macOS cannot build the window, because SDL needs Clang there.
 
 The private [SDL renderer](../backend/sdl_renderer.cpp) handles window creation,
 events, display scaling, presentation and shutdown. [window.cpp](../backend/window.cpp)

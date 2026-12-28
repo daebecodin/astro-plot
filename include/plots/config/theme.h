@@ -8,6 +8,7 @@
 #include "color.h"
 
 #include <array>
+#include <cstddef>
 #include <tuple>
 
 namespace plots
@@ -43,6 +44,11 @@ struct theme
     [[nodiscard]] const auto &series_colors() const noexcept
     {
         return cycle;
+    }
+    /// Return the default color of a dataset by its position. The colors repeat after the last one.
+    [[nodiscard]] constexpr rgb series_color(std::size_t index) const noexcept
+    {
+        return cycle[index % cycle.size()];
     }
     /// Require finite nonnegative spacing, thickness and rounding.
     void validate() const

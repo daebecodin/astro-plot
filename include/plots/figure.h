@@ -41,6 +41,8 @@ struct view
 {
     double elevation{22.5};
     double azimuth{-45};
+
+    constexpr bool operator==(const view &) const = default;
 };
 
 class display;
@@ -311,12 +313,11 @@ class figure : public detail::displayable<figure>
     /// Fill unspecified dataset colors in theme order, preserving explicit colors.
     void apply_cycle(const theme &preset)
     {
-        const auto &cycle = preset.series_colors();
         for (const auto &[i, settings] : detail::enumerate(styles_))
         {
             if (!settings.appearance.color())
             {
-                settings.appearance.color(cycle[i % cycle.size()]);
+                settings.appearance.color(preset.series_color(i));
             }
         }
     }

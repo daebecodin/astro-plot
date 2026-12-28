@@ -3,6 +3,7 @@
  */
 #include "colors.h"
 #include "detail/throw_if.h"
+#include "output_name.h"
 #include "plots/implot.h"
 #include "sdl_error.h"
 #include "sdl_renderer.h"
@@ -111,14 +112,8 @@ void show(matrix layout, config settings)
 void save(matrix layout, std::filesystem::path name, const std::filesystem::path &directory, image_options options)
 {
     const auto &[width, height, transparent, fraction, settings] = options;
-    detail::throw_if(name.empty() || name.has_parent_path() || name == "." || name == "..",
-                     "Pass a filename and a separate output directory");
-    if (!name.has_extension())
-    {
-        name += ".png";
-    }
-    detail::throw_if(name.extension() != ".png" || width <= 0 || height <= 0,
-                     "Expected a PNG filename and positive dimensions");
+    name = detail::output_name(std::move(name), ".png");
+    detail::throw_if(width <= 0 || height <= 0, "Expected positive image dimensions");
 
     contexts gui;
     configure(settings);

@@ -22,6 +22,11 @@ if(PLOTS_GUI)
     add_subdirectory(backend)
 endif()
 
+option(PLOTS_PLOTLY "Build Plotly pages for the browser" OFF)
+if(PLOTS_PLOTLY)
+    add_subdirectory(backend/plotly)
+endif()
+
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     include(CTest)
     if(BUILD_TESTING)

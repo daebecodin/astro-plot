@@ -3,6 +3,7 @@ imgui/1.92.9b
 implot/1.1
 implot3d/0.5
 sdl/3.4.16
+nlohmann_json/3.12.0
 
 [test_requires]
 gtest/1.17.0
