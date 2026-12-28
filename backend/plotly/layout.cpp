@@ -447,13 +447,14 @@ region plot_region(const figure &fig, const pixels &part, double page_width, dou
 pixels inset_part(const inset_target &inset, const region &plot, double page_width, double page_height, double space)
 {
     const auto &[x, y] = plot;
+    const auto &[corner, share] = inset.options;
     const double width = (x.upper - x.lower) * page_width, height = (y.upper - y.lower) * page_height;
-    const auto slot = std::to_underlying(inset.corner);
+    const auto slot = std::to_underlying(corner);
     const auto move = [&](double length, int step) {
-        return space + (length * (1 - inset.share) - 2 * space) * step / 2;
+        return space + (length * (1 - share) - 2 * space) * step / 2;
     };
     return {x.lower * page_width + move(width, slot % 3), (1 - y.upper) * page_height + move(height, slot / 3),
-            width * inset.share, height * inset.share};
+            width * share, height * share};
 }
 } // namespace
 

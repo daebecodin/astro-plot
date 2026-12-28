@@ -599,7 +599,7 @@ TEST(Render, TimedAnnotationsInBothDimensions)
                        .zlim(-1, 1)
                        .annotate(annotation(0, 0, 0, "Event", style).until(0))
                        .animate(t, 4);
-    playback player(matrix(1, 2, {a, b}), {.player = true});
+    playback player(matrix(1, 2, {a, b}), {.playback = true});
     ImGui::CreateContext();
     ImPlot::CreateContext();
     ImPlot3D::CreateContext();
@@ -685,7 +685,7 @@ TEST(Render, ResearchSessionAndSharedPresentation)
                        .xzplane(10)
                        .yzplane(0);
     const auto layout = matrix(1, 2, {a, b}).legend(legend().horizontal().position(position::bottom));
-    playback session(layout, {.zoom = false, .pan = false, .player = true, .toolbar = true, .hover = true});
+    playback session(layout, {.zoom = false, .pan = false, .playback = true, .toolbar = true, .hover = true});
     ImGui::CreateContext();
     ImPlot::CreateContext();
     ImPlot3D::CreateContext();
@@ -958,7 +958,7 @@ TEST(Render, WindowShowsValuesAndMenusOnlyOnRequest)
         EXPECT_GT(vertices(fig, {.toolbar = true}, center, 1), buttons + text) << "The right-click menu";
     }
     const auto moving = figure::xy().line("Moving", x, x).animate(x);
-    EXPECT_GT(vertices(moving, {.player = true}, outside, 1), vertices(moving, {}, outside, 1) + text);
+    EXPECT_GT(vertices(moving, {.playback = true}, outside, 1), vertices(moving, {}, outside, 1) + text);
 }
 
 /** An inset plays with its figure, takes the mouse and keeps the legend out of its corner. */
@@ -1000,7 +1000,7 @@ TEST(Render, DrawsInsetsInTheirCorner)
             EXPECT_GT(end.GetWidth(), start.GetWidth() + 5) << "Follows the clock, although the figure itself is still";
         }
     }
-    const auto low = ink_area(figure::xy().line("All", x, x).inset(flat, position::bottom_left), 1);
+    const auto low = ink_area(figure::xy().line("All", x, x).inset(flat, {.position = position::bottom_left}), 1);
     EXPECT_LT(low.Max.x, middle);
     EXPECT_GT(low.Min.y, middle);
 

@@ -90,10 +90,8 @@ TEST_F(SDLWindow, DrawResizeCloseAndReopen)
 }
 } // namespace
 
-/** The base class can be named, and an address needs the kind of object show() is called on. */
+/** The base class can be named, for example in a function that takes every kind of plot. */
 static_assert(std::derived_from<plots::figure, plots::detail::displayable<plots::figure>>);
-static_assert(std::invocable<decltype(&plots::matrix::show<const plots::matrix &>), const plots::matrix &,
-                             const plots::window &>);
 
 /**
  * Run the real window loop. A queued quit event closes each window on its first frame.

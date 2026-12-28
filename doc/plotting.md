@@ -343,11 +343,11 @@ the last row. A matrix must contain a figure before it can be displayed.
 const auto closest = plots::figure::xy().line("Closest point", x, y)
     .xlim(1.3, 1.55).ylim(-.4, .4).legend(false);
 auto orbit = plots::figure::xy().line("Orbit", x, y)
-    .inset(closest, plots::position::bottom_left, .4);
+    .inset(closest, {.position = plots::position::bottom_left, .share = .4});
 ```
 
-- `.inset(figure, position, share)` draws a small figure inside another one. It sits in the top right corner
-  and covers 35 % of the width and the height, unless you say otherwise. A figure can have several.
+- `.inset(figure, options)` draws a small figure inside another one. Without options, it sits in the top right
+  corner and covers 35 % of the width and the height. A figure can have several.
 - An inset is a complete figure with its own limits, legend and mouse input. It can be 2D or 3D.
 - An inset does not take part in the shared axes and the shared legend of a matrix.
 - To play an inset, give it its own `.animate()`. It then follows the same play button.
@@ -425,7 +425,7 @@ All four take the [window settings](#window-figure-and-data-settings) as their l
   dotted, dashed, long dashed and dash-dot. The shapes are circle, square, diamond, x and plus:
   triangles become diamonds, and stars, pentagons and hexagons become circles. The edge width of
   hollow markers has no effect.
-- **Animation:** an animated figure plays when the page opens. `{.player = true}` adds a button, a slider
+- **Animation:** an animated figure plays when the page opens. `{.playback = true}` adds a button, a slider
   and the recorded time below it. You can zoom and turn the view while it plays.
 - **Size:** the page stores each recording once and draws every moment from it. 2,000 time steps of 441
   arrows take 14 MB, and of 1,000 arrows in 3D 44 MB. Vectors and colors keep seven digits.
@@ -449,11 +449,15 @@ All four take the [window settings](#window-figure-and-data-settings) as their l
 ```cpp
 #include "plots/backend.h"   // link plots_gui and plots_plotly
 
-auto choice = plots::backend::implot;
-plots::show(fig, choice);
-choice = plots::backend::plotly;
-plots::show(plots::matrix({path, curve}), choice, {.player = true});
+plots::display options{.window = {.playback = true}};
+fig.show(options);                            // ImPlot, the default
+options.backend = plots::backend::plotly;
+fig.show(options);                            // Plotly, with the same settings
+plots::matrix({path, curve}).show({.backend = plots::backend::plotly});
 ```
+
+`plots::show(fig, options)` does the same. `fig.show()` and `fig.show(controls)` always open ImPlot. A program
+that links only one backend uses `plots::implot::show(fig, controls)` or `plots::plotly::show(fig, controls)`.
 
 An ImPlot window blocks until it is closed, and a page returns right away. If the chosen backend cannot draw
 the figure, the call throws `std::invalid_argument`, so a program can catch it and offer the other one.
@@ -469,7 +473,7 @@ the figure, the call throws `std::invalid_argument`, so a program can catch it a
   half-width in axis units. A static plot uses its last sample. Coordinates stay
   in the original frame.
 - `void playback::draw()` advances animated data automatically. Pass
-  `{.player = true}` to display play, pause and seek controls.
+  `{.playback = true}` to display play, pause and seek controls.
 - `matrix(rows, columns, figures)` places figures from left to right, then
   top to bottom. Figures share immutable coordinate buffers.
 - `layout[row, column]` borrows a figure from a named matrix, like
@@ -585,18 +589,18 @@ Every setting belongs to one of four objects:
 | `plots::matrix` | The arrangement of several figures | shared axes, one common legend, spacing |
 | `plots::window` | The window or browser tab | zoom, toolbar, play button, theme |
 
-A window shows only the plot until you ask for more. Pass the same settings to both backends:
+A window shows only the plot until you ask for more. Both backends take the same settings:
 
 ```cpp
-const plots::window controls{.player = true, .toolbar = true, .hover = true};
-fig.show(controls);
-plots::plotly::show(fig, controls);
+const plots::window controls{.playback = true, .toolbar = true, .hover = true};
+fig.show(controls);                                                 // ImPlot
+fig.show({.backend = plots::backend::plotly, .window = controls});  // Plotly
 ```
 
 | [Window field](../include/plots/config/window.h) | Default | ImPlot | Plotly |
 |---|---|---|---|
 | `zoom`, `pan`, `rotate` | on | What the mouse may do | The same |
-| `player` | off | Play button and slider of an animated figure | The same |
+| `playback` | off | Play button and slider of an animated figure | The same |
 | `toolbar` | off | Settings, Reset and right-click menus | Plotly's row of buttons |
 | `hover` | off | Mouse position and the values of the nearest point | The values of the nearest point |
 | `input` | on | `false` ignores the mouse and keyboard | The same, for the whole page |

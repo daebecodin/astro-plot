@@ -26,20 +26,15 @@ plots::plotly::show(fig);                          // open it in the browser
 plots::plotly::save(fig, "energy.html", "output"); // or write the page to a file
 ```
 
-Both open with nothing but the plot. One object with settings for the window works for both:
-
-```cpp
-const plots::window controls{.player = true, .toolbar = true, .hover = true};
-fig.show(controls);
-plots::plotly::show(fig, controls);
-```
-
-A program can also choose at run time:
+A program that links both can use the same call for either one. A window or browser tab holds only the plot
+until you ask for more:
 
 ```cpp
 #include "plots/backend.h"
 
-plots::show(fig, plots::backend::plotly); // or plots::backend::implot
+const plots::window controls{.playback = true, .toolbar = true, .hover = true};
+fig.show(controls);                                                 // ImPlot
+fig.show({.backend = plots::backend::plotly, .window = controls});  // Plotly
 ```
 
 The [plotting guide](doc/plotting.md) covers series, styles, axes, matrices, playback and export.

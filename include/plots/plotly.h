@@ -22,7 +22,7 @@ namespace plots::plotly
  * Return the figures as the text of a JSON object with Plotly's `data`, `layout` and `config`.
  *
  * For animated figures they show the end of the recording. The object then also has a `playback` with
- * the clocks, which only the script in our page understands. The page also adds the player, the font file
+ * the clocks, which only the script in our page understands. The page also adds the play button, the font file
  * and the effect of `input` from the window settings.
  */
 [[nodiscard]] std::string json(const matrix &layout, const window &settings = {});

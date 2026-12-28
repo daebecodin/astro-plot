@@ -337,7 +337,7 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
 /// Leave out the controls, because those of the session already cover the inset.
 window inset_settings(window settings)
 {
-    settings.player = false;
+    settings.playback = false;
     settings.toolbar = false;
     return settings;
 }
@@ -386,9 +386,9 @@ void playback::initialize()
         figures_.push_back(
             {fig.color_axis(), {}, std::vector<bool>(total), {fig.initial_view()}, {}, detail::data_bounds(fig)});
         auto &insets = insets_.emplace_back();
-        for (const auto &[content, corner, share] : fig.insets())
+        for (const auto &inset : fig.insets())
         {
-            insets.emplace_back(matrix(1, 1, {*content}), inset_settings(settings_));
+            insets.emplace_back(matrix(1, 1, {*inset.content}), inset_settings(settings_));
             duration_ = std::max(duration_, insets.back().duration_);
         }
         auto &rows = legends_[shared ? 0 : pane];
@@ -418,7 +418,7 @@ void playback::initialize()
 /// Draw the play button and time slider when enabled, then move the clock by one frame.
 void playback::advance()
 {
-    if (settings_.player)
+    if (settings_.playback)
     {
         if (ImGui::Button(playing_ ? "Pause" : "Play"))
         {
@@ -513,7 +513,7 @@ void playback::draw(bool transparent)
         ImGui::PushID(static_cast<int>(i));
         for (const auto &[target, inset] : std::views::zip(layout_.figures()[i].insets(), insets_[i]))
         {
-            const auto &[content, corner, share] = target;
+            const auto &[corner, share] = target.options;
             const auto &[plot_width, plot_height] = plots[i].size;
             const ImVec2 length{plot_width * float(share), plot_height * float(share)};
             if (length.x < 1 || length.y < 1)

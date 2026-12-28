@@ -73,7 +73,7 @@ std::string page_style(const window &settings)
                        "#controls {{ display: {}; gap: 12px; align-items: center; padding: 8px 16px }}\n"
                        "#slider {{ flex: 1; accent-color: {} }}\n"
                        "#clock {{ min-width: 12em; font-variant-numeric: tabular-nums }}",
-                       css(colors.frame), css(colors.text), value::page_font, settings.player ? "flex" : "none",
+                       css(colors.frame), css(colors.text), value::page_font, settings.playback ? "flex" : "none",
                        css(colors.accent));
 }
 

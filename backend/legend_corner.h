@@ -14,7 +14,8 @@ namespace plots::detail
 {
     using enum position;
     const auto free = [&](position corner) {
-        return !std::ranges::contains(fig.insets(), corner, &inset_target::corner);
+        return !std::ranges::contains(fig.insets(), corner,
+                                      [](const inset_target &inset) { return inset.options.position; });
     };
     const auto chosen = fig.legend_options().location();
     if (free(chosen))

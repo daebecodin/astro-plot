@@ -282,7 +282,7 @@ class controls
         {
             return;
         }
-        ImGui::Checkbox("Play button and slider", &options.player);
+        ImGui::Checkbox("Play button and slider", &options.playback);
         ImGui::Checkbox("Values next to the mouse", &options.hover);
         ImGui::Checkbox("Pan", &options.pan);
         ImGui::Checkbox("Zoom", &options.zoom);

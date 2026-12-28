@@ -291,7 +291,8 @@ TEST_F(Plotly, DrawsInsets)
 {
     const double other[]{0, 5, 9};
     const figure small = figure::xy().line("A", t, e).title("Part").animate(other, 3);
-    const figure fig = figure::xy().line("A", t, e).inset(small, plots::position::bottom_left, .5);
+    const plots::inset_options corner_half{.position = plots::position::bottom_left, .share = .5};
+    const figure fig = figure::xy().line("A", t, e).inset(small, corner_half);
     const auto plot = parse(plots::matrix(1, 2, {fig, fig}).sharex().legend());
     auto layout = plot["layout"];
     ASSERT_EQ(plot["data"].size(), 6u);
@@ -312,7 +313,7 @@ TEST_F(Plotly, DrawsInsets)
     EXPECT_LT(layout["yaxis3"]["domain"][1], .6) << "At the bottom";
 
     EXPECT_EQ(plot["playback"]["clocks"].size(), 1u);
-    EXPECT_TRUE(plots::plotly::html(fig, {.player = true}).contains("id=\"slider\"")) << "Only the inset moves";
+    EXPECT_TRUE(plots::plotly::html(fig, {.playback = true}).contains("id=\"slider\"")) << "Only the inset moves";
 
     /* The default corner of a legend and an inset is the same, so the legend gives way. */
     const auto corner = parse(figure::xy().line("A", t, e).inset(small))["layout"]["legend"];
@@ -363,7 +364,7 @@ TEST_F(Plotly, FollowsTheWindow)
         return plots::plotly::html(figure::xy().line("A", t, e).animate(t), settings);
     };
     EXPECT_TRUE(page({}).contains("#controls { display: none"));
-    EXPECT_TRUE(page({.player = true}).contains("#controls { display: flex"));
+    EXPECT_TRUE(page({.playback = true}).contains("#controls { display: flex"));
     EXPECT_TRUE(page({}).contains("<body>"));
     EXPECT_TRUE(page({.input = false}).contains("<body inert>"));
     EXPECT_TRUE(page({.pan = false}).contains("{zoom: true, pan: false, rotate: true}"));

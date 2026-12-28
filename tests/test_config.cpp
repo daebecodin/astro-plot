@@ -23,7 +23,7 @@ TEST(Config, WindowHoldsOnlyThePlotByDefault)
         return std::array{settings.can_zoom(), settings.can_pan(), settings.can_rotate()};
     };
     const window plain{};
-    EXPECT_FALSE(plain.player || plain.toolbar || plain.hover);
+    EXPECT_FALSE(plain.playback || plain.toolbar || plain.hover);
     EXPECT_EQ(moves(plain), (std::array{true, true, true})) << "Nothing visible, so it can stay on";
     const window locked{.hover = true, .input = false};
     EXPECT_EQ(moves(locked), (std::array{false, false, false}));
@@ -53,16 +53,20 @@ TEST(Config, PreparedFigureIsCopied)
 TEST(Config, InsetsNeedDataAndSpace)
 {
     const figure small = figure::xy().line("Part", x, y);
-    const auto fig = figure::xyz().line("Path", x, y, x).inset(small).inset(small, position::bottom_left, .5);
+    const auto fig = figure::xyz()
+                         .line("Path", x, y, x)
+                         .inset(small, {.share = .5})
+                         .inset(small, {.position = position::bottom_left});
     ASSERT_EQ(fig.insets().size(), 2u);
-    EXPECT_EQ(fig.insets()[0].corner, position::top_right);
+    EXPECT_EQ(fig.insets()[0].options.position, position::top_right) << "Each option has its own default";
+    EXPECT_EQ(fig.insets()[1].options.share, .35);
     EXPECT_EQ(fig.insets()[1].content->lines(), small.lines()) << "Shares the samples";
 
     EXPECT_THROW(figure::xy().inset(figure::xy()), std::invalid_argument);
     EXPECT_THROW(figure::xy().inset(fig), std::invalid_argument) << "An inset in an inset";
     for (const double share : {0., 1., std::numeric_limits<double>::quiet_NaN()})
     {
-        EXPECT_THROW(figure::xy().inset(small, position::top, share), std::invalid_argument) << share;
+        EXPECT_THROW(figure::xy().inset(small, {.share = share}), std::invalid_argument) << share;
     }
 }
 

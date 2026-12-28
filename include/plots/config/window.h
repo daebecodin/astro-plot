@@ -15,16 +15,16 @@ namespace plots
  * By default there is only the plot: everything visible is off until you ask for it. The object knows
  * nothing about the data, so one can serve every plot of a program:
  *
- *   const plots::window controls{.player = true, .hover = true};
- *   plots::show(orbit, controls);
- *   plots::plotly::show(orbit, controls);
+ *   const plots::window controls{.playback = true, .hover = true};
+ *   orbit.show(controls);
+ *   orbit.show({.backend = plots::backend::plotly, .window = controls});
  *
  * What a plot should keep in any window belongs to the figure instead, such as grid(false).
  */
 struct window
 {
     bool zoom{true}, pan{true}, rotate{true}; /**< What the mouse can do. Only 3D plots rotate. */
-    bool player{};                            /**< The play button and time slider of an animated plot. */
+    bool playback{};                          /**< The play button and time slider of an animated plot. */
     bool toolbar{};                           /**< Settings, reset and a right-click menu, or Plotly's toolbar. */
     bool hover{};                             /**< The values next to the mouse. */
     bool input{true};                         /**< Turn it off to ignore the mouse and the keyboard. */

@@ -6,7 +6,7 @@
 #include "config/axis.h"
 #include "config/defaults.h"
 #include "config/legend.h"
-#include "config/window.h"
+#include "config/display.h"
 #include "data/group.h"
 #include "detail/cleanup.h"
 #include "detail/range_views.h"
@@ -53,20 +53,20 @@ namespace detail
  * The member function show() of figures and matrices.
  *
  * Plot is the class that inherits it. Self is the object they were called on, together with
- * its constness and whether it is a temporary, so one function covers every kind of call:
+ * its constness and whether it is a temporary, so each function covers every kind of call:
  *
  *   fig.show()                 named or const object, copied so the caller keeps it
  *   std::move(fig).show()      moved, the samples and settings are handed over
  *   figure::xy().show()        temporary, moved
  *   figure::xy().line(...)     a builder, shown as the figure it builds. Its setters return a
  *             .show()          reference, so this counts as a named object and is copied
- *
- * It is a template, so an address needs the kind of object: &figure::show<const figure &>.
  */
 template <class Plot> struct displayable
 {
     /// Open an ImPlot window, as plots::show() does. Include plots/implot.h to call it.
     template <class Self> void show(this Self &&self, const window &settings = {});
+    /// Open the figure with the backend in the options. Include plots/backend.h to call it.
+    template <class Self> void show(this Self &&self, const display &options);
 
   private:
     /**
@@ -93,12 +93,17 @@ struct focus_target
     double radius;
 };
 
-/** A small figure inside the plot of another one. `share` is its part of the width and the height. */
+/** Where a small figure goes inside the plot of another one. `share` is its part of the width and the height. */
+struct inset_options
+{
+    plots::position position{plots::position::top_right};
+    double share{.35};
+};
+
 struct inset_target
 {
     std::shared_ptr<const figure> content;
-    position corner;
-    double share;
+    inset_options options;
 };
 
 /** A completed figure owns its series. Matrices can store either dimension by value. */
@@ -644,17 +649,17 @@ class figure::builder final : public figure
     /**
      * Draw a small figure inside this one, for example to enlarge a part of a curve.
      *
-     *   orbit.inset(figure::xy().line("Closest point", x, y).xlim(.9, 1.1))
+     *   orbit.inset(closest, {.position = position::bottom_left, .share = .4})
      *
      * It keeps its own limits, legend and recording. An animated inset needs its own animate() and then plays
      * together with this figure.
      */
-    builder &inset(figure small, position corner = position::top_right, double share = .35)
+    builder &inset(figure small, inset_options options = {})
     {
         detail::throw_if(small.lines().empty(), "Add a series to the inset");
         detail::throw_if(!small.insets().empty(), "An inset cannot contain another inset");
-        detail::throw_if(!(share > 0 && share < 1), "The share of an inset must be between 0 and 1");
-        insets_.push_back({std::make_shared<const figure>(std::move(small)), corner, share});
+        detail::throw_if(!(options.share > 0 && options.share < 1), "The share of an inset must be between 0 and 1");
+        insets_.push_back({std::make_shared<const figure>(std::move(small)), options});
         return *this;
     }
     /// Configure visibility and layout of the figure legend.
