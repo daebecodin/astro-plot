@@ -34,6 +34,8 @@ TEST(Quiver, ReadsOneTimeStepAfterTheOther)
 {
     const auto fig = figure::xy().quiver("Field", t, x, y, u, v, {.longest = 5});
     const auto &arrows = field(fig);
+    EXPECT_TRUE(fig.has_arrows());
+    EXPECT_FALSE(figure::xy().line("Line", x, y).has_arrows());
     EXPECT_EQ(arrows.count(), 2u);
     EXPECT_EQ(arrows.steps(), 2u);
     EXPECT_EQ(arrows.first(1), 2u);

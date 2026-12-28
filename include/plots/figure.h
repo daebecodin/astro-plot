@@ -211,6 +211,11 @@ class figure : public detail::displayable<figure>
     {
         return clip_;
     }
+    /// Check whether the figure draws a vector field. Its straight arrows need linear axes.
+    [[nodiscard]] bool has_arrows() const
+    {
+        return std::ranges::any_of(styles_, [](const auto &item) { return item.arrows != nullptr; });
+    }
     /// Check whether increasing scalar values traverse the palette backwards.
     [[nodiscard]] bool reversed() const noexcept
     {
@@ -368,12 +373,6 @@ class figure : public detail::displayable<figure>
     {
         const auto steps = item.arrows ? item.arrows->steps() : data.x.size();
         return steps == timestamps || (item.arrows && steps == 1);
-    }
-
-    /// Check whether the figure draws a vector field. Its straight arrows need linear axes.
-    [[nodiscard]] bool has_arrows() const
-    {
-        return std::ranges::any_of(styles_, [](const auto &item) { return item.arrows != nullptr; });
     }
 
     /// Validate the candidate and its inherited axes before publishing the new item.

@@ -49,11 +49,6 @@ std::vector<const figure *> linked_figures(const matrix &figures, const pane &pl
     return result;
 }
 
-bool has_arrows(const figure &fig)
-{
-    return std::ranges::any_of(fig.styles(), [](const auto &item) { return item.arrows != nullptr; });
-}
-
 /**
  * Find the visible range of linked axes, or return nothing to let Plotly fit the data.
  *
@@ -71,7 +66,7 @@ std::optional<limits> visible_range(std::span<const figure *const> linked, std::
         {
             return place(*range, log);
         }
-        fits_itself = fits_itself && fig->times().empty() && !has_arrows(*fig);
+        fits_itself = fits_itself && fig->times().empty() && !fig->has_arrows();
         detail::extend_bounds(bounds, *fig, dimension);
     }
     const auto range = detail::shown_range(bounds, log);
