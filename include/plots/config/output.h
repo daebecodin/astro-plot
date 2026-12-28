@@ -42,7 +42,8 @@ struct default_picture
  *
  *   plots::plotly::save(orbit, {.file = "orbit", .folder = "output"});    output/orbit.png
  *
- * Without an ending, the file is a PNG picture. Plotly also writes a page if the name ends in .html.
+ * Without an ending, the file is a PNG picture. A name that ends in .html gives a page for the browser.
+ * Plotly draws every page, whichever backend was chosen.
  */
 struct output
 {

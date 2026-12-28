@@ -490,7 +490,7 @@ both, and `{.playback = true}` adds the play button and the slider.
 
 | [Save option](../include/plots/config/output.h) | Default | Meaning |
 |---|---|---|
-| `file` | required | The name. Without an ending it becomes `.png`. Plotly also writes `.html` pages |
+| `file` | required | The name. Without an ending it becomes `.png`. With `.html`, both backends write the Plotly page |
 | `folder` | the current one | Where the file goes. A missing folder is created |
 | `window` | only the plot | The settings of the window or page |
 | `width`, `height` | 1600, 1000 | Size in pixels |
@@ -840,10 +840,10 @@ ctest --preset conan-release --output-on-failure
 ./build/Release/tests/plots_example                # opens a window
 ```
 
-Leave out `-DPLOTS_GUI=ON` to build and test the figures without a window, and `-DPLOTS_PLOTLY=ON` to
-leave out the pages for the browser. GCC on macOS cannot build the window, because SDL needs Clang there.
+Leave out `-DPLOTS_GUI=ON` to build and test without a window, and both options to build only the figures. The
+window part includes the page writer, because it also saves `.html` files. GCC on macOS cannot build the window, because SDL needs Clang there.
 
-The code has four parts. Each backend uses the first two, and neither one includes files of the other:
+The code has four parts. Each backend uses the first two. ImPlot also calls `plots::plotly::save()` for `.html` files:
 
 | Folder | Content |
 | --- | --- |

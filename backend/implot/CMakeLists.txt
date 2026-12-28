@@ -35,4 +35,4 @@ add_library(plots_gui STATIC
     sdl_renderer.cpp
 )
 plots_use_short_includes(plots_gui)
-target_link_libraries(plots_gui PUBLIC plots PRIVATE plots_backend)
+target_link_libraries(plots_gui PUBLIC plots PRIVATE plots_backend plots_plotly)

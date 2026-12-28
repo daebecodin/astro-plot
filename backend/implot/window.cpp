@@ -6,6 +6,7 @@
 #include "detail/throw_if.h"
 #include "playback.h"
 #include "plots/implot.h"
+#include "plots/plotly.h"
 #include "sdl_error.h"
 #include "sdl_renderer.h"
 
@@ -116,7 +117,12 @@ void save(const matrix &layout, const output &options)
 {
     const auto &[file, folder, settings, width, height, transparent, fraction] = options;
     const auto name = detail::output_name(options);
-    detail::throw_if(name.extension() == detail::page_ending, "ImPlot cannot write pages. Save as .png, or use Plotly");
+    if (name.extension() == detail::page_ending)
+    {
+        /* ImPlot cannot draw in a browser. Plotly takes the same figure and options, so it writes the page. */
+        plotly::save(layout, options);
+        return;
+    }
     detail::check_picture(options);
 
     contexts gui;

@@ -46,7 +46,7 @@ The [plotting guide](doc/plotting.md) covers series, styles, axes, matrices, pla
 - **Plotly page:** `show()` opens the plot in the browser and returns right away, so your program keeps running.
 - **Plotly picture:** `save()` lets Chrome, Edge or Chromium draw the plot without opening a window. It returns once the PNG is written, after about two seconds.
 - **ImPlot window:** `show()` opens a window and blocks. Your program continues when the window is closed. Call it on the main thread.
-- **ImPlot picture:** `save()` opens no window. It returns once the PNG is written.
+- **ImPlot picture:** `save()` opens no window. It returns once the PNG is written. A name that ends in `.html` gives the Plotly page.
 
 ## Build and test
 

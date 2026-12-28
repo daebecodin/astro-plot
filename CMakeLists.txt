@@ -18,13 +18,12 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 option(PLOTS_GUI "Build ImPlot and ImPlot3D rendering" OFF)
+option(PLOTS_PLOTLY "Build Plotly pages for the browser" OFF)
+if(PLOTS_PLOTLY OR PLOTS_GUI) # The window part writes .html files with Plotly.
+    add_subdirectory(backend/plotly)
+endif()
 if(PLOTS_GUI)
     add_subdirectory(backend/implot)
-endif()
-
-option(PLOTS_PLOTLY "Build Plotly pages for the browser" OFF)
-if(PLOTS_PLOTLY)
-    add_subdirectory(backend/plotly)
 endif()
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)

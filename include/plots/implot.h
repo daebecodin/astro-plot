@@ -19,7 +19,7 @@ namespace implot
 /** Open an SDL window and wait until it is closed. Call on the main thread. */
 void show(const matrix &layout, const window &settings = {});
 
-/** Write a PNG file without opening a window. */
+/** Write a PNG file without opening a window, or a Plotly page if the name ends in .html. */
 void save(const matrix &layout, const output &options);
 
 /* The same for one figure, which is a matrix with one cell. */

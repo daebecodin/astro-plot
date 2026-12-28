@@ -8,7 +8,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <gtest/gtest.h>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -101,7 +103,8 @@ TEST(Backend, SavesWithTheChosenOne)
     const auto fig = plots::figure::xy().line("A", x, x);
     const auto error = [&](const plots::save_options &options) { return error_of([&] { fig.save(options); }); };
     EXPECT_TRUE(error({.file = "a.html", .folder = dir, .fraction = .5}).contains("only for PNG files"));
-    EXPECT_TRUE(error({.backend = backend::implot, .file = "a.html", .folder = dir}).contains("cannot write pages"));
+    EXPECT_TRUE(
+        error({.backend = backend::implot, .file = "a.html", .folder = dir, .width = 9}).contains("only for PNG"));
     EXPECT_TRUE(error({.backend = backend(7), .file = "a", .folder = dir}).contains("Unknown backend"));
     EXPECT_FALSE(std::filesystem::exists(dir)) << "An error leaves nothing behind";
     EXPECT_THROW(fig.save({.file = "a", .folder = dir}), std::runtime_error) << "A picture from Plotly";
@@ -113,6 +116,15 @@ TEST(Backend, SavesWithTheChosenOne)
     {
         EXPECT_GT(std::filesystem::file_size(dir / name), 100u) << name;
     }
+
+    /* A page always comes from Plotly, so both backends write the same one. */
+    fig.save({.backend = backend::implot, .file = "same.html", .folder = dir, .window = {.toolbar = true}});
+    const auto content = [&](const char *name) {
+        std::ifstream page(dir / name);
+        return std::string(std::istreambuf_iterator<char>(page), {});
+    };
+    EXPECT_EQ(content("same.html"), content("orbit.html"));
+
     const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> image(
         SDL_LoadPNG((dir / "orbit.png").string().c_str()), SDL_DestroySurface);
     ASSERT_NE(image, nullptr);
