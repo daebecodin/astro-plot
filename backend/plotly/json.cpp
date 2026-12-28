@@ -17,12 +17,10 @@ namespace
 void check_figure(const figure &fig)
 {
     detail::throw_if(fig.lines().empty(), "Add a series to each figure");
-    constexpr std::array<double, 3> cube{1, 1, 1};
     reject_used({{!fig.annotations().empty(), "annotations"},
                  {!fig.guides().empty(), "reference lines and planes"},
                  {fig.focus().has_value(), "focus()"},
-                 {fig.box_scale() != cube, "box_scale()"},
-                 {fig.initial_view() != view{}, "a start view"},
+                 {has_own_box(fig) && fig.equal_scale(), "box_scale() together with equal()"},
                  {fig.legend_options() != legend{}, "legend settings"}});
     for (const auto &inset : fig.insets())
     {

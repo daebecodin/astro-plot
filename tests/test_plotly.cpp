@@ -5,10 +5,12 @@
 #include "backend/plotly/page.h"
 
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <gtest/gtest.h>
 #include <limits>
+#include <numbers>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <thread>
@@ -112,6 +114,34 @@ TEST_F(Plotly, KeepsEqualScaleInBothDimensions)
     EXPECT_EQ(spatial["data"][0]["z"], json(t));
     EXPECT_EQ(spatial["layout"]["scene"]["aspectmode"], "data");
     EXPECT_EQ(parse(figure::xyz().line("A", t, e, t))["layout"]["scene"]["aspectmode"], "cube");
+}
+
+/** The angles mean the same as in ImPlot3D. At azimuth 0, the viewer looks along the y axis. */
+TEST_F(Plotly, OpensFromTheSameSide)
+{
+    const auto scene = [](const figure &fig) { return parse(fig)["layout"]["scene"]; };
+    const auto space = [](plots::view start = {}) { return figure::xyz(start).line("A", t, e, t); };
+    const auto expect_eye = [&](plots::view start, std::array<double, 3> direction) {
+        const auto eye = scene(space(start))["camera"]["eye"];
+        const auto [x, y, z] = std::array{eye["x"].get<double>(), eye["y"].get<double>(), eye["z"].get<double>()};
+        const double distance = std::hypot(x, y, z);
+        constexpr double close = 2e-3;
+        EXPECT_NEAR(x / distance, direction[0], close) << start.elevation << ", " << start.azimuth;
+        EXPECT_NEAR(y / distance, direction[1], close) << start.elevation << ", " << start.azimuth;
+        EXPECT_NEAR(z / distance, direction[2], close) << start.elevation << ", " << start.azimuth;
+    };
+    const double half = std::numbers::sqrt2 / 2;
+    expect_eye({.elevation = 0, .azimuth = 0}, {0, -1, 0});
+    expect_eye({.elevation = 0, .azimuth = -90}, {1, 0, 0});
+    expect_eye({.elevation = 45, .azimuth = 0}, {0, -half, half});
+    expect_eye({.elevation = 90, .azimuth = 0}, {0, 0, 1});
+    EXPECT_NE(scene(space({.elevation = 90, .azimuth = 0}))["camera"]["eye"]["y"], 0) << "Plotly cannot look along z";
+    EXPECT_EQ(scene(space())["camera"]["up"]["z"], 1);
+    EXPECT_EQ(scene(space({.elevation = 120}))["camera"]["up"]["z"], -1) << "Seen from behind, upside down";
+
+    const auto box = scene(space().box_scale(1, 2, .5));
+    EXPECT_EQ(box["aspectmode"], "manual");
+    EXPECT_EQ(box["aspectratio"], json({{"x", 1.}, {"y", 2.}, {"z", .5}}));
 }
 
 TEST_F(Plotly, PlacesLimitsAndTicks)
@@ -587,7 +617,7 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
 {
     const auto flat = [] { return figure::xy().line("A", t, e); };
     const auto dots = [] { return figure::xy().scatter("A", t, e); };
-    const auto space = [](plots::view start = {}) { return figure::xyz(start).line("A", t, e, t); };
+    const auto space = [] { return figure::xyz().line("A", t, e, t); };
     std::vector<double> many;
     std::vector<plots::rgb> shades;
     for (int i = 0; i < 40; ++i)
@@ -602,9 +632,8 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
         {space().points({.opacity = {1, 0, 1}}), "points({.opacity}) in 3D"},
         {figure::xy().line("A", many, many).points({.colors = shades}), "more than 32 colors"},
         {flat().focus("A", 1), "focus()"},
-        {space().box_scale(1, 2, 1), "box_scale()"},
+        {space().equal().box_scale(1, 2, 1), "box_scale() together with equal()"},
         {space().clip(false), "clip(false) in 3D"},
-        {space({.elevation = 10}), "start view"},
         {flat().legend(plots::legend().horizontal()), "legend settings"},
         {flat().symlogy(), "symlog"},
         {flat().yzoom(1, 2), "zoom limits"},

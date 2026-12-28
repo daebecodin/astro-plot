@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <numbers>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -161,6 +163,29 @@ object span_of(limits range)
     return {range.lower, range.upper};
 }
 
+object vector(double x, double y, double z)
+{
+    return {{key::x, x}, {key::y, y}, {key::z, z}};
+}
+
+/**
+ * Place the viewer so that the plot opens from the same side as in ImPlot3D.
+ *
+ * ImPlot3D turns the plot by the azimuth around z and then tilts it toward the viewer by the elevation.
+ * Plotly keeps the plot still and moves the viewer, so this is the opposite turn.
+ */
+object camera(view angles)
+{
+    constexpr double distance = 2.5;       /* Keeps the numbers at the nearest corner inside a small pane. */
+    constexpr double smallest_side = .001; /* Exactly above the plot, Plotly would not know where up is. */
+    constexpr double radians = std::numbers::pi / 180;
+    const double elevation = angles.elevation * radians, azimuth = angles.azimuth * radians;
+    const double side = std::cos(elevation), up = side < 0 ? -1 : 1;
+    const double reach = distance * up * std::max(std::abs(side), smallest_side);
+    return {{key::eye, vector(-reach * std::sin(azimuth), -reach * std::cos(azimuth), distance * std::sin(elevation))},
+            {key::up, vector(0, 0, up)}};
+}
+
 /// Describe the box of a 3D plot with its three axes.
 object scene(const matrix &figures, const pane &place, const theme &colors)
 {
@@ -169,7 +194,14 @@ object scene(const matrix &figures, const pane &place, const theme &colors)
                   {key::y_axis, axis_layout(figures, place, 1, colors)},
                   {key::z_axis, axis_layout(figures, place, 2, colors)},
                   {key::box_shape, fig.equal_scale() ? value::box_like_data : value::box_like_cube},
+                  {key::camera, camera(fig.initial_view())},
                   {key::background, css(place.inset ? colors.frame : colors.plot)}};
+    if (has_own_box(fig))
+    {
+        const auto [x, y, z] = fig.box_scale();
+        result[key::box_shape] = value::box_as_listed;
+        result[key::box_lengths] = vector(x, y, z);
+    }
     if (place.area)
     {
         result[key::area] = {{key::x, span_of(place.area->x)}, {key::y, span_of(place.area->y)}};

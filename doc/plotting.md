@@ -525,7 +525,8 @@ the figure, the call throws `std::invalid_argument`, so a program can catch it a
 ### 3D view controls
 
 Pass a `plots::view` in degrees to set the initial orientation. Both angles must
-be finite. The default is 22.5° elevation and −45° azimuth.
+be finite. The default is 22.5° elevation and −45° azimuth. Both backends open from the
+same side, but Plotly draws closer parts larger and ImPlot does not.
 
 ```cpp
 auto orbit = plots::figure::xyz({.elevation = 30, .azimuth = 45});
@@ -609,7 +610,7 @@ auto fig = plots::figure::xy()
   not affect fitting. Both accept a label, a style, or both. Use a named
   reusable guide with `.legend()` to opt into the legend.
 - `.box_scale(x, y, z)` changes 3D box proportions. Values must be positive.
-  `.equal()` controls the physical scale of the axes separately.
+  `.equal()` controls the physical scale of the axes separately. Plotly cannot combine both.
 - `.symlogx()` accepts negative values and zero. Both backends transform
   with `2 asinh(x/2)`. Patterned lines interpolate in transformed space.
 - `.xticks(positions, labels, keep)` accepts strictly increasing values, optional
@@ -737,7 +738,7 @@ extend a plane beyond those bounds. Planes do not affect fitting.
 
 ### Plotting TODOs
 
-- [ ] Plotly: annotations, reference lines, `focus()`, start views, legend settings and symlog axes.
+- [ ] Plotly: annotations, reference lines, `focus()`, legend settings and symlog axes.
 - [ ] Accept already configured solver instances in `astro::bench`. Define how to reset solver state and preserve controller settings between trials.
 - [ ] Equation rendering, including Greek symbols, subscripts, superscripts,
   fractions and roots. Evaluate full LaTeX support separately.

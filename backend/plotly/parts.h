@@ -7,6 +7,7 @@
 #include "figure.h"
 #include "values.h"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <optional>
@@ -65,6 +66,13 @@ object legend_entry(const std::string &name, const object &look, bool spatial);
 
 /// Describe everything around the data: titles, axes, colors and legends.
 object layout(const matrix &figures, std::span<const pane> panes, const window &settings);
+
+/// Check whether box_scale() changed the proportions of a 3D plot.
+inline bool has_own_box(const figure &fig)
+{
+    constexpr std::array<double, 3> cube{1, 1, 1};
+    return fig.box_scale() != cube;
+}
 
 /// Convert a position on an axis or color scale. On a log scale, Plotly wants powers of ten: 2 instead of 100.
 inline double place(double value, bool logarithmic)
