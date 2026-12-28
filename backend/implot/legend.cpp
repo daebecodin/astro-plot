@@ -1,11 +1,11 @@
 /** @file
  * Draw interactive legend entries and map shared labels to pane-local visibility flags.
  */
+#include "backend/stroke.h"
 #include "colors.h"
 #include "detail/flags.h"
 #include "detail/range_views.h"
 #include "drawing.h"
-#include "stroke.h"
 
 namespace plots::detail
 {

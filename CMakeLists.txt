@@ -19,7 +19,7 @@ endif()
 
 option(PLOTS_GUI "Build ImPlot and ImPlot3D rendering" OFF)
 if(PLOTS_GUI)
-    add_subdirectory(backend)
+    add_subdirectory(backend/implot)
 endif()
 
 option(PLOTS_PLOTLY "Build Plotly pages for the browser" OFF)

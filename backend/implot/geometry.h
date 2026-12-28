@@ -3,7 +3,7 @@
  */
 #pragma once
 
-#include "arrowhead.h"
+#include "backend/arrowhead.h"
 #include "config/axis.h"
 #include "config/defaults.h"
 #include "config/legend.h"

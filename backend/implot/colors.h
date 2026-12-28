@@ -3,10 +3,10 @@
  */
 #pragma once
 
-#include "appearance.h"
+#include "backend/appearance.h"
+#include "backend/palettes.h"
 #include "figure.h"
 #include "markers.h"
-#include "palettes.h"
 #include <imgui.h>
 #include <implot.h>
 #include <implot3d.h>

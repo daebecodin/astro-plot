@@ -3,8 +3,8 @@
  */
 #pragma once
 
-#include "appearance.h"
-#include "bounds.h"
+#include "backend/appearance.h"
+#include "backend/bounds.h"
 #include "geometry.h"
 #include "playback.h"
 

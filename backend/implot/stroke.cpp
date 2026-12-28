@@ -1,7 +1,7 @@
 /** @file
  * Clip and parameterize preset stroke patterns in projected pixel coordinates.
  */
-#include "stroke.h"
+#include "backend/stroke.h"
 #include "colors.h"
 #include "drawing.h"
 

@@ -3,7 +3,7 @@
  *
  * ImPlot3D numbers the vertices of a plot with 16 bits. What does not fit is skipped without a word.
  */
-#include "appearance.h"
+#include "backend/appearance.h"
 #include "drawing.h"
 
 #include <algorithm>

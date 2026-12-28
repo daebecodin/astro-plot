@@ -806,9 +806,18 @@ ctest --preset conan-release --output-on-failure
 Leave out `-DPLOTS_GUI=ON` to build and test the figures without a window, and `-DPLOTS_PLOTLY=ON` to
 leave out the pages for the browser. GCC on macOS cannot build the window, because SDL needs Clang there.
 
-The private [SDL renderer](../backend/sdl_renderer.cpp) handles window creation,
-events, display scaling, presentation and shutdown. [window.cpp](../backend/window.cpp)
-owns the GUI contexts and event loop. [render.cpp](../backend/render.cpp) draws
+The code has four parts. Each backend uses the first two, and neither one includes files of the other:
+
+| Folder | Content |
+| --- | --- |
+| [include/plots](../include/plots) | Figures, data and options. Nothing here knows who draws them. |
+| [backend](../backend) | What both backends need, such as dash lengths, palettes and axis ranges |
+| [backend/implot](../backend/implot) | The SDL window and its pictures (`plots_gui`) |
+| [backend/plotly](../backend/plotly) | The pages for the browser and their pictures (`plots_plotly`) |
+
+The private [SDL renderer](../backend/implot/sdl_renderer.cpp) handles window creation,
+events, display scaling, presentation and shutdown. [window.cpp](../backend/implot/window.cpp)
+owns the GUI contexts and event loop. [render.cpp](../backend/implot/render.cpp) draws
 the matrix and controls in an existing ImGui frame. SDL types stay out of the public API.
 CTest uses SDL's dummy video driver. Run the following command in a desktop session
 to exercise the native driver with two self-closing windows.

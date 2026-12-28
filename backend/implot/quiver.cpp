@@ -2,7 +2,7 @@
  * Draw the arrows of a vector field on a flat plot and in space.
  */
 #include "plots/primitives/quiver.h"
-#include "arrowhead.h"
+#include "backend/arrowhead.h"
 #include "colors.h"
 #include "drawing.h"
 

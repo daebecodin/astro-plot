@@ -1,10 +1,10 @@
 /** @file
  * Exercise headless ImGui rendering, camera interaction and embedded context isolation.
  */
-#include "backend/colors.h"
-#include "backend/drawing.h"
+#include "backend/implot/colors.h"
+#include "backend/implot/drawing.h"
+#include "backend/implot/playback.h"
 #include "backend/legend_corner.h"
-#include "backend/playback.h"
 #include <algorithm>
 #include <array>
 #include <gtest/gtest.h>

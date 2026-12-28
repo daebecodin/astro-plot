@@ -1,9 +1,9 @@
 /** @file
  * Own standalone UI contexts and draw the same plot layout to a window or PNG surface.
  */
+#include "backend/output_file.h"
 #include "colors.h"
 #include "detail/throw_if.h"
-#include "output_file.h"
 #include "playback.h"
 #include "plots/implot.h"
 #include "sdl_error.h"

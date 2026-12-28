@@ -1,10 +1,10 @@
 /** @file
  * Draw reference geometry, scalar scales and the nearest visible sample overlay.
  */
+#include "backend/stroke.h"
 #include "colors.h"
 #include "detail/range_views.h"
 #include "drawing.h"
-#include "stroke.h"
 #include <cstdio>
 #include <limits>
 

@@ -1,11 +1,11 @@
 /** @file
  * Prepare plot resources, apply interaction and draw each pane of a playback session.
  */
+#include "backend/legend_corner.h"
 #include "detail/flags.h"
 #include "detail/throw_if.h"
-#include "playback.h"
 #include "drawing.h"
-#include "legend_corner.h"
+#include "playback.h"
 #include "theme.h"
 
 #include <imgui.h>
