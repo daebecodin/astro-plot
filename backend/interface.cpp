@@ -96,20 +96,20 @@ void legend_controls(legend &options)
 /// Update the selected item style and report whether it changed.
 bool dataset_controls(item_style &item)
 {
-    auto &[kind, ink, mapping] = item;
+    auto &[kind, ink, mapping, arrows] = item;
     float width = line_width(ink), size = marker_radius(ink), opacity = line_alpha(ink);
     int shape = std::to_underlying(ink.marker().value_or(kind == primitive::scatter ? marker::circle : marker::none));
     if (slide("Width", width, width_range, "%.2f"))
     {
         ink.width(width);
     }
-    if (ImGui::Combo("Marker", &shape,
+    if (!arrows && ImGui::Combo("Marker", &shape,
                      "None\0Circle\0Square\0Diamond\0Up\0Down\0Left\0Right\0Cross\0Plus\0Asterisk\0Vertical\0Horizontal"
                      "\0Star\0Pentagon\0Hexagon\0"))
     {
         ink.marker(static_cast<marker>(shape));
     }
-    if (slide("Radius", size, radius_range, "%.1f"))
+    if (!arrows && slide("Radius", size, radius_range, "%.1f"))
     {
         ink.marker_size(size);
     }
@@ -151,7 +151,7 @@ class controls
     {
         auto [axis, options] = fig.axis_settings(i);
         auto &display = axis.display;
-        ImGui::BeginDisabled(linked || fig.focus().has_value() || fig.equal_scale());
+        ImGui::BeginDisabled(linked || fig.focus().has_value() || fig.equal_scale() || fig.has_arrows());
         int selection = std::to_underlying(display.scaling);
         if (ImGui::Combo("Scale", &selection, "Linear\0Log10\0Symmetric log\0"))
         {

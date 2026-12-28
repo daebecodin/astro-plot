@@ -4,9 +4,12 @@
 #pragma once
 
 #include "../config/axis.h"
+#include "../detail/range_views.h"
 #include "../detail/throw_if.h"
 
 #include <algorithm>
+#include <cmath>
+#include <concepts>
 #include <limits>
 #include <memory>
 
@@ -40,11 +43,30 @@ struct mapping
     /// Validate a scalar field and cache its minimum and maximum once.
     static std::shared_ptr<const mapping> make(series field)
     {
-        const auto values = field.values();
-        throw_if(values.empty() || !std::ranges::all_of(values, [](double v) { return std::isfinite(v); }),
-                 "Color samples must be finite and nonempty");
-        const auto [lo, hi] = std::ranges::minmax(values);
-        return std::make_shared<const mapping>(std::move(field), limits{lo, hi});
+        return make(std::move(field), [](std::size_t) { return true; });
+    }
+
+    /// Validate only the samples that are drawn. An arrow without a direction needs no color.
+    static std::shared_ptr<const mapping> make(series field, std::predicate<std::size_t> auto drawn)
+    {
+        limits bounds = empty_range;
+        for (const auto &[i, value] : enumerate(field.values()))
+        {
+            if (drawn(i))
+            {
+                throw_if(!std::isfinite(value), "Color samples must be finite and nonempty");
+                extend(bounds, value);
+            }
+        }
+        const auto [lower, upper] = bounds;
+        throw_if(lower > upper, "Color samples must be finite and nonempty");
+        return std::make_shared<const mapping>(std::move(field), bounds);
+    }
+
+    /// Require positive samples, as a logarithmic color scale does.
+    void check_positive() const
+    {
+        throw_if(bounds.lower <= 0, "Log axes require finite positive samples");
     }
 };
 

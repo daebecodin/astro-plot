@@ -19,7 +19,8 @@ namespace
 void check_item(const detail::item_style &item)
 {
     const auto &ink = item.appearance;
-    reject_used({{item.mapped != nullptr, "color_by()"},
+    reject_used({{item.arrows != nullptr, "quiver()"},
+                 {item.mapped != nullptr, "color_by()"},
                  {ink.points() != nullptr, "points() and size_by()"},
                  {ink.tooltip() != nullptr, "tooltip()"}});
 }

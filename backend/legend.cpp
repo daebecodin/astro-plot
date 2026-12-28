@@ -112,6 +112,15 @@ void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 
                          line_width(appearance));
         });
     }
+    if (settings.kind == primitive::quiver)
+    {
+        /* The arrows have no order, so a mapped field shows the middle of its palette. */
+        const auto map = colormap_id(fig.colormap(), fig.reversed());
+        const auto color =
+            colors.empty() ? base : ImGui::ColorConvertFloat4ToU32(ImPlot::SampleColormap(.5f, map));
+        draw_arrow(list, origin, {x + size, y}, line_width(appearance), color);
+        return;
+    }
     const bool marked = settings.kind == primitive::scatter || appearance.marker_every() || appearance.marker_offset();
     const auto shape = appearance.marker().value_or(marked ? marker::circle : marker::none);
     draw_symbol(list, {x + size / 2, y}, shape, appearance, paint(.5),

@@ -9,6 +9,8 @@
 
 #include <imgui.h>
 
+#include <ranges>
+
 namespace plots::detail
 {
 /** Borrow one visible prefix and its full-resolution scalar colors. */
@@ -58,8 +60,13 @@ void setup_axes(const figure &, linked_axes &, const config &, bool manual, bool
 /** Accumulate one coordinate across datasets and panes, ignoring gaps and infinities. */
 inline void extend_bounds(limits &bounds, const figure &fig, std::size_t dimension)
 {
-    for (const auto &item : fig.lines())
+    for (const auto &[item, settings] : std::views::zip(fig.lines(), fig.styles()))
     {
+        if (settings.arrows)
+        {
+            extend(bounds, settings.arrows->extent()[dimension]);
+            continue;
+        }
         for (const auto coords = item->coordinates(); double value : coords[dimension])
         {
             if (std::isfinite(value))
@@ -84,6 +91,12 @@ void draw_notes(const figure &fig, viewport rect, std::span<const projected_note
 void draw_stroke(const drawing &item, batch &scratch);
 /// Render selected symbols with per-sample overrides and native spatial depth sorting.
 void draw_markers(const drawing &item, batch &scratch);
+/// Draw the arrows of the time step that begins at entry `first`.
+void draw_arrows(const drawing &item, const arrow_field &field, std::size_t first, batch &scratch);
+/// Refuse a field in space that ImPlot3D would draw only in part.
+void check_arrow_count(const figure &fig);
+/// Draw a flat arrow in pixels, for vector fields and their legend entry.
+void draw_arrow(ImDrawList &list, ImVec2 tail, ImVec2 tip, float width, ImU32 color);
 /// Draw a screen-space symbol shared by planar markers and legend swatches.
 void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &appearance, ImU32 color, float radius);
 /// Draw a logarithmic color scale with labels in the original scalar units.

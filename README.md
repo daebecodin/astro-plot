@@ -1,6 +1,6 @@
 # astro-plot
 
-A C++23 plotting library for research. It draws lines, points, reference lines and text in 2D and 3D, with playback, an interactive window and PNG export. Plotly can draw the same figure as a page for the browser.
+A C++23 plotting library for research. It draws lines, points, vector fields, reference lines and text in 2D and 3D, with playback, an interactive window and PNG export. Plotly can draw the same figure as a page for the browser.
 
 ```cpp
 #include "plots/implot.h"

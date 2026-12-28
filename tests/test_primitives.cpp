@@ -52,8 +52,8 @@ TEST(Primitives, IndependentScatterAndDirectCallsShareBehavior)
     auto direct = figure::xyz().scatter("Cloud", x, y, t, stroke).color_by(time);
     EXPECT_EQ(fig.lines().back()->x.front(), 1);
     EXPECT_EQ(points.name(), "Cloud");
-    const auto &[kind, appearance, mapped] = fig.styles().back();
-    const auto &[other, overrides, field] = direct.styles().back();
+    const auto &[kind, appearance, mapped, arrows] = fig.styles().back();
+    const auto &[other, overrides, field, vectors] = direct.styles().back();
     EXPECT_EQ(kind, detail::primitive::scatter);
     EXPECT_EQ(kind, other);
     EXPECT_EQ(appearance.width(), overrides.width());

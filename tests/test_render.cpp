@@ -791,3 +791,125 @@ TEST(Geometry, AnglesSamplesAndChannels)
     EXPECT_EQ(sample_alpha(.5f, {}, 7), .5f);
     EXPECT_EQ(sample_alpha(.5f, std::array{1.f, .5f}, 1), .25f);
 }
+
+/** One arrow points right in the first time step and up in the second one. Its tail must not move. */
+TEST(Render, ArrowsFollowTheTimeStep)
+{
+    using namespace plots;
+    const double t[]{0, 1}, zero[]{0, 0}, origin[]{0}, right[]{1, 0}, up[]{0, 1};
+    const auto ink = rgb(173, 31, 57);
+    const auto flat = figure::xy().quiver("Flat", t, origin, origin, right, up, {.longest = 1}).color(ink);
+    const auto spatial = figure::xyz()
+                             .quiver("Space", t, origin, origin, origin, right, zero, up, {.longest = 1})
+                             .color(ink);
+    /** Screen area covered by the arrow. */
+    struct box
+    {
+        float left{FLT_MAX}, right{-FLT_MAX}, top{FLT_MAX}, bottom{-FLT_MAX};
+    };
+    const auto draw = [&](const figure &fig, double fraction) {
+        ImGui::CreateContext();
+        ImPlot::CreateContext();
+        ImPlot3D::CreateContext();
+        auto &io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = {600, 600};
+        io.Fonts->AddFontDefaultVector();
+        unsigned char *pixels;
+        int width, height;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+        playback view(matrix(1, 1, {fig}), {.legend = false});
+        view.seek(fraction);
+        box area;
+        for (int frame = 0; frame < 3; ++frame)
+        {
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos({0, 0});
+            ImGui::SetNextWindowSize(io.DisplaySize);
+            ImGui::Begin("Arrow", nullptr, ImGuiWindowFlags_NoDecoration);
+            view.draw();
+            ImGui::End();
+            ImGui::Render();
+        }
+        for (const auto *list : ImGui::GetDrawData()->CmdLists)
+        {
+            for (const auto &vertex : list->VtxBuffer)
+            {
+                if (vertex.col == IM_COL32(173, 31, 57, 255))
+                {
+                    const auto &[px, py] = vertex.pos;
+                    area = {std::min(area.left, px), std::max(area.right, px), std::min(area.top, py),
+                            std::max(area.bottom, py)};
+                }
+            }
+        }
+        ImPlot3D::DestroyContext();
+        ImPlot::DestroyContext();
+        ImGui::DestroyContext();
+        return area;
+    };
+    const auto first = draw(flat, 0), last = draw(flat, 1);
+    EXPECT_GT(first.right - first.left, 2 * (first.bottom - first.top)) << "Points right";
+    EXPECT_GT(last.bottom - last.top, 2 * (last.right - last.left)) << "Points up";
+    EXPECT_NEAR(first.left, (last.left + last.right) / 2, 2) << "The tail stays in place";
+    EXPECT_NEAR(last.bottom, (first.top + first.bottom) / 2, 2);
+
+    const auto rising = draw(spatial, 1), lying = draw(spatial, 0);
+    EXPECT_GT(rising.bottom - rising.top, 2 * (rising.right - rising.left));
+    EXPECT_GT(lying.right - lying.left, lying.bottom - lying.top);
+}
+
+/** ImPlot3D would silently skip the arrows that do not fit. */
+TEST(Render, RefusesTooManyArrowsInSpace)
+{
+    using namespace plots;
+    const auto field = [](std::size_t count) {
+        std::vector<double> x(count), one(count, 1);
+        x.back() = 1;
+        return figure::xyz().quiver("Field", x, x, x, one, one, one);
+    };
+    EXPECT_NO_THROW(playback(matrix(1, 1, {field(4095)})));
+    EXPECT_THROW(playback(matrix(1, 1, {field(4096)})), std::invalid_argument);
+}
+
+/** The tooltip must read the vector of the current time step, in both dimensions. */
+TEST(Render, TooltipDescribesTheNearestArrow)
+{
+    using namespace plots;
+    const double t[]{0, 1, 2}, x[]{0, 1}, u[]{1, 1, 1, 1, 1, 1};
+    const auto count_vertices = [](const figure &fig, bool overlay) {
+        ImGui::CreateContext();
+        ImPlot::CreateContext();
+        ImPlot3D::CreateContext();
+        auto &io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = {600, 600};
+        io.Fonts->AddFontDefaultVector();
+        unsigned char *pixels;
+        int width, height;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+        playback view(matrix(1, 1, {fig}), {.overlay = overlay});
+        view.seek(1);
+        for (int frame = 0; frame < 4; ++frame)
+        {
+            io.AddMousePosEvent(300, 300);
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos({0, 0});
+            ImGui::SetNextWindowSize(io.DisplaySize);
+            ImGui::Begin("Arrows", nullptr, ImGuiWindowFlags_NoDecoration);
+            view.draw();
+            ImGui::End();
+            ImGui::Render();
+        }
+        const int total = ImGui::GetDrawData()->TotalVtxCount;
+        ImPlot3D::DestroyContext();
+        ImPlot::DestroyContext();
+        ImGui::DestroyContext();
+        return total;
+    };
+    const auto flat = figure::xy().quiver("Flat", t, x, x, u, u);
+    const auto spatial = figure::xyz().quiver("Space", t, x, x, x, u, u, u);
+    constexpr int text = 100; /* Vertices of a few rows of text. */
+    EXPECT_GT(count_vertices(flat, true), count_vertices(flat, false) + text);
+    EXPECT_GT(count_vertices(spatial, true), count_vertices(spatial, false) + text);
+}

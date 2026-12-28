@@ -13,14 +13,18 @@ namespace plots::detail
 enum class primitive
 {
     line,
-    scatter
+    scatter,
+    quiver
 };
+
+class arrow_field;
 
 struct item_style
 {
     primitive kind;
     item_appearance appearance;
     std::shared_ptr<const mapping> mapped{};
+    std::shared_ptr<const arrow_field> arrows{}; /**< Only a quiver has arrows. */
 
     /// Apply explicit properties and discard a scalar mapping when a fixed color replaces it.
     void apply(const plots::style &overrides) noexcept

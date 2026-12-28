@@ -10,6 +10,7 @@ add_executable(plots_tests
     test_colors.cpp
     test_style.cpp
     test_primitives.cpp
+    test_quiver.cpp
     test_stroke.cpp
     test_range_views.cpp
     test_flags.cpp

@@ -13,6 +13,7 @@
 #include "detail/throw_if.h"
 #include "primitives/annotation.h"
 #include "primitives/line.h"
+#include "primitives/quiver.h"
 #include "primitives/reference.h"
 #include "primitives/scatter.h"
 
@@ -27,6 +28,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -344,21 +346,36 @@ class figure : public detail::displayable<figure>
         }
     }
 
+    /// Check whether an item can follow a clock. Arrows with a single time step stand still.
+    static bool follows_clock(const detail::curve &data, const detail::item_style &item, std::size_t timestamps)
+    {
+        const auto steps = item.arrows ? item.arrows->steps() : data.x.size();
+        return steps == timestamps || (item.arrows && steps == 1);
+    }
+
+    /// Check whether the figure draws a vector field. Its straight arrows need linear axes.
+    [[nodiscard]] bool has_arrows() const
+    {
+        return std::ranges::any_of(styles_, [](const auto &item) { return item.arrows != nullptr; });
+    }
+
     /// Validate the candidate and its inherited axes before publishing the new item.
     void append(std::shared_ptr<const detail::curve> data, detail::item_style settings,
                 const std::string &group_name = {})
     {
         const auto &[label, x, y, z] = *data;
         detail::throw_if(find(label) != lines_.end(), "Use a unique series label");
-        detail::throw_if(!times_.empty() && times_.size() != x.size(), "Playback requires one timestamp per point");
+        detail::throw_if(!times_.empty() && !follows_clock(*data, settings, times_.size()),
+                         "Playback requires one timestamp per point");
+        detail::throw_if(settings.arrows && !std::ranges::all_of(axes_, &detail::axis_state::linear),
+                         "Arrows require linear axes");
         if (settings.mapped)
         {
-            const auto &field = settings.mapped->field;
             if (log_colors_)
             {
-                detail::axis_state::check_positive(field.values());
+                settings.mapped->check_positive();
             }
-            check_color_unit(field, styles_.size());
+            check_color_unit(settings.mapped->field, styles_.size());
         }
         auto next = axes_;
         auto &[horizontal, vertical, depth] = next;
@@ -426,6 +443,10 @@ class figure : public detail::displayable<figure>
         {
             return std::unexpected("Equal scaling and endpoint focus require linear axes");
         }
+        if (has_arrows())
+        {
+            return std::unexpected("Arrows require linear axes");
+        }
         if (display.range && not_positive(display.range->lower))
         {
             return std::unexpected("Log axes require positive limits");
@@ -478,6 +499,7 @@ class figure : public detail::displayable<figure>
         const auto it = find(label);
         detail::throw_if(it == lines_.end() || !detail::positive(radius),
                          "Focus requires a known series and a positive radius");
+        detail::throw_if(styles_[it - lines_.begin()].arrows != nullptr, "Focus requires a line or points");
         const auto [x, y, z] = (*it)->coordinates();
         const auto valid = [radius](double value) {
             return detail::valid_range(value - radius, value + radius, false);
@@ -493,9 +515,9 @@ class figure : public detail::displayable<figure>
     {
         const bool valid = !lines_.empty() && times.size() >= 2 && detail::positive(seconds);
         detail::throw_if(!valid, "Playback needs lines, two samples and a positive duration");
-        for (const auto &line : lines_)
+        for (const auto &[line, item] : std::views::zip(lines_, styles_))
         {
-            detail::throw_if(line->x.size() != times.size(), "Playback requires one timestamp per point");
+            detail::throw_if(!follows_clock(*line, item, times.size()), "Playback requires one timestamp per point");
         }
         detail::throw_if(!detail::increasing(times), "Timestamps must be finite and strictly increasing");
     }
@@ -961,9 +983,104 @@ class figure::builder final : public figure
         return shared_axis<plots::scatter<2>>(x, ys, appearance);
     }
 
+    /**
+     * Draw a vector field as arrows.
+     *
+     *   quiver("Gravity", x, y, ax, ay)        arrows that stand still
+     *   quiver("Gravity", time, x, y, ax, ay)  arrows that change with time
+     *
+     * x and y are the starting points, u and v the directions. With a time, u and v hold every arrow
+     * of the first time step, then every arrow of the second one, and so on. The positions are given
+     * once if the arrows do not move, and otherwise in the same order as u and v.
+     *
+     * The time also starts the playback. Call animate() afterward to change its duration. A zero or
+     * missing (NaN) vector draws no arrow. The arrows need linear axes that share a unit.
+     */
+    builder &quiver(std::string label, samples x, samples y, samples u, samples v, arrows options = {})
+        requires(dimensions == 2)
+    {
+        return quiver(std::move(label), samples{}, x, y, u, v, options);
+    }
+
+    /// Draw arrows that change with time. The arrays are copied.
+    builder &quiver(std::string label, samples time, samples x, samples y, samples u, samples v, arrows options = {})
+        requires(dimensions == 2)
+    {
+        return add_arrows(std::move(label), series("Time", time), {series("", x), series("", y)},
+                          {series("", u), series("", v)}, options);
+    }
+
+    /// Draw arrows from named series, which share their samples and label the axes.
+    builder &quiver(std::string label, series x, series y, series u, series v, arrows options = {})
+        requires(dimensions == 2)
+    {
+        return quiver(std::move(label), series{}, std::move(x), std::move(y), std::move(u), std::move(v), options);
+    }
+
+    /// Draw arrows that change with time from named series, which share their samples.
+    builder &quiver(std::string label, series time, series x, series y, series u, series v, arrows options = {})
+        requires(dimensions == 2)
+    {
+        return add_arrows(std::move(label), std::move(time), {std::move(x), std::move(y)},
+                          {std::move(u), std::move(v)}, options);
+    }
+
+    /// Draw arrows in space. The arrays are copied.
+    builder &quiver(std::string label, samples x, samples y, samples z, samples u, samples v, samples w,
+                    arrows options = {})
+        requires(dimensions == 3)
+    {
+        return quiver(std::move(label), samples{}, x, y, z, u, v, w, options);
+    }
+
+    /// Draw arrows in space that change with time. The arrays are copied.
+    builder &quiver(std::string label, samples time, samples x, samples y, samples z, samples u, samples v,
+                    samples w, arrows options = {})
+        requires(dimensions == 3)
+    {
+        return add_arrows(std::move(label), series("Time", time), {series("", x), series("", y), series("", z)},
+                          {series("", u), series("", v), series("", w)}, options);
+    }
+
+    /// Draw arrows in space from named series, which share their samples and label the axes.
+    builder &quiver(std::string label, series x, series y, series z, series u, series v, series w,
+                    arrows options = {})
+        requires(dimensions == 3)
+    {
+        return quiver(std::move(label), series{}, std::move(x), std::move(y), std::move(z), std::move(u),
+                      std::move(v), std::move(w), options);
+    }
+
+    /// Draw arrows in space that change with time from named series, which share their samples.
+    builder &quiver(std::string label, series time, series x, series y, series z, series u, series v, series w,
+                    arrows options = {})
+        requires(dimensions == 3)
+    {
+        return add_arrows(std::move(label), std::move(time), {std::move(x), std::move(y), std::move(z)},
+                          {std::move(u), std::move(v), std::move(w)}, options);
+    }
+
+    /// Draw arrows from containers of points and vectors, such as std::vector<vec2>.
+    template <detail::coordinate_range<dimensions> Positions, detail::coordinate_range<dimensions> Vectors>
+    builder &quiver(std::string label, const Positions &positions, const Vectors &vectors, arrows options = {})
+    {
+        return quiver(std::move(label), samples{}, positions, vectors, options);
+    }
+
+    /// Draw arrows that change with time from containers of points and vectors.
+    template <detail::coordinate_range<dimensions> Positions, detail::coordinate_range<dimensions> Vectors>
+    builder &quiver(std::string label, samples time, const Positions &positions, const Vectors &vectors,
+                    arrows options = {})
+    {
+        return add_arrows(std::move(label), series("Time", time), detail::split_axes<dimensions>(positions),
+                          detail::split_axes<dimensions>(vectors), options);
+    }
+
     /** Override the most recently added item or group in this figure only. */
     builder &style(const plots::style &overrides)
     {
+        detail::throw_if(last().front().arrows && (overrides.marker() || overrides.pattern()),
+                         "Arrows have no markers or dashes");
         for (auto &settings : last())
         {
             settings.apply(overrides);
@@ -1000,16 +1117,20 @@ class figure::builder final : public figure
     builder &color_by(series field)
     {
         auto items = last();
+        const auto &arrows = items.front().arrows;
         for (const auto &item : std::span(lines_).subspan(last_begin_))
         {
-            detail::throw_if(field.size() != item->x.size(), "Expected one color sample per point");
-        }
-        if (log_colors_)
-        {
-            detail::axis_state::check_positive(field.values());
+            detail::throw_if(field.size() != (arrows ? arrows->size() : item->x.size()),
+                             "Expected one color sample per point, or per arrow and time step");
         }
         check_color_unit(field, last_begin_);
-        const auto mapping = detail::mapping::make(std::move(field));
+        const auto mapping =
+            arrows ? detail::mapping::make(std::move(field), [&](std::size_t i) { return arrows->drawn(i); })
+                   : detail::mapping::make(std::move(field));
+        if (log_colors_)
+        {
+            mapping->check_positive();
+        }
         for (auto &item : items)
         {
             item.mapped = mapping;
@@ -1049,7 +1170,7 @@ class figure::builder final : public figure
         {
             if (item.mapped)
             {
-                detail::axis_state::check_positive(item.mapped->field.values());
+                item.mapped->check_positive();
             }
         }
         log_colors_ = true;
@@ -1114,10 +1235,47 @@ class figure::builder final : public figure
     }
 
   private:
+    /// Add arrows to a copy first, so that a rejected clock leaves the figure unchanged.
+    builder &add_arrows(std::string label, series time, std::array<series, 3> positions,
+                        std::array<series, 3> vectors, const arrows &options)
+    {
+        detail::throw_if(!detail::valid_label(label), "Use a nonempty series label without ## or nulls");
+        auto &[x, y, z] = positions;
+        const auto data = std::make_shared<const detail::curve>(
+            detail::curve{std::move(label), std::move(x), std::move(y), std::move(z)});
+        const auto steps = std::max(time.size(), 1uz);
+        auto field = std::make_shared<const detail::arrow_field>(data, std::move(vectors), steps, options);
+        auto next = *this;
+        next.append(data, {detail::primitive::quiver, {}, {}, std::move(field)});
+        next.play_arrows(std::move(time));
+        *this = std::move(next);
+        return *this;
+    }
+
+    /// Start playback with the time of a vector field, or check that it matches the running clock.
+    void play_arrows(series time)
+    {
+        if (timeline_.empty())
+        {
+            timeline_ = time;
+        }
+        if (time.size() < 2)
+        {
+            return;
+        }
+        if (times_.empty())
+        {
+            animate(std::move(time));
+            return;
+        }
+        detail::throw_if(!detail::same_clock(times(), time.values()), "Arrows need the timestamps of this figure");
+    }
+
     /// Validate all point overrides on copies before replacing the original styles.
     builder &point_options(auto update)
     {
         auto items = last();
+        detail::throw_if(items.front().arrows != nullptr, "Point settings need a line or points");
         std::vector<detail::item_style> next(items.begin(), items.end());
         for (std::size_t i = 0; i < next.size(); ++i)
         {
@@ -1139,7 +1297,7 @@ class figure::builder final : public figure
     /// Enable a signed logarithmic axis after checking layout constraints.
     builder &symmetric(std::size_t i)
     {
-        detail::throw_if(equal_ || focus_, "Equal scaling and focus require linear axes");
+        detail::throw_if(equal_ || focus_ || has_arrows(), "Equal scaling, focus and arrows require linear axes");
         axes_[i].set_symlog();
         return *this;
     }

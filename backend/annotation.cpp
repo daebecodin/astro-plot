@@ -31,13 +31,11 @@ void arrow(ImDrawList &list, ImVec2 tip, ImVec2 offset, ImU32 ink)
         return;
     }
     /* The arrowhead is head_length pixels long and shrinks with a leader shorter than that. */
-    constexpr float head_length = 7, half_width = .45f;
+    constexpr float head_length = 7;
     const float scale = std::min(1.f, head_length / length);
-    const float u = dx * scale, v = dy * scale;
+    const auto [left, right] = head_corners(tip, {dx * scale, dy * scale});
     list.AddLine({x + dx, y + dy}, tip, ink);
-    /* Step back along the leader, then sideways by a signed fraction of the head length. */
-    const auto corner = [&](float side) { return ImVec2{x + u - side * v, y + v + side * u}; };
-    list.AddTriangleFilled(tip, corner(half_width), corner(-half_width), ink);
+    list.AddTriangleFilled(tip, left, right, ink);
 }
 
 // Extend the box away from the anchor, centering it on axes with no offset.

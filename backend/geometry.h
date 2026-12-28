@@ -6,6 +6,7 @@
 #include "config/axis.h"
 #include "config/defaults.h"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <imgui.h>
@@ -67,6 +68,18 @@ struct viewport
 [[nodiscard]] inline float radians(float degrees)
 {
     return std::remainder(degrees, float{full_turn}) * std::numbers::pi_v<float> / (full_turn / 2);
+}
+
+/** Half the width of an arrowhead, as a share of its length. */
+inline constexpr float head_half_width = .45f;
+
+/** The two rear corners of an arrowhead. `back` leads from its tip to the middle of its base. */
+[[nodiscard]] inline std::array<ImVec2, 2> head_corners(ImVec2 tip, ImVec2 back)
+{
+    const auto &[x, y] = tip;
+    const auto &[u, v] = back;
+    const auto corner = [&](float side) { return ImVec2{x + u - side * v, y + v + side * u}; };
+    return {corner(head_half_width), corner(-head_half_width)};
 }
 
 /** Rotate a point about a center. Positive angles are counterclockwise as seen on the screen. */

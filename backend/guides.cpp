@@ -164,6 +164,10 @@ std::optional<marked_samples> drawn_samples(const figure &fig, std::size_t item)
 {
     const auto count = fig.lines()[item]->x.size();
     const auto &settings = fig.styles()[item];
+    if (settings.arrows)
+    {
+        return std::nullopt; /* Arrows are not samples of a path. */
+    }
     const auto &ink = settings.appearance;
     const bool stroked = settings.kind == primitive::line && ink.pattern() != pattern::none && ink.opacity() != 0.f;
     if (stroked)
@@ -194,8 +198,33 @@ std::optional<picked_sample> nearest_sample(const figure &fig, const std::vector
 {
     double best = std::numeric_limits<double>::infinity();
     std::optional<picked_sample> nearest;
+    const auto consider = [&](std::size_t item, std::size_t index, const std::array<double, 3> &point) {
+        if (!inside(fig, point, count))
+        {
+            return;
+        }
+        const auto [x, y, z] = point;
+        const auto pixel = project(fig, x, y, z);
+        const double distance = squared_distance(pixel, mouse);
+        if (rect.contains(pixel) && distance < best)
+        {
+            best = distance;
+            nearest = {item, index, pixel};
+        }
+    };
     for (std::size_t item = 0; item < fig.lines().size(); ++item)
     {
+        if (const auto &field = fig.styles()[item].arrows; field && !hidden[item])
+        {
+            const auto first = field->first(latest_sample(count, field->steps()));
+            for (std::size_t entry = first; entry < first + field->count(); ++entry)
+            {
+                if (const auto ends = field->at(entry))
+                {
+                    consider(item, entry, ends->tail);
+                }
+            }
+        }
         const auto selection = hidden[item] ? std::nullopt : drawn_samples(fig, item);
         if (!selection)
         {
@@ -206,21 +235,44 @@ std::optional<picked_sample> nearest_sample(const figure &fig, const std::vector
         const auto opacity = sample_opacity(fig.styles()[item].appearance);
         for (const auto i : strided_indices(start, count ? count : x.size(), stride))
         {
-            const double depth = fig.spatial() ? z[i] : 0;
-            if ((!opacity.empty() && opacity[i] == 0) || !inside(fig, {x[i], y[i], depth}, count))
+            if (opacity.empty() || opacity[i] != 0)
             {
-                continue;
-            }
-            const auto pixel = project(fig, x[i], y[i], depth);
-            const double distance = squared_distance(pixel, mouse);
-            if (rect.contains(pixel) && distance < best)
-            {
-                best = distance;
-                nearest = {item, i, pixel};
+                consider(item, i, {x[i], y[i], fig.spatial() ? z[i] : 0});
             }
         }
     }
     return nearest;
+}
+
+/// List the time, starting point and vector of one arrow.
+void arrow_tooltip(const figure &fig, std::size_t item, std::size_t entry)
+{
+    if (!ImGui::BeginTooltip())
+    {
+        return;
+    }
+    const auto &[name, x, y, z] = *fig.lines()[item];
+    const auto &field = *fig.styles()[item].arrows;
+    const auto &[u, v, w] = field.vectors();
+    ImGui::Text("%s  [%zu]", name.c_str(), entry % field.count());
+    const auto row = [](const char *axis, const series &data, std::size_t i) {
+        if (!data.empty())
+        {
+            ImGui::Text("%s = %.8g %s", axis, data.values()[i], data.unit().c_str());
+        }
+    };
+    if (field.steps() > 1)
+    {
+        row("t", fig.clock(), entry / field.count());
+    }
+    const auto origin = field.origin(entry);
+    row("x", x, origin);
+    row("y", y, origin);
+    row("z", z, origin);
+    row("u", u, entry);
+    row("v", v, entry);
+    row("w", w, entry);
+    ImGui::EndTooltip();
 }
 
 /// List the time, coordinates and extra field of one sample.
@@ -269,6 +321,11 @@ void draw_overlay(const figure &fig, const figure_cache &cache, viewport rect, s
     constexpr float thickness = 1.5f;
     const auto &[item, sample, pixel] = *nearest;
     ImGui::GetWindowDrawList()->AddLine(mouse, pixel, ImGui::GetColorU32(ImGuiCol_SliderGrab), thickness);
+    if (fig.styles()[item].arrows)
+    {
+        arrow_tooltip(fig, item, sample);
+        return;
+    }
     sample_tooltip(fig, item, sample);
 }
 } // namespace plots::detail

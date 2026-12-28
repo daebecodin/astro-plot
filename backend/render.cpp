@@ -224,7 +224,7 @@ void prepare_colors(const figure &fig, detail::figure_cache &cache, ImPlotColorm
         }
         const point_style empty;
         const auto &samples = points ? *points : empty;
-        const auto n = fig.lines()[i]->x.size();
+        const auto n = item.arrows ? item.arrows->size() : fig.lines()[i]->x.size();
         auto &buffer = cache.samples[i];
         if (!item.mapped && samples.colors.empty() && samples.opacity.empty())
         {
@@ -238,7 +238,7 @@ void prepare_colors(const figure &fig, detail::figure_cache &cache, ImPlotColorm
             {
                 color = detail::rgba(samples.colors[j]);
             }
-            else if (item.mapped)
+            else if (item.mapped && (!item.arrows || item.arrows->drawn(j)))
             {
                 const double value = item.mapped->field.values()[j];
                 color = ImPlot::SampleColormap(detail::normalize(value, *cache.scale.range, cache.scale.scaling), map);
@@ -260,8 +260,19 @@ void draw_items(const figure &fig, detail::figure_cache &cache, detail::batch &s
             continue;
         }
         const auto &line = *fig.lines()[index];
-        const int n = static_cast<int>(count ? count : line.x.size());
         auto *colors = cache.samples[index].empty() ? nullptr : cache.samples[index].data();
+        if (const auto &field = fig.styles()[index].arrows)
+        {
+            if (!points)
+            {
+                const auto first = field->first(detail::latest_sample(count, field->steps()));
+                const int arrows = static_cast<int>(field->count());
+                detail::draw_arrows({fig, static_cast<int>(index), arrows, colors, rect, settings.clipped()}, *field,
+                                    first, scratch);
+            }
+            continue;
+        }
+        const int n = static_cast<int>(count ? count : line.x.size());
         const detail::drawing item{fig, static_cast<int>(index), n, colors, rect, settings.clipped()};
         if (points)
         {
@@ -389,6 +400,7 @@ void playback::initialize()
     std::unordered_map<std::string_view, std::size_t> labels;
     for (auto &fig : layout_.panes())
     {
+        detail::check_arrow_count(fig);
         fig.apply_cycle(settings_.colors());
         const auto pane = figures_.size();
         duration_ = std::max(duration_, fig.duration());

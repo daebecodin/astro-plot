@@ -29,12 +29,12 @@ TEST(Colors, GroupDefaultsAndLocalOverrides)
     auto original = figure::xy().line("base", t, x).scatter(time, group("Position", {a, b}));
     auto copy = original;
     copy.color_by(speed).color(orange).marker(marker::diamond, 5);
-    const auto &[kind, base, mapped] = copy.styles().front();
+    const auto &[kind, base, mapped, arrows] = copy.styles().front();
     EXPECT_EQ(kind, detail::primitive::line);
     EXPECT_FALSE(base.color() || mapped || base.marker());
     for (std::size_t i : {1u, 2u})
     {
-        const auto &[type, appearance, field] = copy.styles()[i];
+        const auto &[type, appearance, field, vectors] = copy.styles()[i];
         EXPECT_EQ(type, detail::primitive::scatter);
         EXPECT_EQ(appearance.color(), orange);
         EXPECT_FALSE(field);
