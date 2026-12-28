@@ -19,6 +19,8 @@ namespace plots
 {
 namespace detail
 {
+struct viewport; /* In geometry.h, which needs ImGui. */
+
 /** Reused for generated segments and subsampled marker coordinates. */
 struct batch
 {
@@ -104,6 +106,14 @@ class playback
     void advance();
     /// Prepare per-pane caches, shared navigation and legend membership.
     void initialize();
+    /// Find the part of the area that belongs to one pane of the matrix.
+    [[nodiscard]] detail::viewport pane_box(std::size_t i, const detail::viewport &area) const;
+    /// Draw every pane that has room, and return where the plots are. A pane without room gets an empty one.
+    std::vector<detail::viewport> draw_panes(const detail::viewport &area);
+    /// Draw one pane with its own legend, and return where its plot is on the screen.
+    detail::viewport draw_pane(std::size_t i, const detail::viewport &box);
+    /// Draw the insets of one pane in the corners of its plot.
+    void draw_insets(std::size_t pane, const detail::viewport &plot, bool transparent);
     /// Draw one inset with the clock and the settings of this session.
     void draw_inset(playback &inset, bool transparent) const;
     std::vector<detail::figure_cache> figures_;

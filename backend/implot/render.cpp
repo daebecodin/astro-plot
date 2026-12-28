@@ -296,6 +296,12 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
     return rect;
 }
 
+/// Check whether a box is at least one pixel wide and high.
+bool has_room(ImVec2 size)
+{
+    return size.x >= 1 && size.y >= 1;
+}
+
 /// Leave out the controls, because those of the session already cover the inset.
 window inset_settings(window settings)
 {
@@ -416,6 +422,85 @@ void playback::draw_inset(playback &inset, bool transparent) const
     inset.draw(transparent);
 }
 
+/// Find the part of the area that belongs to one pane of the matrix.
+detail::viewport playback::pane_box(std::size_t i, const detail::viewport &area) const
+{
+    const auto &[origin, size] = area;
+    const auto [gap_x, gap_y] = ImGui::GetStyle().ItemSpacing;
+    const float dx = layout_.spacing().value_or(gap_x), dy = layout_.spacing().value_or(gap_y);
+    const auto [x, y, w, h] = layout_.placement(i);
+    return {{pane_start(origin.x, x, size.x, dx), pane_start(origin.y, y, size.y, dy)},
+            {pane_length(w, size.x, dx), pane_length(h, size.y, dy)}};
+}
+
+/// Draw one pane with its own legend, and return where its plot is on the screen.
+detail::viewport playback::draw_pane(std::size_t i, const detail::viewport &box)
+{
+    const auto &fig = layout_.figures()[i];
+    ImGui::SetCursorScreenPos(box.origin);
+    ImGui::PushID(static_cast<int>(i));
+    const auto plot = draw_figure(fig, figures_[i], scratch_, links_, box.size, elapsed_, settings_);
+    if (!layout_.shared_legend() && fig.legend_visible())
+    {
+        auto options = fig.legend_options();
+        options.position = detail::legend_corner(fig);
+        detail::draw_legend(layout_, figures_, legends_[i], plot, options, settings_.theme);
+    }
+    ImGui::PopID();
+    return plot;
+}
+
+/// Draw every pane that has room, and return where the plots are. A pane without room gets an empty one.
+std::vector<detail::viewport> playback::draw_panes(const detail::viewport &area)
+{
+    const auto &[x_link, y_link] = links_;
+    const bool align_x = x_link && layout_.columns() == 1;
+    const bool align_y = y_link && layout_.rows() == 1;
+    const bool aligned = (align_x || align_y) && ImPlot::BeginAlignedPlots("##axes", align_x);
+    std::vector<detail::viewport> plots(layout_.size());
+    for (const auto &[i, plot] : detail::enumerate(plots))
+    {
+        if (const auto box = pane_box(i, area); has_room(box.size))
+        {
+            plot = draw_pane(i, box);
+        }
+    }
+    if (aligned)
+    {
+        ImPlot::EndAlignedPlots();
+    }
+    return plots;
+}
+
+/// Draw the insets of one pane in the corners of its plot.
+void playback::draw_insets(std::size_t pane, const detail::viewport &plot, bool transparent)
+{
+    ImGui::PushID(static_cast<int>(pane));
+    for (const auto &[target, inset] : std::views::zip(layout_.figures()[pane].insets(), insets_[pane]))
+    {
+        const auto &[corner, share] = target.options;
+        const auto &[width, height] = plot.size;
+        const ImVec2 length{width * float(share), height * float(share)};
+        if (!has_room(length))
+        {
+            continue;
+        }
+        const auto [place, extent] = detail::corner_box(plot, length, settings_.theme.padding, corner);
+        ImGui::SetCursorScreenPos(place);
+        ImGui::PushID(&inset);
+        /* A window of its own keeps the mouse away from the plot below. */
+        if (ImGui::BeginChild("inset", extent, ImGuiChildFlags_None,
+                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
+                                  ImGuiWindowFlags_NoScrollWithMouse))
+        {
+            draw_inset(inset, transparent);
+        }
+        ImGui::EndChild();
+        ImGui::PopID();
+    }
+    ImGui::PopID();
+}
+
 /// Submit one frame to the active host context and optionally omit background fills.
 void playback::draw(bool transparent)
 {
@@ -432,80 +517,20 @@ void playback::draw(bool transparent)
         advance();
     }
 
-    const auto origin = ImGui::GetCursorScreenPos();
-    const auto [left, top] = origin;
-    const auto size = ImGui::GetContentRegionAvail();
-    const auto [width, height] = size;
-    const auto [gap_x, gap_y] = ImGui::GetStyle().ItemSpacing;
-    const float dx = layout_.spacing().value_or(gap_x);
-    const float dy = layout_.spacing().value_or(gap_y);
-    const auto &[x_link, y_link] = links_;
-    const bool align_x = x_link && layout_.columns() == 1;
-    const bool align_y = y_link && layout_.rows() == 1;
-    const bool aligned = (align_x || align_y) && ImPlot::BeginAlignedPlots("##axes", align_x);
-    std::vector<detail::viewport> plots(layout_.size());
-    for (std::size_t i = 0; i < layout_.size(); ++i)
+    const detail::viewport area{ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail()};
+    const auto &[origin, size] = area;
+    const auto plots = draw_panes(area);
+    /* Insets come last, because the alignment of the panes would also move their axes. */
+    for (const auto &[i, plot] : detail::enumerate(plots))
     {
-        const auto &fig = layout_.figures()[i];
-        const auto [x, y, w, h] = layout_.placement(i);
-        const float pane_width = pane_length(w, width, dx);
-        const float pane_height = pane_length(h, height, dy);
-        if (pane_width < 1 || pane_height < 1)
-        {
-            continue;
-        }
-        ImGui::SetCursorScreenPos({pane_start(left, x, width, dx), pane_start(top, y, height, dy)});
-        ImGui::PushID(static_cast<int>(i));
-        const auto rect =
-            draw_figure(fig, figures_[i], scratch_, links_, {pane_width, pane_height}, elapsed_, settings_);
-        if (!layout_.shared_legend() && fig.legend_visible())
-        {
-            auto options = fig.legend_options();
-            options.position = detail::legend_corner(fig);
-            detail::draw_legend(layout_, figures_, legends_[i], rect, options, settings_.theme);
-        }
-        plots[i] = rect;
-        ImGui::PopID();
-    }
-    if (aligned)
-    {
-        ImPlot::EndAlignedPlots();
-    }
-    /* Insets come last, because the alignment above would also move their axes. */
-    for (std::size_t i = 0; i < layout_.size(); ++i)
-    {
-        ImGui::PushID(static_cast<int>(i));
-        for (const auto &[target, inset] : std::views::zip(layout_.figures()[i].insets(), insets_[i]))
-        {
-            const auto &[corner, share] = target.options;
-            const auto &[plot_width, plot_height] = plots[i].size;
-            const ImVec2 length{plot_width * float(share), plot_height * float(share)};
-            if (length.x < 1 || length.y < 1)
-            {
-                continue;
-            }
-            const auto [place, extent] = detail::corner_box(plots[i], length, settings_.theme.padding, corner);
-            ImGui::SetCursorScreenPos(place);
-            ImGui::PushID(&inset);
-            /* A window of its own keeps the mouse away from the plot below. */
-            if (ImGui::BeginChild("inset", extent, ImGuiChildFlags_None,
-                                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
-                                      ImGuiWindowFlags_NoScrollWithMouse))
-            {
-                draw_inset(inset, transparent);
-            }
-            ImGui::EndChild();
-            ImGui::PopID();
-        }
-        ImGui::PopID();
+        draw_insets(i, plot, transparent);
     }
     if (layout_.shared_legend() && shared_legend_)
     {
-        detail::draw_legend(layout_, figures_, legends_.front(), {origin, size}, layout_.legend_options(),
-                            settings_.theme);
+        detail::draw_legend(layout_, figures_, legends_.front(), area, layout_.legend_options(), settings_.theme);
     }
     ImGui::SetCursorScreenPos(origin);
-    ImGui::Dummy({std::max(0.f, width), std::max(0.f, height)});
+    ImGui::Dummy({std::max(0.f, size.x), std::max(0.f, size.y)});
     ImGui::EndDisabled();
     ImGui::PopID();
     ImGui::PopID();
