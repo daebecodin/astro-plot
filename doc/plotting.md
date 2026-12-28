@@ -18,7 +18,7 @@ optional unit symbol. Copies share immutable numerical storage. A [group](../inc
 can hold series with a shared x axis or complete datasets with their own coordinates.
 
 ```cpp
-#include "plots/render.h"
+#include "plots/implot.h"
 
 int main()
 {
@@ -318,7 +318,7 @@ auto evolution = plots::matrix({
 ### Display and playback
 
 ```cpp
-#include "plots/render.h"
+#include "plots/implot.h"
 
 int main()
 {
@@ -335,7 +335,8 @@ int main()
 }
 ```
 
-Use `plots::show(path)` to open one figure. Call on the main thread. The standalone
+Use `plots::show(path)` to open one figure. `plots::implot::show` and `plots::implot::save` are the
+same functions under a name that says which backend draws. Call on the main thread. The standalone
 host owns an SDL3 window and renderer and blocks until closed. An existing host with ImGui, ImPlot and ImPlot3D
 contexts can retain a `plots::playback` and call `draw()` inside an ImGui window.
 

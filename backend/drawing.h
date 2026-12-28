@@ -4,7 +4,7 @@
 #pragma once
 
 #include "geometry.h"
-#include "render.h"
+#include "plots/implot.h"
 
 #include <imgui.h>
 

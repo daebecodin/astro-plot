@@ -3,7 +3,7 @@
  */
 #include "backend/colors.h"
 #include "backend/drawing.h"
-#include "render.h"
+#include "plots/implot.h"
 #include <array>
 #include <concepts>
 #include <gtest/gtest.h>

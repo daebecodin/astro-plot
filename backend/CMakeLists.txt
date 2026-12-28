@@ -30,5 +30,5 @@ add_library(plots_gui STATIC
     window.cpp
     sdl_renderer.cpp
 )
-target_include_directories(plots_gui PRIVATE ${plots_private_includes})
+plots_use_short_includes(plots_gui)
 target_link_libraries(plots_gui PUBLIC plots PRIVATE plots_backend)

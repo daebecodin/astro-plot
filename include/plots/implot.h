@@ -1,5 +1,5 @@
 /** @file
- * Manage independent camera and visibility state for figures sharing one playback clock.
+ * Show figures in an ImPlot window, save them as PNG and keep the state of a playback session.
  */
 #pragma once
 
@@ -196,4 +196,18 @@ inline void save(figure fig, std::filesystem::path name, const std::filesystem::
     layout.add(std::move(fig));
     save(std::move(layout), std::move(name), directory, std::move(options));
 }
+
+/**
+ * The same functions under a name that says which backend draws.
+ *
+ *   plots::show(fig);          opens an ImPlot window
+ *   plots::implot::show(fig);  calls exactly the same function
+ *
+ * A using-declaration covers only the overloads declared above it, so keep this at the end.
+ */
+namespace implot
+{
+using plots::save;
+using plots::show;
+} // namespace implot
 } // namespace plots

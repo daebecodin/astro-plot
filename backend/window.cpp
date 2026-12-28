@@ -3,7 +3,7 @@
  */
 #include "colors.h"
 #include "detail/throw_if.h"
-#include "render.h"
+#include "plots/implot.h"
 #include "sdl_error.h"
 #include "sdl_renderer.h"
 

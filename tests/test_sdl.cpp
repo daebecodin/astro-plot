@@ -2,7 +2,7 @@
  * Check SDL rendering and offscreen PNG encoding and transparency.
  */
 #include "backend/sdl_renderer.h"
-#include "render.h"
+#include "plots/implot.h"
 
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
@@ -128,8 +128,8 @@ TEST(Export, OffscreenPNG)
     const double x[]{0., 1., 2.}, y[]{-1., 1., 0.};
     auto fig = plots::figure::xy().line("Data", x, y);
     const auto dir = std::filesystem::temp_directory_path() / ("plot-" + std::to_string(SDL_GetTicksNS()));
-    EXPECT_THROW(plots::save(fig, "../bad.png", dir), std::invalid_argument);
-    plots::save(fig, "test", dir, {.width = 480, .height = 320, .transparent = true});
+    EXPECT_THROW(plots::implot::save(fig, "../bad.png", dir), std::invalid_argument);
+    plots::implot::save(fig, "test", dir, {.width = 480, .height = 320, .transparent = true});
     const auto path = dir / "test.png";
     std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> image(SDL_LoadPNG(path.string().c_str()),
                                                                       SDL_DestroySurface);

@@ -1,7 +1,7 @@
 /** @file
  * Animate two curves and a helix on a shared clock.
  */
-#include "render.h"
+#include "plots/implot.h"
 #include <cmath>
 #include <numbers>
 #include <vector>

@@ -3,7 +3,7 @@
 A C++23 plotting library for research. It draws lines, points, reference lines and text in 2D and 3D, with playback, an interactive window and PNG export.
 
 ```cpp
-#include "plots/render.h"
+#include "plots/implot.h"
 
 int main()
 {
@@ -17,6 +17,12 @@ int main()
 ```
 
 The [plotting guide](doc/plotting.md) covers series, styles, axes, matrices, playback and export.
+
+## When a call returns
+
+- **ImPlot window:** `show()` opens a window and blocks. Your program continues when the window is closed. Call it on the main thread.
+- **ImPlot picture:** `save()` opens no window. It returns once the PNG is written.
+- **Plotly (planned):** `show()` will open the plot in the browser and return right away, so your program keeps running.
 
 ## Build and test
 

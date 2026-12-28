@@ -6,7 +6,12 @@ target_include_directories(plots INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include"
 target_compile_features(plots INTERFACE cxx_std_23)
 
 # The backend and the tests use short names, such as "figure.h" and "backend/stroke.h".
-set(plots_private_includes "${CMAKE_CURRENT_SOURCE_DIR}/include/plots" "${CMAKE_CURRENT_SOURCE_DIR}")
+# Our plots/implot.h has the same file name as ImPlot's own header. -iquote limits the short names to
+# "quoted" includes, so <implot.h> still finds ImPlot.
+function(plots_use_short_includes target)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}")
+    target_compile_options(${target} PRIVATE "SHELL:-iquote \"${PROJECT_SOURCE_DIR}/include/plots\"")
+endfunction()
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
