@@ -526,7 +526,7 @@ the figure, the call throws `std::invalid_argument`, so a program can catch it a
 
 Pass a `plots::view` in degrees to set the initial orientation. Both angles must
 be finite. The default is 22.5° elevation and −45° azimuth. Both backends open from the
-same side, but Plotly draws closer parts larger and ImPlot does not.
+same side and draw without perspective, so closer parts are not larger.
 
 ```cpp
 auto orbit = plots::figure::xyz({.elevation = 30, .azimuth = 45});
@@ -610,7 +610,8 @@ auto fig = plots::figure::xy()
   not affect fitting. Both accept a label, a style, or both. Use a named
   reusable guide with `.legend()` to opt into the legend.
 - `.box_scale(x, y, z)` changes 3D box proportions. Values must be positive.
-  `.equal()` controls the physical scale of the axes separately. Plotly cannot combine both.
+  `.equal()` controls the physical scale of the axes separately. With both, the shorter axes
+  show a longer range until one unit is equally long everywhere.
 - `.symlogx()` accepts negative values and zero. Both backends transform
   with `2 asinh(x/2)`. Patterned lines interpolate in transformed space.
 - `.xticks(positions, labels, keep)` accepts strictly increasing values, optional

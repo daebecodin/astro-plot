@@ -211,7 +211,7 @@ void add_arrows(object &result, const pane &place, std::size_t index, const them
     const auto &ink = item.appearance;
     const bool mapped = item.mapped != nullptr, spatial = fig.spatial();
     const auto color = ink.color().value_or(colors.series_color(index));
-    const auto width = detail::line_width(ink);
+    const auto width = drawn_width(ink, spatial);
 
     const object line{{key::color, css(mapped ? middle_color(fig) : color)}, {key::width, width}};
     result.push_back(legend_entry(positions.label, {{key::mode, value::lines}, {key::line, line}}, spatial));

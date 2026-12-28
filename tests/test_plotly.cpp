@@ -142,6 +142,17 @@ TEST_F(Plotly, OpensFromTheSameSide)
     const auto box = scene(space().box_scale(1, 2, .5));
     EXPECT_EQ(box["aspectmode"], "manual");
     EXPECT_EQ(box["aspectratio"], json({{"x", 1.}, {"y", 2.}, {"z", .5}}));
+    EXPECT_EQ(box["camera"]["projection"]["type"], "orthographic") << "ImPlot3D has no perspective either";
+
+    /* The samples cover 110 on x in a box of length 1, so y and z get twice and half of that. */
+    const std::vector<double> x{0, 100}, y{0, 10};
+    const auto line = figure::xyz().line("A", x, y, y).equal();
+    const auto range = [](const json &axis) { return axis["range"].get<std::array<double, 2>>(); };
+    const auto equal = scene(auto(line).box_scale(1, 2, .5));
+    EXPECT_EQ(range(equal["xaxis"]), (std::array{-5., 105.}));
+    EXPECT_EQ(range(equal["yaxis"]), (std::array{-105., 115.}));
+    EXPECT_EQ(range(equal["zaxis"]), (std::array{-22.5, 32.5}));
+    EXPECT_EQ(range(scene(auto(line).box_scale(1, 2, .5).zlim(0, 10))["zaxis"]), (std::array{0., 10.}));
 }
 
 TEST_F(Plotly, PlacesLimitsAndTicks)
@@ -186,6 +197,7 @@ TEST_F(Plotly, KeepsDashesAndMarkers)
     auto spatial = parse(figure::xyz().line("A", t, e, t, ink))["data"][0];
     EXPECT_EQ(spatial["line"]["dash"], "dashdot");
     EXPECT_EQ(spatial["marker"]["symbol"], "diamond");
+    EXPECT_EQ(spatial["line"]["width"], 2 * flat["line"]["width"].get<double>()) << "Plotly halves it in 3D";
     EXPECT_LT(spatial["marker"]["size"], flat["marker"]["size"]) << "Plotly draws 3D markers wider than asked";
     const auto ring = figure::xyz().scatter("A", t, e, t).style(plots::style().hollow().marker_edge(plots::red));
     EXPECT_EQ(parse(ring)["data"][0]["marker"]["symbol"], "circle-open");
@@ -632,7 +644,6 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
         {space().points({.opacity = {1, 0, 1}}), "points({.opacity}) in 3D"},
         {figure::xy().line("A", many, many).points({.colors = shades}), "more than 32 colors"},
         {flat().focus("A", 1), "focus()"},
-        {space().equal().box_scale(1, 2, 1), "box_scale() together with equal()"},
         {space().clip(false), "clip(false) in 3D"},
         {flat().legend(plots::legend().horizontal()), "legend settings"},
         {flat().symlogy(), "symlog"},

@@ -20,7 +20,6 @@ void check_figure(const figure &fig)
     reject_used({{!fig.annotations().empty(), "annotations"},
                  {!fig.guides().empty(), "reference lines and planes"},
                  {fig.focus().has_value(), "focus()"},
-                 {has_own_box(fig) && fig.equal_scale(), "box_scale() together with equal()"},
                  {fig.legend_options() != legend{}, "legend settings"}});
     for (const auto &inset : fig.insets())
     {

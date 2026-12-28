@@ -53,6 +53,9 @@ object traces(std::span<const pane> panes, bool shared_legend, const theme &colo
 /// Add the traces of one vector field.
 void add_arrows(object &result, const pane &place, std::size_t index, const theme &colors);
 
+/// Return the width to ask for, so that a line is as wide as the style says.
+float drawn_width(const plots::style &ink, bool spatial);
+
 /// Return the color that stands for a whole palette in the legend.
 rgb middle_color(const figure &fig);
 

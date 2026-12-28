@@ -51,6 +51,30 @@ std::vector<const figure *> linked_figures(const matrix &figures, const pane &pl
     return result;
 }
 
+/// Find the range of linked axes that shows every sample with a small margin. An explicit range wins.
+std::optional<limits> whole_range(std::span<const figure *const> linked, std::size_t dimension)
+{
+    const bool log = detail::axis_of(*linked.front(), dimension).scaling == scale::logarithmic;
+    limits bounds = detail::empty_range;
+    for (const auto *fig : linked)
+    {
+        if (const auto &range = detail::axis_of(*fig, dimension).range)
+        {
+            return place(*range, log);
+        }
+        detail::extend_bounds(bounds, *fig, dimension);
+    }
+    const auto range = detail::shown_range(bounds, log);
+    if (!range)
+    {
+        return std::nullopt;
+    }
+    constexpr double margin = .05; /* Share of the range that stays free on each side. */
+    const auto [lower, upper] = place(*range, log);
+    const double space = margin * (upper - lower);
+    return limits{lower - space, upper + space};
+}
+
 /**
  * Find the visible range of linked axes, or return nothing to let Plotly fit the data.
  *
@@ -59,27 +83,36 @@ std::vector<const figure *> linked_figures(const matrix &figures, const pane &pl
  */
 std::optional<limits> visible_range(std::span<const figure *const> linked, std::size_t dimension)
 {
-    const bool log = detail::axis_of(*linked.front(), dimension).scaling == scale::logarithmic;
-    bool fits_itself = true;
-    limits bounds = detail::empty_range;
-    for (const auto *fig : linked)
+    const bool fits_itself = std::ranges::all_of(linked, [&](const figure *fig) {
+        return !detail::axis_of(*fig, dimension).range && fig->times().empty() && !fig->has_arrows();
+    });
+    return fits_itself ? std::nullopt : whole_range(linked, dimension);
+}
+
+/**
+ * Lengthen an axis until one unit is as long as on the other axes, as ImPlot3D does.
+ *
+ * box_scale() fixes the proportions of the box, so only the ranges can change. An explicit range stays.
+ */
+std::optional<limits> equal_unit_range(const figure &fig, std::size_t dimension)
+{
+    const std::array itself{&fig};
+    const auto box = fig.box_scale();
+    double units = 0; /* How many units of data fit into one length of the box. */
+    for (const auto &[i, length] : detail::enumerate(box))
     {
-        if (const auto &range = detail::axis_of(*fig, dimension).range)
+        if (const auto range = whole_range(itself, i))
         {
-            return place(*range, log);
+            units = std::max(units, (range->upper - range->lower) / length);
         }
-        fits_itself = fits_itself && fig->times().empty() && !fig->has_arrows();
-        detail::extend_bounds(bounds, *fig, dimension);
     }
-    const auto range = detail::shown_range(bounds, log);
-    if (fits_itself || !range)
+    const auto range = whole_range(itself, dimension);
+    if (!range || detail::axis_of(fig, dimension).range)
     {
-        return std::nullopt;
+        return range;
     }
-    constexpr double margin = .05; /* Share of the range that stays free on each side. */
-    const auto [lower, upper] = place(*range, log);
-    const double space = margin * (upper - lower);
-    return limits{lower - space, upper + space};
+    const double middle = std::midpoint(range->lower, range->upper), half = units * box[dimension] / 2;
+    return limits{middle - half, middle + half};
 }
 
 /// Set the visible range and how far the reader can move it.
@@ -152,7 +185,10 @@ object axis_layout(const matrix &figures, const pane &place, std::size_t dimensi
         result[key::grid_color] = css(colors.grid);
         result[key::zero_color] = css(colors.axis);
     }
-    add_limits(result, visible_range(linked_figures(figures, place, dimension), dimension), settings, options);
+    const bool lengthen = fig.spatial() && fig.equal_scale() && has_own_box(fig);
+    const auto range = lengthen ? equal_unit_range(fig, dimension)
+                                : visible_range(linked_figures(figures, place, dimension), dimension);
+    add_limits(result, range, settings, options);
     add_ticks(result, settings, options);
     return result;
 }
@@ -176,14 +212,15 @@ object vector(double x, double y, double z)
  */
 object camera(view angles)
 {
-    constexpr double distance = 2.5;       /* Keeps the numbers at the nearest corner inside a small pane. */
+    constexpr double distance = 2;         /* Outside the box. Without perspective, the distance changes nothing. */
     constexpr double smallest_side = .001; /* Exactly above the plot, Plotly would not know where up is. */
     constexpr double radians = std::numbers::pi / 180;
     const double elevation = angles.elevation * radians, azimuth = angles.azimuth * radians;
     const double side = std::cos(elevation), up = side < 0 ? -1 : 1;
     const double reach = distance * up * std::max(std::abs(side), smallest_side);
     return {{key::eye, vector(-reach * std::sin(azimuth), -reach * std::cos(azimuth), distance * std::sin(elevation))},
-            {key::up, vector(0, 0, up)}};
+            {key::up, vector(0, 0, up)},
+            {key::projection, {{key::type, value::without_perspective}}}};
 }
 
 /// Describe the box of a 3D plot with its three axes.

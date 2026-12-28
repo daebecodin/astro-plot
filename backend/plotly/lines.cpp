@@ -182,10 +182,16 @@ object flat_part(const drawn_item &item, const std::string &color, std::span<con
 }
 } // namespace
 
+float drawn_width(const plots::style &ink, bool spatial)
+{
+    constexpr float growth = 2; /* Plotly 4.4.0 draws lines in 3D half as wide as asked, as measured in Chrome. */
+    return detail::line_width(ink) * (spatial ? growth : 1);
+}
+
 object line_look(const plots::style &ink, rgb color, bool spatial)
 {
     return {{key::color, css(color, detail::line_alpha(ink))},
-            {key::width, detail::line_width(ink)},
+            {key::width, drawn_width(ink, spatial)},
             {key::dash, dash(detail::line_pattern(ink), spatial)}};
 }
 

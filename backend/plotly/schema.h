@@ -95,6 +95,7 @@ inline constexpr auto box_lengths = "aspectratio";
 inline constexpr auto camera = "camera";
 inline constexpr auto eye = "eye"; /**< Where the viewer is, seen from the middle of the box. */
 inline constexpr auto up = "up";
+inline constexpr auto projection = "projection";
 inline constexpr auto x_axis = "xaxis";
 inline constexpr auto y_axis = "yaxis";
 inline constexpr auto z_axis = "zaxis";
@@ -176,6 +177,7 @@ inline constexpr auto listed = "array";     /**< Ticks at the positions in tick_
 inline constexpr auto scientific = "e";     /**< Write 1e-5 instead of 10µ. */
 inline constexpr auto box_like_data = "data"; /**< One unit is equally long on all three axes. */
 inline constexpr auto box_like_cube = "cube";
+inline constexpr auto without_perspective = "orthographic"; /**< Closer parts are not drawn larger. */
 inline constexpr auto box_as_listed = "manual"; /**< Use the lengths in box_lengths. */
 
 inline constexpr auto closest = "closest"; /**< Hovering shows the values of the closest point. */
