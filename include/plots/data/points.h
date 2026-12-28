@@ -11,8 +11,8 @@ namespace plots
 /** One entry per sample for each supplied channel. Empty channels inherit the series style. */
 struct point_style
 {
-    std::vector<rgb> colors, fills, edges;
-    std::vector<float> sizes, opacity;
+    std::vector<rgb> colors{}, fills{}, edges{};
+    std::vector<float> sizes{}, opacity{};
 
     /// Check channel lengths, positive marker radii and opacity bounds.
     void validate(std::size_t count) const

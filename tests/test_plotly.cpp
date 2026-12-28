@@ -792,7 +792,6 @@ TEST_F(Plotly, ColorsLines)
 TEST_F(Plotly, NamesWhatItCannotDraw)
 {
     const auto flat = [] { return figure::xy().line("A", t, e); };
-    const auto dots = [] { return figure::xy().scatter("A", t, e); };
     const auto space = [] { return figure::xyz().line("A", t, e, t); };
     std::vector<double> many;
     std::vector<plots::rgb> shades;
