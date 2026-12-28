@@ -55,6 +55,7 @@ class series
            plots::style appearance = {})
         : appearance_(appearance), name_(std::move(name)), unit_(std::move(unit))
     {
+        appearance.validate();
         /* An empty series stays without a buffer, which marks an absent coordinate or clock. */
         if (!input.empty())
         {
@@ -133,14 +134,14 @@ class series
         requires(!std::is_const_v<std::remove_reference_t<Self>>)
     decltype(auto) color(this Self &&self, rgb value)
     {
-        self.appearance_.color(value);
+        self.appearance_.color = value;
         return detail::chain(std::forward<Self>(self));
     }
 
     /// Return the optional series color.
     [[nodiscard]] std::optional<rgb> color() const noexcept
     {
-        return appearance_.color();
+        return appearance_.color;
     }
 
     /// Copy the default styling inherited by new datasets.
@@ -153,5 +154,29 @@ class series
     plots::style appearance_;
     std::string name_, unit_;
     std::shared_ptr<const std::vector<double>> buffer_;
+};
+
+/**
+ * The numbers of one field, such as .time or .x: a series, or an array or container of double without a name.
+ *
+ *   fig.animate({.time = plots::series("Time", t, "s")});
+ *   fig.animate({.time = t});
+ */
+struct column
+{
+    series data{};
+
+    column() = default;
+    column(series named) : data(std::move(named))
+    {
+    }
+    column(std::vector<double> numbers) : data("", std::move(numbers))
+    {
+    }
+    template <class Numbers>
+        requires std::convertible_to<const Numbers &, samples>
+    column(const Numbers &numbers) : data("", samples(numbers))
+    {
+    }
 };
 } // namespace plots

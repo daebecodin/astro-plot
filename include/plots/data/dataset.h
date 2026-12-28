@@ -27,10 +27,10 @@ struct item_style
     std::shared_ptr<const arrow_field> arrows{}; /**< Only a quiver has arrows. */
 
     /// Apply explicit properties and discard a scalar mapping when a fixed color replaces it.
-    void apply(const plots::style &overrides) noexcept
+    void apply(const plots::style &overrides)
     {
         appearance.apply(overrides);
-        if (overrides.color())
+        if (overrides.color)
         {
             mapped.reset();
         }

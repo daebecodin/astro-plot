@@ -60,37 +60,37 @@ void camera_controls(camera &state, std::array<double, 3> &box)
 /// Edit the legend anchor, interaction and pixel dimensions.
 void legend_controls(legend &options)
 {
-    int location = std::to_underlying(options.location());
+    int location = std::to_underlying(options.position);
     if (ImGui::Combo("Position", &location,
                      "Top left\0Top\0Top right\0Left\0Center\0Right\0Bottom left\0Bottom\0Bottom right\0"))
     {
-        options.position(static_cast<position>(location));
+        options.position = static_cast<position>(location);
     }
-    bool horizontal = options.is_horizontal(), toggle = options.is_interactive(), hover = options.highlights();
+    bool horizontal = options.horizontal, toggle = options.interactive, hover = options.highlight;
     if (ImGui::Checkbox("Horizontal", &horizontal))
     {
-        options.horizontal(horizontal);
+        options.horizontal = horizontal;
     }
     if (ImGui::Checkbox("Toggle visibility", &toggle))
     {
-        options.interactive(toggle);
+        options.interactive = toggle;
     }
     if (ImGui::Checkbox("Highlight", &hover))
     {
-        options.highlight(hover);
+        options.highlight = hover;
     }
-    float pad = options.padding(), gap = options.spacing(), size = options.size().value_or(ImGui::GetFontSize());
+    float pad = options.padding, gap = options.spacing, size = options.size.value_or(ImGui::GetFontSize());
     if (slide("Padding", pad, gap_range, "%.0f"))
     {
-        options.padding(pad);
+        options.padding = pad;
     }
     if (slide("Spacing", gap, gap_range, "%.0f"))
     {
-        options.spacing(gap);
+        options.spacing = gap;
     }
     if (slide("Text size", size, text_range, "%.0f"))
     {
-        options.size(size);
+        options.size = size;
     }
 }
 
@@ -99,31 +99,31 @@ bool dataset_controls(item_style &item)
 {
     auto &[kind, ink, mapping, arrows] = item;
     float width = line_width(ink), size = marker_radius(ink), opacity = line_alpha(ink);
-    int shape = std::to_underlying(ink.marker().value_or(kind == primitive::scatter ? marker::circle : marker::none));
+    int shape = std::to_underlying(ink.marker.value_or(kind == primitive::scatter ? marker::circle : marker::none));
     if (slide("Width", width, width_range, "%.2f"))
     {
-        ink.width(width);
+        ink.width = width;
     }
     if (!arrows && ImGui::Combo("Marker", &shape,
                      "None\0Circle\0Square\0Diamond\0Up\0Down\0Left\0Right\0Cross\0Plus\0Asterisk\0Vertical\0Horizontal"
                      "\0Star\0Pentagon\0Hexagon\0"))
     {
-        ink.marker(static_cast<marker>(shape));
+        ink.marker = static_cast<plots::marker>(shape);
     }
     if (!arrows && slide("Radius", size, radius_range, "%.1f"))
     {
-        ink.marker_size(size);
+        ink.marker_size = size;
     }
-    auto color = ink.color().value_or(white);
+    auto color = ink.color.value_or(white);
     if (!mapping && edit_color("Color", color))
     {
-        ink.color(color);
+        ink.color = color;
     }
     if (!slide("Opacity", opacity, opacity_range, "%.2f"))
     {
         return false;
     }
-    ink.opacity(opacity);
+    ink.opacity = opacity;
     return true;
 }
 

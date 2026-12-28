@@ -10,9 +10,9 @@ namespace
 {
 using namespace plots;
 template <class T>
-concept has_plane = requires(T fig) { fig.xyplane(0); };
+concept has_plane = requires(T fig) { fig.xyplane({.at = 0}); };
 template <class T>
-concept has_line = requires(T fig) { fig.hline(0); };
+concept has_line = requires(T fig) { fig.hline({.at = 0}); };
 static_assert(has_plane<figure::builder<3>> && !has_plane<figure::builder<2>>);
 static_assert(has_line<figure::builder<2>> && !has_line<figure::builder<3>>);
 constexpr double x[]{1, 2, 3}, y[]{-1, 0, 1};
@@ -72,14 +72,14 @@ TEST(Config, InsetsNeedDataAndSpace)
 
 TEST(Config, AxisSettingsAndReferences)
 {
-    const auto guide = hline(0, "Zero", style().pattern(pattern::dashed)).legend();
+    const reference guide{.at = 0, .label = "Zero", .style = {.pattern = pattern::dashed}, .in_legend = true};
     const auto fig = figure::xy()
                          .line("Signal", x, y)
                          .symlogy()
                          .hline(guide)
-                         .vline(1)
-                         .yticks({-1, 0, 1}, {"Low", "Center", "High"})
-                         .yformat(format::scientific, 3)
+                         .vline({.at = 1})
+                         .yticks({.at = {-1, 0, 1}, .labels = {"Low", "Center", "High"}})
+                         .yformat({.format = scientific, .digits = 3})
                          .ybounds(-4, 4)
                          .yzoom(.1, 8)
                          .inverty()
@@ -89,7 +89,7 @@ TEST(Config, AxisSettingsAndReferences)
     const auto &horizontal = fig.guides().front();
     EXPECT_EQ(horizontal.axis, 1u);
     EXPECT_TRUE(horizontal.in_legend);
-    EXPECT_EQ(horizontal.appearance.pattern(), pattern::dashed);
+    EXPECT_EQ(horizontal.appearance.pattern, pattern::dashed);
     auto copy = fig;
     const auto &[fit, invert, bounds, zoom, ticks, numbers] = copy.options(1);
     ASSERT_TRUE(ticks && numbers && bounds && zoom);
@@ -101,14 +101,17 @@ TEST(Config, AxisSettingsAndReferences)
     EXPECT_EQ(precision, 3);
     EXPECT_DOUBLE_EQ(detail::interpolate(-10, 10, .5, scale::symlog), 0);
     EXPECT_THROW(figure::xy().symlogx().equal(), std::invalid_argument);
-    EXPECT_THROW(figure::xy().xticks({1, 2}, {"one"}), std::invalid_argument);
-    EXPECT_THROW(figure::xy().xticks({0, 1}).logx(), std::invalid_argument);
-    EXPECT_THROW(figure::xy().hline(0).logy(), std::invalid_argument);
-    EXPECT_THROW(figure::xy().logy().hline(0), std::invalid_argument);
-    EXPECT_THROW(text_style().angle(NAN), std::invalid_argument);
-    EXPECT_THROW(figure::xy().xformat(format::fixed, 18), std::invalid_argument);
+    EXPECT_THROW(figure::xy().xticks({.at = {1, 2}, .labels = {"one"}}), std::invalid_argument);
+    EXPECT_THROW(figure::xy().xticks({.at = {0, 1}}).logx(), std::invalid_argument);
+    EXPECT_THROW(figure::xy().hline({.at = 0}).logy(), std::invalid_argument);
+    EXPECT_THROW(figure::xy().logy().hline({.at = 0}), std::invalid_argument);
+    EXPECT_THROW(figure::xy().hline({.label = "Nowhere"}), std::invalid_argument);
+    EXPECT_THROW(figure::xy().hline({.at = 0, .in_legend = true}), std::invalid_argument);
+    EXPECT_THROW(figure::xy().legend({.padding = -1}), std::invalid_argument);
+    EXPECT_THROW(figure::xy().legend({.size = 0}), std::invalid_argument);
+    EXPECT_THROW(figure::xy().xformat({.format = fixed, .digits = 18}), std::invalid_argument);
     EXPECT_THROW(figure::xyz().box_scale(1, 0, 1), std::invalid_argument);
-    EXPECT_THROW(figure::xyz().xyplane(NAN), std::invalid_argument);
+    EXPECT_THROW(figure::xyz().xyplane({.at = NAN}), std::invalid_argument);
 }
 
 TEST(Config, PointArraysAndScalarSize)

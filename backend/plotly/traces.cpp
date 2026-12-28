@@ -31,7 +31,7 @@ void check_item(const detail::item_style &item, bool clipped, bool spatial)
 bool has_markers(const detail::item_style &item, std::size_t count)
 {
     const auto &ink = item.appearance;
-    if (ink.marker() == marker::none || std::cmp_greater_equal(detail::marker_steps(ink).start, count))
+    if (ink.marker == marker::none || std::cmp_greater_equal(detail::marker_steps(ink).start, count))
     {
         return false;
     }
@@ -186,7 +186,7 @@ void add_figure(object &result, const pane &place, const theme &colors)
         }
         else
         {
-            const auto color = item.appearance.color().value_or(colors.series_color(i));
+            const auto color = item.appearance.color.value_or(colors.series_color(i));
             add_item(result, {place, *line, item, color}, !fig.times().empty());
         }
     }

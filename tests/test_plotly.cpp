@@ -76,8 +76,8 @@ std::string read(const std::filesystem::path &path)
 TEST_F(Plotly, DescribesLinesAndPoints)
 {
     const auto fig = figure::xy()
-                         .line(times, energy, plots::style().color(plots::red).width(3))
-                         .scatter("Samples", t, e, plots::style().marker_size(5))
+                         .line(times, energy, {.color = plots::red, .width = 3})
+                         .scatter("Samples", t, e, {.marker_size = 5})
                          .logx()
                          .legend(false);
     const auto plot = parse(fig);
@@ -166,7 +166,8 @@ TEST_F(Plotly, PlacesLimitsAndTicks)
     EXPECT_FALSE(axis(flat().fity(false), "yaxis").contains("range")) << "The first view always fits";
 
     /* On a log axis, Plotly takes limits as powers of ten, but ticks as plain values. */
-    const auto decades = flat().logx().xlim(10, 1000).xbounds(1, 10000).xticks({10, 100}, {"ten", "hundred"});
+    const auto decades =
+        flat().logx().xlim(10, 1000).xbounds(1, 10000).xticks({.at = {10, 100}, .labels = {"ten", "hundred"}});
     auto log = axis(decades, "xaxis");
     EXPECT_EQ(log["range"], json({1., 3.}));
     EXPECT_EQ(log["minallowed"], 0);
@@ -174,9 +175,9 @@ TEST_F(Plotly, PlacesLimitsAndTicks)
     EXPECT_EQ(log["tickvals"], json({10., 100.}));
     EXPECT_EQ(log["ticktext"], json({"ten", "hundred"}));
 
-    EXPECT_EQ(axis(flat().xformat(plots::format::general, 4), "xaxis")["tickformat"], ".4~g");
-    EXPECT_EQ(axis(flat().xformat(plots::format::fixed, 1), "xaxis")["tickformat"], ".1f");
-    EXPECT_EQ(axis(flat().xformat(plots::format::scientific, 3), "xaxis")["tickformat"], ".3e");
+    EXPECT_EQ(axis(flat().xformat({.format = plots::general, .digits = 4}), "xaxis")["tickformat"], ".4~g");
+    EXPECT_EQ(axis(flat().xformat({.format = plots::fixed, .digits = 1}), "xaxis")["tickformat"], ".1f");
+    EXPECT_EQ(axis(flat().xformat({.format = plots::scientific, .digits = 3}), "xaxis")["tickformat"], ".3e");
     EXPECT_EQ(axis(flat(), "xaxis")["showgrid"], true);
     EXPECT_EQ(axis(flat().grid(false), "xaxis")["showgrid"], false);
     EXPECT_EQ(axis(flat().ticks(false), "xaxis")["showticklabels"], false);
@@ -186,8 +187,11 @@ TEST_F(Plotly, PlacesLimitsAndTicks)
 /** Plotly takes exact dash lengths and all our markers in 2D. In 3D it has a few of each, so the closest is used. */
 TEST_F(Plotly, KeepsDashesAndMarkers)
 {
-    const auto dashes = plots::style().color(plots::blue).opacity(.5f).pattern(plots::pattern::dashdot);
-    const auto ink = plots::style(dashes).marker(plots::marker::up, 3);
+    const plots::style ink{.color = plots::blue,
+                           .opacity = .5f,
+                           .pattern = plots::pattern::dashdot,
+                           .marker = plots::marker::up,
+                           .marker_size = 3};
     auto flat = parse(figure::xy().line("A", t, e, ink))["data"][0];
     EXPECT_EQ(flat["mode"], "lines+markers");
     EXPECT_EQ(flat["line"]["dash"], "8px,4px,2px,4px");
@@ -199,11 +203,11 @@ TEST_F(Plotly, KeepsDashesAndMarkers)
     EXPECT_EQ(spatial["marker"]["symbol"], "diamond");
     EXPECT_EQ(spatial["line"]["width"], 2 * flat["line"]["width"].get<double>()) << "Plotly halves it in 3D";
     EXPECT_LT(spatial["marker"]["size"], flat["marker"]["size"]) << "Plotly draws 3D markers wider than asked";
-    const auto ring = figure::xyz().scatter("A", t, e, t).style(plots::style().hollow().marker_edge(plots::red));
+    const auto ring = figure::xyz().scatter("A", t, e, t).style({.marker_edge = plots::red, .hollow = true});
     EXPECT_EQ(parse(ring)["data"][0]["marker"]["symbol"], "circle-open");
     EXPECT_EQ(parse(ring)["data"][0]["marker"]["color"], "#ff0000");
 
-    const auto hidden = plots::style().pattern(plots::pattern::none);
+    const auto hidden = plots::style{.pattern = plots::pattern::none};
     EXPECT_EQ(parse(figure::xy().line("A", t, e, hidden))["data"][0]["mode"], "none");
     EXPECT_EQ(parse(figure::xy().scatter("A", t, e).marker(plots::marker::none))["data"][0]["mode"], "none");
     const double one[]{1};
@@ -215,19 +219,18 @@ TEST_F(Plotly, SeparatesFillAndEdge)
     const auto look = [](const plots::style &ink) {
         return parse(figure::xy().scatter("A", t, e, ink))["data"][0]["marker"];
     };
-    const auto red = plots::style().color(plots::red);
-    auto filled = look(plots::style(red).marker_fill(plots::white).marker_width(2).marker_opacity(.5f));
+    auto filled = look({.color = plots::red, .marker_fill = plots::white, .marker_width = 2, .marker_opacity = .5f});
     EXPECT_EQ(filled["color"], "#ffffff");
     EXPECT_EQ(filled["line"], json({{"color", "#ff0000"}, {"width", 2}}));
     EXPECT_EQ(filled["opacity"], .5) << "Plotly ignores opacity inside a 3D marker color";
-    EXPECT_EQ(look(plots::style(red).hollow())["color"], "rgba(255, 0, 0, 0)");
+    EXPECT_EQ(look({.color = plots::red, .hollow = true})["color"], "rgba(255, 0, 0, 0)");
 }
 
 /** Every second marker still needs the whole line, so the page gets a second trace without a legend entry. */
 TEST_F(Plotly, MarksOnlyChosenSamples)
 {
     const std::vector<double> x{0, 1, 2, 3, 4};
-    const auto ink = plots::style().marker_every(2).marker_offset(1);
+    const auto ink = plots::style{.marker_every = 2, .marker_offset = 1};
     auto line = parse(figure::xy().line("A", x, x, ink))["data"];
     ASSERT_EQ(line.size(), 2);
     EXPECT_EQ(line[0]["mode"], "lines");
@@ -237,7 +240,7 @@ TEST_F(Plotly, MarksOnlyChosenSamples)
     EXPECT_EQ(line[0]["legendgroup"], line[1]["legendgroup"]);
 
     EXPECT_EQ(parse(figure::xy().scatter("A", x, x, ink))["data"].size(), 1);
-    auto late = parse(figure::xy().line("A", x, x, plots::style().marker_offset(9)))["data"];
+    auto late = parse(figure::xy().line("A", x, x, {.marker_offset = 9}))["data"];
     ASSERT_EQ(late.size(), 1);
     EXPECT_EQ(late[0]["mode"], "lines") << "No sample is left to mark";
 }
@@ -252,11 +255,11 @@ TEST_F(Plotly, DrawsMissingSamplesAsGaps)
 TEST_F(Plotly, PlaysLinesAndPoints)
 {
     const std::vector<double> x{0, 1, 2, 3};
-    const auto every_second = plots::style().marker_every(2).marker_offset(1);
+    const auto every_second = plots::style{.marker_every = 2, .marker_offset = 1};
     auto plot = parse(figure::xy()
-                          .line("Path", x, x, plots::style().color(plots::red))
+                          .line("Path", x, x, {.color = plots::red})
                           .line("Marked", x, x, every_second)
-                          .animate(plots::series("Time", x, "yr"), 4));
+                          .animate({.time = plots::series("Time", x, "yr"), .seconds = 4}));
     const json clock{{"times", x}, {"seconds", 4.}, {"name", "Time"}, {"unit", "yr"}};
     EXPECT_EQ(plot["playback"]["clocks"], json::array({clock}));
 
@@ -271,7 +274,7 @@ TEST_F(Plotly, PlaysLinesAndPoints)
     EXPECT_EQ(data[3]["meta"], json({{"show", "path"}, {"clock", 0}, {"first", 1}, {"every", 2}, {"size", 2}}));
 
     EXPECT_FALSE(parse(figure::xy().line("A", t, e)).contains("playback"));
-    EXPECT_NE(html(figure::xy().line("A", t, e).animate(t)).find("id=\"slider\""), std::string::npos);
+    EXPECT_NE(html(figure::xy().line("A", t, e).animate({.time = t})).find("id=\"slider\""), std::string::npos);
     EXPECT_EQ(html(figure::xy().line("A", t, e)).find("id=\"slider\""), std::string::npos);
 }
 
@@ -315,7 +318,7 @@ TEST_F(Plotly, SharesAxesAndLegend)
     EXPECT_EQ(linked["xaxis3"]["matches"], "x2");
     EXPECT_FALSE(linked["yaxis3"].contains("matches"));
 
-    const figure moving = figure::xy().line("A", t, e).animate(t);
+    const figure moving = figure::xy().line("A", t, e).animate({.time = t});
     const auto range = parse(plots::matrix({moving, second}).sharex())["layout"]["xaxis"]["range"];
     EXPECT_LT(range[0], t[0]);
     EXPECT_GT(range[1], late[2]) << "Room for the data of both panes";
@@ -334,7 +337,7 @@ TEST_F(Plotly, PlaysPanesTogether)
 {
     const double other[]{0, 5, 9};
     const auto moving = [&](plots::samples clock, double seconds) -> figure {
-        return figure::xy().line("A", t, e).animate(clock, seconds);
+        return figure::xy().line("A", t, e).animate({.time = clock, .seconds = seconds});
     };
     const figure still = figure::xy().line("A", t, e);
     const auto plot = parse(plots::matrix(2, 2, {moving(t, 4), still, moving(other, 8), moving(t, 4)}));
@@ -353,7 +356,7 @@ TEST_F(Plotly, PlaysPanesTogether)
 TEST_F(Plotly, DrawsInsets)
 {
     const double other[]{0, 5, 9};
-    const figure small = figure::xy().line("A", t, e).title("Part").animate(other, 3);
+    const figure small = figure::xy().line("A", t, e).title("Part").animate({.time = other, .seconds = 3});
     const plots::inset_options corner_half{.position = plots::position::bottom_left, .share = .5};
     const figure fig = figure::xy().line("A", t, e).inset(small, corner_half);
     const auto plot = parse(plots::matrix(1, 2, {fig, fig}).sharex().legend());
@@ -389,7 +392,10 @@ TEST_F(Plotly, DrawsInsets)
 TEST_F(Plotly, SeparatesColorScales)
 {
     const double one[]{1, 1, 1}, two[]{1, 2, 3};
-    const figure field = figure::xy().quiver("F", t, e, one, two).color_by(plots::series("S", two)).colorbar();
+    const figure field = figure::xy()
+                             .quiver({.label = "F", .x = t, .y = e, .u = one, .v = two})
+                             .color_by(plots::series("S", two))
+                             .colorbar();
     const auto plot = parse(plots::matrix({field, field}));
     EXPECT_EQ(plot["data"][1]["marker"]["coloraxis"], "coloraxis");
     EXPECT_EQ(plot["data"][3]["marker"]["coloraxis"], "coloraxis2");
@@ -424,7 +430,7 @@ TEST_F(Plotly, FollowsTheWindow)
     EXPECT_EQ(drag({.zoom = false, .pan = false, .rotate = false}), false);
 
     const auto page = [](const plots::window &settings) {
-        return html(figure::xy().line("A", t, e).animate(t), settings);
+        return html(figure::xy().line("A", t, e).animate({.time = t}), settings);
     };
     EXPECT_TRUE(page({}).contains("#controls { display: none"));
     EXPECT_TRUE(page({.playback = true}).contains("#controls { display: flex"));
@@ -474,21 +480,22 @@ TEST_F(Plotly, ShowsOnlyTheDataOnACanvas)
 TEST_F(Plotly, LeavesRoomForTheWholeRecording)
 {
     const std::vector<double> x{0, 10}, y{1, 100};
-    const auto moving = figure::xy().line("A", x, y).animate(x);
+    const auto moving = figure::xy().line("A", x, y).animate({.time = x});
     auto layout = parse(moving)["layout"];
     EXPECT_EQ(layout["xaxis"]["range"], json({-.5, 10.5}));
 
-    auto log = parse(figure::xy().line("A", x, y).animate(x).logy().inverty())["layout"]["yaxis"]["range"];
+    auto log = parse(figure::xy().line("A", x, y).animate({.time = x}).logy().inverty())["layout"]["yaxis"]["range"];
     EXPECT_DOUBLE_EQ(log[0], 2.1);
     EXPECT_DOUBLE_EQ(log[1], -.1);
     EXPECT_FALSE(parse(figure::xy().line("A", x, y))["layout"]["xaxis"].contains("range"));
-    EXPECT_EQ(parse(figure::xy().line("A", x, x).animate(x).xlim(0, 2))["layout"]["xaxis"]["range"], json({0., 2.}));
+    EXPECT_EQ(parse(figure::xy().line("A", x, x).animate({.time = x}).xlim(0, 2))["layout"]["xaxis"]["range"],
+              json({0., 2.}));
 }
 
 TEST_F(Plotly, DrawsArrows)
 {
     const double x[]{0, 10}, zero[]{0, 0}, u[]{3, 0}, v[]{4, 0};
-    const auto fig = figure::xy().quiver("Wind", x, zero, u, v, {.longest = 5});
+    const auto fig = figure::xy().quiver({.label = "Wind", .x = x, .y = zero, .u = u, .v = v, .longest = 5});
     auto plot = parse(fig);
     auto data = plot["data"];
     ASSERT_EQ(data.size(), 2) << "A legend entry and the arrows";
@@ -501,7 +508,8 @@ TEST_F(Plotly, DrawsArrows)
     EXPECT_EQ(plot["layout"]["xaxis"]["range"], json({-6., 16.})) << "Room for the arrows on both sides";
 
     const double up[]{0, 2};
-    data = parse(figure::xyz().quiver("Lift", x, zero, zero, zero, zero, up, {.longest = 1}))["data"];
+    data = parse(figure::xyz().quiver(
+        {.label = "Lift", .x = x, .y = zero, .z = zero, .u = zero, .v = zero, .w = up, .longest = 1}))["data"];
     ASSERT_EQ(data.size(), 3);
     auto &shafts = data[1], &heads = data[2];
     EXPECT_EQ(shafts["type"], "scatter3d");
@@ -517,7 +525,8 @@ TEST_F(Plotly, DrawsArrows)
 TEST_F(Plotly, PlaysArrows)
 {
     const double when[]{0, 1}, x[]{0, 10}, zero[]{0, 0}, u[]{2e200, 0, -1e200, 0}, v[]{0, 0, 0, 1e200};
-    auto data = parse(figure::xy().quiver("Force", when, x, zero, u, v, {.longest = 1}))["data"];
+    auto data = parse(
+        figure::xy().quiver({.label = "Force", .time = when, .x = x, .y = zero, .u = u, .v = v, .longest = 1}))["data"];
     auto &meta = data[1]["meta"];
     EXPECT_EQ(meta["show"], "arrows");
     EXPECT_EQ(meta["count"], 2);
@@ -525,7 +534,8 @@ TEST_F(Plotly, PlaysArrows)
     EXPECT_EQ(meta["vectors"][0], json({{"unit", 2e200}, {"floats", "AACAPwAAAAAAAAC/AAAAAA=="}}));
     EXPECT_EQ(data[1]["u"], json({-1., 0.})) << "The data show the end of the recording";
 
-    data = parse(figure::xyz().quiver("Force", when, x, zero, zero, u, v, v))["data"];
+    data = parse(figure::xyz().quiver(
+        {.label = "Force", .time = when, .x = x, .y = zero, .z = zero, .u = u, .v = v, .w = v}))["data"];
     EXPECT_EQ(data[1]["meta"]["show"], "shafts");
     EXPECT_EQ(data[2]["meta"], json({{"show", "heads"}, {"clock", 0}, {"of", 1}}));
 }
@@ -533,7 +543,11 @@ TEST_F(Plotly, PlaysArrows)
 TEST_F(Plotly, SharesOneColorScale)
 {
     const double x[]{0, 1, 2}, one[]{1, 1, 1}, pull[]{1, 10, 1000};
-    const auto field = [&] { return figure::xy().quiver("Gravity", x, x, one, one).color_by({"Pull", pull, "N"}); };
+    const auto field = [&] {
+        return figure::xy()
+            .quiver({.label = "Gravity", .x = x, .y = x, .u = one, .v = one})
+            .color_by({"Pull", pull, "N"});
+    };
     auto plot = parse(field().colorbar());
     EXPECT_EQ(plot["data"][1]["marker"]["color"], json(pull));
     EXPECT_EQ(plot["data"][1]["marker"]["coloraxis"], "coloraxis");
@@ -543,7 +557,7 @@ TEST_F(Plotly, SharesOneColorScale)
     EXPECT_EQ(scale["colorbar"]["title"]["text"], "Pull (N)");
     EXPECT_EQ(scale["showscale"], true);
 
-    plot = parse(field().logcolor().colormap(plots::magma, true));
+    plot = parse(field().logcolor().colormap({.palette = plots::magma, .reverse = true}));
     EXPECT_EQ(plot["data"][1]["marker"]["color"], json({0., 1., 3.})) << "Plotly gets powers of ten";
     scale = plot["layout"]["coloraxis"];
     EXPECT_EQ(scale["cmax"], 3);
@@ -553,7 +567,9 @@ TEST_F(Plotly, SharesOneColorScale)
     scale = parse(field().colormap(plots::paired))["layout"]["coloraxis"]["colorscale"];
     EXPECT_EQ(scale.size(), 24) << "Separate colors are not blended";
 
-    auto spatial = parse(figure::xyz().quiver("Pull", x, x, x, one, one, one).color_by({"Pull", pull}))["data"];
+    auto spatial = parse(figure::xyz()
+                             .quiver({.label = "Pull", .x = x, .y = x, .z = x, .u = one, .v = one, .w = one})
+                             .color_by({"Pull", pull}))["data"];
     EXPECT_EQ(spatial[1]["line"]["color"].size(), 9) << "Two ends and a gap for each shaft";
     EXPECT_EQ(spatial[2]["intensity"].size(), 15) << "Five corners for each head";
     EXPECT_EQ(spatial[2]["intensity"][5], 10);
@@ -580,7 +596,7 @@ TEST_F(Plotly, ColorsAndSizesEachPoint)
     EXPECT_EQ(look["color"], json({"#ff0000", "#00ff00", "#0000ff"})) << "Own colors win over color_by()";
     EXPECT_FALSE(look.contains("coloraxis"));
     EXPECT_EQ(look["opacity"], json({1., .5, 0.}));
-    const auto hollow = plots::style().hollow().marker_every(2);
+    const auto hollow = plots::style{.marker_every = 2, .hollow = true};
     look = marker(dots().style(hollow).color_by(times));
     EXPECT_TRUE(look["color"].is_string());
     EXPECT_EQ(look["line"]["color"], json({1., 1., 100., 100.})) << "The gap after a sample repeats its value";
@@ -616,7 +632,7 @@ TEST_F(Plotly, ColorsLines)
     EXPECT_EQ(data[1]["line"]["color"], json(level));
 
     /* While playing, each part and the marker of the newest sample must know their samples. */
-    data = parse(figure::xy().line("A", x, x).color_by(field).colormap(plots::grayscale).animate(x))["data"];
+    data = parse(figure::xy().line("A", x, x).color_by(field).colormap(plots::grayscale).animate({.time = x}))["data"];
     ASSERT_EQ(data.size(), 5);
     EXPECT_EQ(data[2]["meta"], json({{"show", "part"}, {"clock", 0}, {"samples", {0, 1, 2, 2, 3, 4}}}));
     EXPECT_EQ(data[4]["meta"]["path"]["x"], json(x));
@@ -638,17 +654,17 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
         shades.emplace_back(i, i, i);
     }
     const std::vector<std::pair<figure, std::string>> cases{
-        {flat().annotate(1, 1, "Here"), "annotations"},
-        {flat().hline(1), "reference lines"},
-        {space().xyplane(0), "planes"},
+        {flat().annotate({.text = "Here", .x = 1, .y = 1}), "annotations"},
+        {flat().hline({.at = 1}), "reference lines"},
+        {space().xyplane({.at = 0}), "planes"},
         {space().points({.opacity = {1, 0, 1}}), "points({.opacity}) in 3D"},
         {figure::xy().line("A", many, many).points({.colors = shades}), "more than 32 colors"},
-        {flat().focus("A", 1), "focus()"},
+        {flat().focus({.label = "A", .radius = 1}), "focus()"},
         {space().clip(false), "clip(false) in 3D"},
-        {flat().legend(plots::legend().horizontal()), "legend settings"},
+        {flat().legend({.horizontal = true}), "legend settings"},
         {flat().symlogy(), "symlog"},
         {flat().yzoom(1, 2), "zoom limits"},
-        {flat().xticks({1, 2}, {}, true), "custom ticks next to"},
+        {flat().xticks({.at = {1, 2}, .keep = true}), "custom ticks next to"},
     };
     for (const auto &[fig, name] : cases)
     {
@@ -727,7 +743,7 @@ class PlotlyPicture : public Plotly
 TEST_F(PlotlyPicture, AsksTheBrowserForOneMoment)
 {
     install_browser("plots: drawn");
-    const auto fig = figure::xy().line("A", t, e).animate(t);
+    const auto fig = figure::xy().line("A", t, e).animate({.time = t});
     plots::plotly::save(fig, {.file = "orbit",
                               .folder = dir / "new",
                               .window = {.playback = true},

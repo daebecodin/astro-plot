@@ -73,7 +73,7 @@ std::size_t marked_count(const figure &fig, const item_style &item, std::size_t 
 /// Check whether markers would look wrong without their outline. By default it has the color of the inside.
 bool needs_outline(const item_appearance &ink, marker_size size)
 {
-    return !size.fill || ink.is_hollow() || ink.marker_edge() || (ink.points() && !ink.points()->edges.empty());
+    return !size.fill || ink.is_hollow() || ink.marker_edge || (ink.points() && !ink.points()->edges.empty());
 }
 } // namespace
 

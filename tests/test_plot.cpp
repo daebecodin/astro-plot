@@ -36,16 +36,16 @@ TEST(Matrix, InheritedAndExplicitClocks)
 {
     auto a = figure::xy().line("A", x, y);
     EXPECT_THROW(a.animate(), std::invalid_argument);
-    a.timeline(plots::series("Time", t, "s"));
-    auto b = figure::xyz().line("B", x, y, x).timeline(plots::series("Time", t, "yr"));
+    a.timeline({.time = plots::series("Time", t, "s")});
+    auto b = figure::xyz().line("B", x, y, x).timeline({.time = plots::series("Time", t, "yr")});
     matrix panes({a, b});
     EXPECT_THROW(panes.animate(), std::invalid_argument);
     EXPECT_TRUE(panes.at(0, 0).times().empty());
-    panes.animate(t, 4);
+    panes.animate({.time = t, .seconds = 4});
     EXPECT_EQ(panes.at(0, 0).duration(), 4);
     EXPECT_EQ(panes.at(0, 0).times().data(), panes.at(0, 1).times().data());
     const double one[]{0};
-    auto snapshot = figure::xy().line("A", one, one).timeline(plots::series("Time", one));
+    auto snapshot = figure::xy().line("A", one, one).timeline({.time = plots::series("Time", one)});
     EXPECT_TRUE(snapshot.animate().times().empty());
 }
 
@@ -54,7 +54,7 @@ TEST(Matrix, SharesClocksWithinRoundoffOnly)
 {
     const auto animate = [](plots::samples first, plots::samples second) {
         const auto pane = [](const char *label, plots::samples clock) {
-            return figure::xy().line(label, clock, clock).timeline(plots::series("Time", clock, "s"));
+            return figure::xy().line(label, clock, clock).timeline({.time = plots::series("Time", clock, "s")});
         };
         matrix panes({pane("A", first), pane("B", second)});
         panes.animate();
@@ -97,7 +97,11 @@ TEST(Figure, RejectsInvalidSeries)
 
 TEST(Figure, IrregularPlaybackAndFocus)
 {
-    auto fig = figure::xyz().line("a", t, x, y).line("b", x, t, y).animate(t, 5).focus("b", 1);
+    auto fig = figure::xyz()
+                   .line("a", t, x, y)
+                   .line("b", x, t, y)
+                   .animate({.time = t, .seconds = 5})
+                   .focus({.label = "b", .radius = 1});
     ASSERT_TRUE(fig.focus());
     const auto &[index, radius] = *fig.focus();
     EXPECT_EQ(index, 1u);
@@ -114,12 +118,12 @@ TEST(Figure, ValidatesPlaybackAndFocus)
 {
     const double repeated[]{1, 1, 2}, two[]{1, 2};
     auto fig = figure::xy().line("a", x, y);
-    EXPECT_THROW(fig.focus("b", 1), std::invalid_argument);
-    EXPECT_THROW(fig.focus("a", 0), std::invalid_argument);
-    EXPECT_THROW(fig.animate(repeated), std::invalid_argument);
-    EXPECT_THROW(fig.animate(two), std::invalid_argument);
-    EXPECT_THROW(fig.animate(t, 0), std::invalid_argument);
-    fig.animate(t);
+    EXPECT_THROW(fig.focus({.label = "b", .radius = 1}), std::invalid_argument);
+    EXPECT_THROW(fig.focus({.label = "a", .radius = 0}), std::invalid_argument);
+    EXPECT_THROW(fig.animate({.time = repeated}), std::invalid_argument);
+    EXPECT_THROW(fig.animate({.time = two}), std::invalid_argument);
+    EXPECT_THROW(fig.animate({.time = t, .seconds = 0}), std::invalid_argument);
+    fig.animate({.time = t});
     EXPECT_THROW(fig.line("b", two, two), std::invalid_argument);
 }
 

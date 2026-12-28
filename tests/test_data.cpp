@@ -77,7 +77,7 @@ TEST(Series, MovedVectorKeepsItsBuffer)
 
     std::vector<double> more{4, 5};
     const auto *styled = more.data();
-    const series red("Red", std::move(more), plots::style().color(plots::red));
+    const series red("Red", std::move(more), plots::style{.color = plots::red});
     EXPECT_EQ(red.values().data(), styled);
     EXPECT_EQ(red.color(), plots::red);
     EXPECT_TRUE(red.unit().empty());
@@ -92,7 +92,7 @@ TEST(Series, OtherInputsStillCopy)
     const std::vector<double> constant{1, 2, 3};
     constexpr std::array array{1., 2., 3.};
     const double raw[]{1, 2, 3};
-    const auto ink = plots::style().color(plots::blue);
+    const auto ink = plots::style{.color = plots::blue};
     for (const auto &item : {series("named", named), series("named", named, "s", ink), series("named", named, ink),
                              series("constant", constant), series("span", plots::samples(named), ink),
                              series("array", array), series("raw", raw, "s"),
@@ -112,7 +112,7 @@ TEST(Series, OwnsInputAfterCallerMutationAndDestruction)
         double input[]{1, 2, 3};
         const series time("Time", input, "s");
         input[0] = 99;
-        return figure::xy().line(time, series("Energy", std::vector<double>{4, 5, 6})).animate(time);
+        return figure::xy().line(time, series("Energy", std::vector<double>{4, 5, 6})).animate({.time = time});
     }();
     const auto &[label, x, y, z] = *fig.lines().front();
     EXPECT_EQ(label, "Energy");
@@ -131,7 +131,7 @@ TEST(Series, SharesOneTimeBufferAcrossSeriesPlaybackAndFigures)
                    .line(time, kinetic)
                    .line(time, series("Potential", e))
                    .line(time, series("Total", e))
-                   .animate(time);
+                   .animate({.time = time});
     const auto other = figure::xy().line(time, kinetic);
     for (const auto &line : fig.lines())
     {
@@ -147,7 +147,7 @@ TEST(Series, SharesOneTimeBufferAcrossSeriesPlaybackAndFigures)
 TEST(Series, KeepsCartesianOrderAndFocusInThreeDimensions)
 {
     constexpr double z[]{8, 9, 10};
-    auto fig = figure::xyz().line(series("X", t), series("Y", e), series("Z", z)).focus("Z", 2);
+    auto fig = figure::xyz().line(series("X", t), series("Y", e), series("Z", z)).focus({.label = "Z", .radius = 2});
     const auto [xs, ys, zs] = fig.lines().front()->coordinates();
     EXPECT_EQ(xs.front(), -1);
     EXPECT_EQ(ys.front(), 3);
@@ -160,13 +160,13 @@ TEST(Series, RejectsInvalidShapesLabelsAndClocksWithoutChangingFigure)
 {
     constexpr double two[]{1, 2};
     const series time("Time", t), energy("Energy", e), short_data("Short", two);
-    auto fig = figure::xy().line(time, energy).animate(time);
+    auto fig = figure::xy().line(time, energy).animate({.time = time});
     EXPECT_THROW(fig.line(time, short_data), std::invalid_argument);
     EXPECT_THROW(fig.line(time, energy), std::invalid_argument);
     EXPECT_THROW(fig.line(time, series("", e)), std::invalid_argument);
     EXPECT_THROW(figure::xyz().line(time, energy, short_data), std::invalid_argument);
-    EXPECT_THROW(fig.animate(short_data), std::invalid_argument);
-    EXPECT_THROW(fig.animate({}), std::invalid_argument);
+    EXPECT_THROW(fig.animate({.time = short_data}), std::invalid_argument);
+    EXPECT_THROW(fig.animate({.time = {}}), std::invalid_argument);
     EXPECT_EQ(fig.lines().size(), 1u);
     EXPECT_EQ(fig.times().data(), time.values().data());
 }

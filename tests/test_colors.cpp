@@ -28,20 +28,20 @@ TEST(Colors, GroupDefaultsAndLocalOverrides)
     const auto b = series("B", y, "m").color(blue);
     auto original = figure::xy().line("base", t, x).scatter(time, group("Position", {a, b}));
     auto copy = original;
-    copy.color_by(speed).color(orange).marker(marker::diamond, 5);
+    copy.color_by(speed).color(orange).style({.marker = marker::diamond, .marker_size = 5});
     const auto &[kind, base, mapped, arrows] = copy.styles().front();
     EXPECT_EQ(kind, detail::primitive::line);
-    EXPECT_FALSE(base.color() || mapped || base.marker());
+    EXPECT_FALSE(base.color || mapped || base.marker);
     for (std::size_t i : {1u, 2u})
     {
         const auto &[type, appearance, field, vectors] = copy.styles()[i];
         EXPECT_EQ(type, detail::primitive::scatter);
-        EXPECT_EQ(appearance.color(), orange);
+        EXPECT_EQ(appearance.color, orange);
         EXPECT_FALSE(field);
-        EXPECT_EQ(appearance.marker(), marker::diamond);
-        EXPECT_EQ(appearance.marker_size(), 5);
+        EXPECT_EQ(appearance.marker, marker::diamond);
+        EXPECT_EQ(appearance.marker_size, 5);
         const auto &inherited = original.styles()[i].appearance;
-        EXPECT_EQ(inherited.color(), i == 1 ? custom : blue);
+        EXPECT_EQ(inherited.color, i == 1 ? custom : blue);
         EXPECT_EQ(copy.lines()[i], original.lines()[i]);
     }
     EXPECT_EQ(a.color(), custom);
@@ -58,7 +58,7 @@ TEST(Colors, OneRangeAcrossMappedItemsAndAllFrames)
                    .color_by(series("Speed", y, "m/s"))
                    .colormap(inferno)
                    .colorbar()
-                   .animate(time);
+                   .animate({.time = time});
     const auto mapped = fig.color_axis();
     EXPECT_EQ(mapped.label, "Speed (m/s)");
     ASSERT_TRUE(mapped.range);
@@ -100,15 +100,15 @@ TEST(Colors, RejectsInvalidStylesWithoutChangingMapping)
     EXPECT_THROW(figure::xy().color(red), std::invalid_argument);
     EXPECT_THROW(figure::xy().color_by(speed), std::invalid_argument);
     auto fig = figure::xy().line("A", t, x).color_by(speed).scatter("B", t, y).color(blue);
-    EXPECT_THROW(fig.marker(marker::circle, 0), std::invalid_argument);
+    EXPECT_THROW(fig.style({.marker = marker::circle, .marker_size = 0}), std::invalid_argument);
     EXPECT_THROW(fig.clim(1, 1), std::invalid_argument);
     EXPECT_THROW(fig.clim(1, INFINITY), std::invalid_argument);
     EXPECT_THROW(fig.color_by(time), std::invalid_argument);
     EXPECT_THROW(fig.color_by(series("Speed", short_data, "m/s")), std::invalid_argument);
     EXPECT_THROW(fig.color_by(series("Speed", invalid, "m/s")), std::invalid_argument);
     const auto &item = fig.styles().back();
-    EXPECT_EQ(item.appearance.color(), blue);
-    EXPECT_FALSE(item.mapped || item.appearance.marker());
+    EXPECT_EQ(item.appearance.color, blue);
+    EXPECT_FALSE(item.mapped || item.appearance.marker);
 }
 /// Equal ratios cover equal distances on a logarithmic scale.
 TEST(Colors, NormalizeFollowsTheSelectedScale)

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <format>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -22,6 +23,22 @@ enum class format
     general,
     fixed,
     scientific
+};
+using enum format;
+
+/** How numbers are written. Without `digits`, axes and color bars choose a number that suits them. */
+struct number_options
+{
+    plots::format format{general};
+    std::optional<int> digits{};
+};
+
+/** Ticks at chosen positions. */
+struct tick_options
+{
+    std::vector<double> at{};          /**< In increasing order. */
+    std::vector<std::string> labels{}; /**< One per position, or none to write the numbers. */
+    bool keep{};                       /**< Keep the automatic ticks as well. */
 };
 
 namespace detail
@@ -90,5 +107,13 @@ struct tick_format
         return 'g';
     }
 };
+
+/// Fill in the usual number of digits and check the result.
+inline tick_format checked_format(number_options options, int usual_digits)
+{
+    const tick_format result{options.format, options.digits.value_or(usual_digits)};
+    result.validate();
+    return result;
+}
 } // namespace detail
 } // namespace plots

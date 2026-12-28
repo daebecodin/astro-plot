@@ -29,7 +29,7 @@ std::optional<marked_samples> drawn_samples(const figure &fig, std::size_t item,
     {
         return std::nullopt; /* Arrows are not samples of a path. */
     }
-    const bool stroked = has_stroke(settings) && settings.appearance.opacity() != 0.f;
+    const bool stroked = has_stroke(settings) && settings.appearance.opacity != 0.f;
     return stroked ? marked_samples{} : select_markers(fig, settings, count);
 }
 

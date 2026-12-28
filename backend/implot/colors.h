@@ -117,7 +117,7 @@ inline ImVec4 cycle_color(bool spatial, int index)
 /// Resolve the active item color for a stroke or marker.
 inline ImVec4 item_color(const style &appearance, bool spatial, int index, bool points)
 {
-    auto color = appearance.color() ? rgba(*appearance.color()) : cycle_color(spatial, index);
+    auto color = appearance.color ? rgba(*appearance.color) : cycle_color(spatial, index);
     color.w = points ? marker_alpha(appearance) : line_alpha(appearance);
     return color;
 }
@@ -163,15 +163,15 @@ template <plot_spec Spec> Spec specification(const style &appearance, ImU32 *col
     spec.Marker = marker_id(marker_shape(appearance), spatial);
     spec.MarkerSize = marker_radius(appearance);
     spec.LineWeight = outline_width(appearance);
-    spec.MarkerLineColor = tint(appearance.marker_edge(), base);
-    spec.MarkerFillColor = tint(appearance.marker_fill(), base);
+    spec.MarkerLineColor = tint(appearance.marker_edge, base);
+    spec.MarkerFillColor = tint(appearance.marker_fill, base);
     spec.FillColor = spec.MarkerFillColor;
     spec.FillAlpha = appearance.is_hollow() ? 0.f : 1.f;
-    if (!appearance.marker_edge())
+    if (!appearance.marker_edge)
     {
         spec.MarkerLineColors = colors;
     }
-    if (!appearance.marker_fill() && !appearance.is_hollow())
+    if (!appearance.marker_fill && !appearance.is_hollow())
     {
         spec.MarkerFillColors = colors;
     }

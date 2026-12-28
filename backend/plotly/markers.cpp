@@ -137,8 +137,8 @@ object marker_look(const drawn_item &item, std::span<const entry> entries)
     const auto &ink = item.style.appearance;
     const auto &points = item.points();
     const auto shape = detail::marker_shape(ink);
-    const auto paint_edge = [&](object &look) { paint(look, item, points.edges, ink.marker_edge(), entries); };
-    const auto paint_fill = [&](object &look) { paint(look, item, points.fills, ink.marker_fill(), entries); };
+    const auto paint_edge = [&](object &look) { paint(look, item, points.edges, ink.marker_edge, entries); };
+    const auto paint_fill = [&](object &look) { paint(look, item, points.fills, ink.marker_fill, entries); };
 
     object look{{key::opacity, opacity(item, entries)}}, edge{{key::width, detail::outline_width(ink)}};
     paint_edge(edge);
@@ -149,7 +149,7 @@ object marker_look(const drawn_item &item, std::span<const entry> entries)
         look[key::size] = width(item, 1, entries);
         if (ink.is_hollow())
         {
-            look[key::color] = css(ink.marker_fill().value_or(item.color), 0);
+            look[key::color] = css(ink.marker_fill.value_or(item.color), 0);
             return look;
         }
         paint_fill(look);

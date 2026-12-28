@@ -465,8 +465,8 @@ void playback::draw(bool transparent)
         if (!layout_.shared_legend() && fig.legend_visible())
         {
             auto options = fig.legend_options();
-            detail::draw_legend(layout_, figures_, legends_[i], rect, options.position(detail::legend_corner(fig)),
-                                settings_.theme);
+            options.position = detail::legend_corner(fig);
+            detail::draw_legend(layout_, figures_, legends_[i], rect, options, settings_.theme);
         }
         plots[i] = rect;
         ImGui::PopID();

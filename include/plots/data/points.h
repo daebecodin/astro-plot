@@ -48,6 +48,7 @@ class item_appearance : public style
     /// Initialize the per-item layer with optional reusable styling.
     item_appearance(const style &base) : style(base)
     {
+        base.validate();
     }
 
     /// Borrow optional per-sample marker overrides.

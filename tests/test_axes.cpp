@@ -45,7 +45,8 @@ scale axis_scale(const axis &settings)
 TEST(Group, SharedAxisSeparateLegendsAndPlayback)
 {
     auto energy = group("Energy", {kinetic, potential});
-    auto fig = figure::xy().line(clock_data, energy).animate(clock_data).focus("Potential", 2);
+    auto fig =
+        figure::xy().line(clock_data, energy).animate({.time = clock_data}).focus({.label = "Potential", .radius = 2});
     EXPECT_EQ(fig.title(), "Energy vs Time");
     EXPECT_EQ(axis_label(fig.xaxis()), "Time (s)");
     EXPECT_EQ(axis_label(fig.yaxis()), "Energy (J)");
@@ -137,10 +138,11 @@ TEST(Axes, LogScaleErrorsNameTheCause)
     EXPECT_EQ(reason(figure::xy().equal()), "Equal scaling and endpoint focus require linear axes");
     EXPECT_EQ(reason(figure::xy().xlim(0, 1)), "Log axes require positive limits");
     EXPECT_EQ(reason(figure::xy().line("Zero", t, k)), "Log axes require finite positive samples");
-    EXPECT_EQ(reason(figure::xy().annotate(0, 1, "Origin")), "Log axes require positive annotation coordinates");
-    EXPECT_EQ(reason(figure::xy().vline(0)), "Log axes require positive reference values");
-    EXPECT_EQ(reason(figure::xy().hline(0)), "accepted");
-    EXPECT_EQ(reason(figure::xy().xticks({0, 1})), "Log axes require positive ticks");
+    EXPECT_EQ(reason(figure::xy().annotate({.text = "Origin", .x = 0, .y = 1})),
+              "Log axes require positive annotation coordinates");
+    EXPECT_EQ(reason(figure::xy().vline({.at = 0})), "Log axes require positive reference values");
+    EXPECT_EQ(reason(figure::xy().hline({.at = 0})), "accepted");
+    EXPECT_EQ(reason(figure::xy().xticks({.at = {0, 1}})), "Log axes require positive ticks");
     EXPECT_EQ(reason(figure::xy().xbounds(0, 1)), "Log axes require positive zoom bounds");
 }
 
@@ -159,6 +161,6 @@ TEST(Axes, RejectsInvalidLimitsAndLogDataInEitherOrder)
     auto positive = figure::xy().line("Positive", k, k).loglog();
     EXPECT_EQ(axis_scale(positive.xaxis()), scale::logarithmic);
     EXPECT_EQ(axis_scale(positive.yaxis()), scale::logarithmic);
-    EXPECT_THROW(positive.focus("Positive", 1), std::invalid_argument);
+    EXPECT_THROW(positive.focus({.label = "Positive", .radius = 1}), std::invalid_argument);
 }
 } // namespace

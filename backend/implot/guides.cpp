@@ -48,8 +48,8 @@ void plane(const guide &guide, const box_bounds &bounds)
     coordinates[(guide.axis + 2) % 3] = {c, c, d, d};
     const auto &[x, y, z] = coordinates;
     ImPlot3DSpec spec;
-    spec.FillColor = rgba(guide.appearance.color().value_or(gray));
-    spec.FillAlpha = guide.appearance.opacity().value_or(style_defaults::plane_opacity);
+    spec.FillColor = rgba(guide.appearance.color.value_or(gray));
+    spec.FillAlpha = guide.appearance.opacity.value_or(style_defaults::plane_opacity);
     spec.Flags =
         ImPlot3DQuadFlags_NoLines | ImPlot3DQuadFlags_NoMarkers | ImPlot3DQuadFlags_NoFit | ImPlot3DQuadFlags_NoLegend;
     ImPlot3D::PlotQuad("##plane", x.data(), y.data(), z.data(), 4, spec);
@@ -85,7 +85,7 @@ void reference_line(const guide &guide, viewport rect)
         return;
     }
     const auto [x, y] = ImPlot::PlotToPixels(horizontal ? x0 : guide.value, horizontal ? guide.value : y0);
-    const auto color = with_alpha(packed(ink.color().value_or(gray)), line_alpha(ink));
+    const auto color = with_alpha(packed(ink.color.value_or(gray)), line_alpha(ink));
     auto &list = *ImPlot::GetPlotDrawList();
     stroke path(line_pattern(ink));
     const auto point = [&](double t) {

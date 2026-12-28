@@ -111,12 +111,13 @@ TEST(Render, MixedGridResizesAndReopens)
     const double t[]{0, .1, 1}, x[]{1, 2, 3}, y[]{-1, 3, 1};
     const plots::series time("Time", t, "s");
     const plots::series first("First", x, "m"), second("Second", y, "m");
-    const auto reference = plots::style()
-                               .width(2)
-                               .opacity(.5f)
-                               .pattern(plots::pattern::dashed)
-                               .marker(plots::marker::down, 5)
-                               .marker_color(plots::rgb(203, 85, 21));
+    const auto reference = plots::style{.width = 2,
+                                        .opacity = .5f,
+                                        .pattern = plots::pattern::dashed,
+                                        .marker = plots::marker::down,
+                                        .marker_size = 5,
+                                        .marker_fill = plots::rgb(203, 85, 21),
+                                        .marker_edge = plots::rgb(203, 85, 21)};
     auto a = plots::figure::xy()
                  .line(time, plots::group("Position", {first, second}))
                  .color(plots::rgb(19, 103, 211))
@@ -124,32 +125,32 @@ TEST(Render, MixedGridResizesAndReopens)
                  .scatter("samples", t, x)
                  .color_by(time)
                  .colorbar()
-                 .style(plots::style().opacity(.5f))
-                 .animate(time)
+                 .style({.opacity = .5f})
+                 .animate({.time = time})
                  .ylim(-2, 4);
     auto c = plots::figure::xy()
-                 .line("Positive", x, x, plots::style().pattern(plots::pattern::dotted))
+                 .line("Positive", x, x, {.pattern = plots::pattern::dotted})
                  .color_by(time)
                  .colormap(plots::coolwarm)
                  .loglog()
                  .xlim(.1, 10);
     auto d = plots::figure::xyz()
-                 .line("Height", t, y, x, plots::style().pattern(plots::pattern::dashdotdot))
+                 .line("Height", t, y, x, {.pattern = plots::pattern::dashdotdot})
                  .color_by(time)
                  .colormap(plots::inferno)
                  .colorbar()
                  .scatter("Cloud", t, y, x)
-                 .style(plots::style().marker(plots::marker::left, 5))
+                 .style({.marker = plots::marker::left, .marker_size = 5})
                  .color(plots::rgb(211, 103, 19))
                  .zlabel("Height")
                  .logz()
                  .fit();
     auto b = plots::figure::xyz()
-                 .line("b", x, y, t, plots::style().pattern(plots::pattern::dashdot))
+                 .line("b", x, y, t, {.pattern = plots::pattern::dashdot})
                  .color_by(time)
                  .colormap(plots::magma)
-                 .animate(t)
-                 .focus("b", 2)
+                 .animate({.time = t})
+                 .focus({.label = "b", .radius = 2})
                  .equal();
     for (int pass = 0; pass < 2; ++pass)
     {
@@ -210,12 +211,13 @@ TEST(Render, MixedGridResizesAndReopens)
 
 TEST(Render, StyleSpecificationsForBothDimensions)
 {
-    const auto appearance = plots::style()
-                                .color(plots::red)
-                                .width(3)
-                                .opacity(.5f)
-                                .marker(plots::marker::asterisk, 6)
-                                .marker_color(plots::blue);
+    const auto appearance = plots::style{.color = plots::red,
+                                         .width = 3,
+                                         .opacity = .5f,
+                                         .marker = plots::marker::asterisk,
+                                         .marker_size = 6,
+                                         .marker_fill = plots::blue,
+                                         .marker_edge = plots::blue};
     const auto flat = plots::detail::specification<ImPlotSpec>(appearance, nullptr, true, 0);
     const auto spatial = plots::detail::specification<ImPlot3DSpec>(appearance, nullptr, true, 0);
     EXPECT_EQ(flat.Marker, ImPlotMarker_Asterisk);
@@ -234,13 +236,13 @@ TEST(Render, MarkerSelectionAndLegendToggle)
 {
     using namespace plots;
     const double x[]{1, 2, 3, 4, 5}, y[]{2, 2, 2, 2, 2};
-    const auto symbols = style()
-                             .marker(marker::star, 6)
-                             .marker_every(2)
-                             .marker_offset(1)
-                             .marker_fill(rgb(173, 31, 57))
-                             .marker_edge(rgb(35, 201, 71))
-                             .marker_opacity(.5f);
+    const auto symbols = style{.marker = marker::star,
+                               .marker_size = 6,
+                               .marker_fill = rgb(173, 31, 57),
+                               .marker_edge = rgb(35, 201, 71),
+                               .marker_opacity = .5f,
+                               .marker_every = 2,
+                               .marker_offset = 1};
     const auto fig = figure::xy().scatter("Stars", x, y, symbols).xlim(0, 6).ylim(0, 4);
     playback view(matrix(1, 1, {fig}));
     ImGui::CreateContext();
@@ -328,19 +330,18 @@ TEST(Render, MarkerOverridesAndAutomaticEndpointColor)
         const auto point = detail::specification<Spec>({}, nullptr, true, 2);
         EXPECT_EQ(ImGui::ColorConvertFloat4ToU32(line.LineColor),
                   ImGui::ColorConvertFloat4ToU32(point.MarkerFillColor));
-        const auto custom = style()
-                                .color(rgb(21, 38, 69))
-                                .width(3)
-                                .marker_width(1.5f)
-                                .marker_fill(white)
-                                .marker_edge(blue)
-                                .marker_opacity(.5f);
+        const auto custom = style{.color = rgb(21, 38, 69),
+                                  .width = 3,
+                                  .marker_fill = white,
+                                  .marker_edge = blue,
+                                  .marker_width = 1.5f,
+                                  .marker_opacity = .5f};
         const auto shaped = detail::specification<Spec>(custom, nullptr, true, 0);
         EXPECT_EQ(shaped.LineWeight, 1.5f);
         expect_color(shaped.MarkerLineColor, blue, .5f);
         expect_color(shaped.MarkerFillColor, white, .5f);
         auto outline = custom;
-        outline.hollow();
+        outline.hollow = true;
         const auto hollow = detail::specification<Spec>(outline, nullptr, true, 0);
         EXPECT_EQ(hollow.FillAlpha, 0);
     };
@@ -374,7 +375,7 @@ TEST(Render, ExtendedMarkersFollowDepthAndClipInThreeDimensions)
     for (auto shape : {marker::star, marker::pentagon, marker::hexagon, marker::vertical, marker::horizontal})
     {
         SCOPED_TRACE(std::to_underlying(shape));
-        const auto fig = figure::xyz().scatter("Depth", x, y, z, style().marker(shape, 8));
+        const auto fig = figure::xyz().scatter("Depth", x, y, z, {.marker = shape, .marker_size = 8});
         for (bool reverse : {false, true})
         {
             ImGui::NewFrame();
@@ -422,7 +423,7 @@ TEST(Matrix, StackedPlotsShareZoomAndLegend)
 {
     using namespace plots;
     const double x[]{0, 1, 2}, y[]{0, 1, 0};
-    const auto ink = style().marker(marker::star, 5).color(rgb(173, 41, 77));
+    const auto ink = style{.color = rgb(173, 41, 77), .marker = marker::star, .marker_size = 5};
     const auto a = figure::xy().scatter("A", x, y, ink).ylim(0, 2);
     auto layout = matrix({{a}, {a}}).sharex().legend().spacing(4);
     playback view(layout);
@@ -496,7 +497,7 @@ TEST(Render, IndependentCamerasDuringPlayback)
                          .scatter("Bounds", bounds, bounds, bounds)
                          .scatter("Probe", x, y, y)
                          .color(rgb(171, 31, 57))
-                         .animate(t, 5);
+                         .animate({.time = t, .seconds = 5});
     playback player(matrix(1, 2, {fig, fig}));
     ImGui::CreateContext();
     ImPlot::CreateContext();
@@ -580,27 +581,26 @@ TEST(Render, TimedAnnotationsInBothDimensions)
 {
     using namespace plots;
     const double t[]{-1, 0, 1};
-    const auto style = text_style()
-                           .size(14)
-                           .color(rgb(17, 31, 51))
-                           .background(rgb(24, 63, 89))
-                           .border(rgb(46, 19, 78))
-                           .opacity(.5f)
-                           .offset(15, -20)
-                           .arrow();
+    const auto style = text_style{.color = rgb(17, 31, 51),
+                                  .background = rgb(24, 63, 89),
+                                  .border = rgb(46, 19, 78),
+                                  .size = 14,
+                                  .offset = {15, -20},
+                                  .opacity = .5f,
+                                  .arrow = true};
     const auto a = figure::xy()
                        .line("A", t, t)
                        .xlim(-1, 1)
                        .ylim(-1, 1)
-                       .annotate(annotation(0, 0, "Event", style).from(0))
-                       .animate(t, 4);
+                       .annotate(note<2>{.text = "Event", .x = 0, .y = 0, .from = 0, .style = style})
+                       .animate({.time = t, .seconds = 4});
     const auto b = figure::xyz()
                        .line("B", t, t, t)
                        .xlim(-1, 1)
                        .ylim(-1, 1)
                        .zlim(-1, 1)
-                       .annotate(annotation(0, 0, 0, "Event", style).until(0))
-                       .animate(t, 4);
+                       .annotate(note<3>{.text = "Event", .x = 0, .y = 0, .z = 0, .until = 0, .style = style})
+                       .animate({.time = t, .seconds = 4});
     playback player(matrix(1, 2, {a, b}), {.playback = true});
     ImGui::CreateContext();
     ImPlot::CreateContext();
@@ -658,21 +658,22 @@ TEST(Render, ResearchSessionAndSharedPresentation)
     const double x[]{-1, 0, 1}, y[]{1, 10, 100};
     const auto points = point_style{
         .fills = {red, green, blue}, .edges = {white, white, white}, .sizes = {3, 5, 7}, .opacity = {1, .5f, 1}};
-    const auto ref = hline(10, "Ten", style().color(rgb(137, 73, 51)).pattern(pattern::dashed)).legend();
+    const auto ref = reference{
+        .at = 10, .label = "Ten", .style = {.color = rgb(137, 73, 51), .pattern = pattern::dashed}, .in_legend = true};
     const auto a = figure::xy()
                        .scatter(scatter("A", x, y).points(points))
                        .symlogx()
                        .logy()
                        .xlim(-2, 2)
                        .ylim(.1, 200)
-                       .xticks({-1, 0, 1}, {"L", "C", "R"})
+                       .xticks({.at = {-1, 0, 1}, .labels = {"L", "C", "R"}})
                        .hline(ref)
-                       .vline(0)
+                       .vline({.at = 0})
                        .color_by(series("Scalar", y))
-                       .colormap(turbo, true)
+                       .colormap({.palette = turbo, .reverse = true})
                        .logcolor()
-                       .colorbar(format::scientific, 2)
-                       .annotate(1, 100, "Rotated", text_style().angle(30));
+                       .colorbar({.format = scientific, .digits = 2})
+                       .annotate({.text = "Rotated", .x = 1, .y = 100, .style = {.angle = 30}});
     const auto b = figure::xyz()
                        .scatter(scatter("B", x, y, x).points(points))
                        .xlim(-2, 2)
@@ -681,12 +682,12 @@ TEST(Render, ResearchSessionAndSharedPresentation)
                        .box_scale(1, .7, 1)
                        .symlogz()
                        .invertx()
-                       .xyplane(0, style().color(rgb(19, 61, 93)).opacity(.5f))
-                       .zformat(format::scientific, 2)
-                       .yticks({0, 50, 100})
-                       .xzplane(10)
-                       .yzplane(0);
-    const auto layout = matrix(1, 2, {a, b}).legend(legend().horizontal().position(position::bottom));
+                       .xyplane({.at = 0, .style = {.color = rgb(19, 61, 93), .opacity = .5f}})
+                       .zformat({.format = scientific, .digits = 2})
+                       .yticks({.at = {0, 50, 100}})
+                       .xzplane({.at = 10})
+                       .yzplane({.at = 0});
+    const auto layout = matrix(1, 2, {a, b}).legend({.position = position::bottom, .horizontal = true});
     playback session(layout, {.zoom = false, .pan = false, .playback = true, .toolbar = true, .hover = true});
     ImGui::CreateContext();
     ImPlot::CreateContext();
@@ -808,12 +809,21 @@ TEST(Render, ArrowsFollowTheTimeStep)
     using namespace plots;
     const double t[]{0, 1}, zero[]{0, 0}, origin[]{0}, right[]{1, 0}, up[]{0, 1};
     const auto ink = rgb(173, 31, 57);
-    const auto flat = figure::xy()
-                          .quiver("Flat", t, origin, origin, right, up, {.longest = 1})
-                          .color(ink)
-                          .legend(false);
+    const auto flat =
+        figure::xy()
+            .quiver({.label = "Flat", .time = t, .x = origin, .y = origin, .u = right, .v = up, .longest = 1})
+            .color(ink)
+            .legend(false);
     const auto spatial = figure::xyz()
-                             .quiver("Space", t, origin, origin, origin, right, zero, up, {.longest = 1})
+                             .quiver({.label = "Space",
+                                      .time = t,
+                                      .x = origin,
+                                      .y = origin,
+                                      .z = origin,
+                                      .u = right,
+                                      .v = zero,
+                                      .w = up,
+                                      .longest = 1})
                              .color(ink)
                              .legend(false);
     /** Screen area covered by the arrow. */
@@ -858,7 +868,7 @@ TEST(Render, RefusesTooManyArrowsInSpace)
     const auto field = [](std::size_t count) {
         std::vector<double> x(count), one(count, 1);
         x.back() = 1;
-        return figure::xyz().quiver("Field", x, x, x, one, one, one);
+        return figure::xyz().quiver({.label = "Field", .x = x, .y = x, .z = x, .u = one, .v = one, .w = one});
     };
     EXPECT_NO_THROW(playback(matrix(1, 1, {field(4095)})));
     EXPECT_THROW(playback(matrix(1, 1, {field(4096)})), std::invalid_argument);
@@ -897,7 +907,7 @@ TEST(Render, RefusesTooManyPointsInSpace)
                              marker::plus, marker::cross, marker::vertical, marker::horizontal})
     {
         /* A hollow marker needs all of its vertices. The outline of a filled one may be left out. */
-        const auto look = style().marker(shape).hollow().color(ink);
+        const auto look = style{.color = ink, .marker = shape, .hollow = true};
         const auto draw = [&](const auto &x) { return figure::xyz().scatter("A", x, x, x, look).legend(false); };
         const int limit = largest(draw), drawn = count_ink(draw(points(limit)), ink);
         EXPECT_EQ(drawn % limit, 0) << int(shape);
@@ -912,7 +922,7 @@ TEST(Render, RefusesTooManyPointsInSpace)
 
     const auto x = points(20'000);
     EXPECT_NO_THROW(playback(matrix(1, 1, {figure::xy().scatter("Flat", x, x)}))) << "Flat plots have no limit";
-    EXPECT_NO_THROW(playback(matrix(1, 1, {figure::xyz().scatter("Few", x, x, x, style().marker_every(10))})));
+    EXPECT_NO_THROW(playback(matrix(1, 1, {figure::xyz().scatter("Few", x, x, x, {.marker_every = 10})})));
     EXPECT_THROW(playback(matrix(1, 1, {figure(line(points(16'384))), figure(line(x))})), std::invalid_argument);
 }
 
@@ -928,8 +938,9 @@ TEST(Render, TooltipDescribesTheNearestArrow)
         view.seek(1);
         return display.draw(view).TotalVtxCount;
     };
-    const auto flat = figure::xy().quiver("Flat", t, x, x, u, u);
-    const auto spatial = figure::xyz().quiver("Space", t, x, x, x, u, u, u);
+    const auto flat = figure::xy().quiver({.label = "Flat", .time = t, .x = x, .y = x, .u = u, .v = u});
+    const auto spatial =
+        figure::xyz().quiver({.label = "Space", .time = t, .x = x, .y = x, .z = x, .u = u, .v = u, .w = u});
     constexpr int text = 100; /* Vertices of a few rows of text. */
     EXPECT_GT(count_vertices(flat, true), count_vertices(flat, false) + text);
     EXPECT_GT(count_vertices(spatial, true), count_vertices(spatial, false) + text);
@@ -940,7 +951,7 @@ TEST(Render, TooltipSkipsSamplesThatAreNotDrawn)
 {
     using namespace plots;
     const double x[]{0, 1, 2};
-    playback view(matrix(1, 1, {figure::xy().line("Path", x, x, style().pattern(pattern::none)).animate(x)}),
+    playback view(matrix(1, 1, {figure::xy().line("Path", x, x, {.pattern = pattern::none}).animate({.time = x})}),
                   {.hover = true});
     view.seek(1);
     screen display;
@@ -981,7 +992,7 @@ TEST(Render, WindowShowsValuesAndMenusOnlyOnRequest)
         EXPECT_GT(buttons, plain + text) << "Settings and Reset";
         EXPECT_GT(vertices(fig, {.toolbar = true}, center, 1), buttons + text) << "The right-click menu";
     }
-    const auto moving = figure::xy().line("Moving", x, x).animate(x);
+    const auto moving = figure::xy().line("Moving", x, x).animate({.time = x});
     EXPECT_GT(vertices(moving, {.playback = true}, outside, 1), vertices(moving, {}, outside, 1) + text);
 }
 
@@ -1010,8 +1021,10 @@ TEST(Render, DrawsInsetsInTheirCorner)
         return area;
     };
     constexpr float middle = screen::size / 2;
-    const figure flat = figure::xy().line("Part", x, x).color(ink).xlim(0, 3).legend(false).animate(x, 4);
-    const figure spatial = figure::xyz().line("Part", x, x, x).color(ink).xlim(0, 3).legend(false).animate(x, 4);
+    const figure flat =
+        figure::xy().line("Part", x, x).color(ink).xlim(0, 3).legend(false).animate({.time = x, .seconds = 4});
+    const figure spatial =
+        figure::xyz().line("Part", x, x, x).color(ink).xlim(0, 3).legend(false).animate({.time = x, .seconds = 4});
     for (const auto &small : {flat, spatial})
     {
         for (const auto &fig : {figure(figure::xy().line("All", x, x).inset(small)),
@@ -1067,7 +1080,7 @@ TEST(Render, FigureHidesItsOwnParts)
     using namespace plots;
     const double x[]{0, 1};
     const auto ink = rgb(173, 31, 57);
-    const auto stars = [&] { return figure::xy().title("Title").scatter("A", x, x, style().marker(marker::star)); };
+    const auto stars = [&] { return figure::xy().title("Title").scatter("A", x, x, {.marker = marker::star}); };
     EXPECT_GT(count_ink(stars(), theme::dark.axis), 0) << "Numbers and labels";
     EXPECT_GT(count_ink(stars(), theme::dark.title), 0);
     const auto bare = stars().canvas();

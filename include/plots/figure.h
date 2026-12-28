@@ -11,8 +11,8 @@
 #include "detail/cleanup.h"
 #include "detail/range_views.h"
 #include "detail/throw_if.h"
-#include "primitives/annotation.h"
 #include "primitives/line.h"
+#include "primitives/note.h"
 #include "primitives/quiver.h"
 #include "primitives/reference.h"
 #include "primitives/scatter.h"
@@ -83,6 +83,33 @@ struct focus_target
 {
     std::size_t index;
     double radius;
+};
+
+/** Keep a moving item in view, for focus(). */
+struct focus_options
+{
+    std::string label{}; /**< The line or points to follow. */
+    double radius{};     /**< From the item to the edge of the plot, in axis units. */
+};
+
+/** The palette for color_by(). */
+struct colormap_options
+{
+    plots::palette palette{viridis};
+    bool reverse{};
+};
+
+/** Recorded times, and how long it takes to play them. */
+struct playback_options
+{
+    column time{};
+    double seconds{detail::playback_seconds};
+};
+
+/** Recorded times that are only stored. */
+struct timeline_options
+{
+    column time{};
 };
 
 /** Where a small figure goes inside the plot of another one. `share` is its part of the width and the height. */
@@ -339,9 +366,9 @@ class figure : public detail::displayable<figure>
     {
         for (const auto &[i, settings] : detail::enumerate(styles_))
         {
-            if (!settings.appearance.color())
+            if (!settings.appearance.color)
             {
-                settings.appearance.color(preset.series_color(i));
+                settings.appearance.color = preset.series_color(i);
             }
         }
     }
@@ -545,7 +572,7 @@ class figure : public detail::displayable<figure>
     view initial_{};
     std::string title_;
     lines_type lines_;
-    std::vector<detail::note> notes_;
+    std::vector<detail::anchored_text> notes_;
     std::vector<detail::guide> guides_;
     std::array<detail::axis_options, 3> options_{};
     std::array<double, 3> box_{1, 1, 1};
@@ -661,6 +688,7 @@ class figure::builder final : public figure
     /// Configure visibility and layout of the figure legend.
     builder &legend(plots::legend options)
     {
+        options.validate();
         legend_ = options;
         return legend(true);
     }
@@ -691,14 +719,14 @@ class figure::builder final : public figure
         return constrain(0, lo, hi, true);
     }
     /// Select X tick notation and precision.
-    builder &xformat(format mode, int digits = detail::default_digits::axis)
+    builder &xformat(number_options options)
     {
-        return numbers(0, mode, digits);
+        return numbers(0, options);
     }
     /// Supply ordered X tick positions and optional labels.
-    builder &xticks(std::vector<double> values, std::vector<std::string> labels = {}, bool keep = false)
+    builder &xticks(tick_options options)
     {
-        return ticks(0, {std::move(values), std::move(labels), keep});
+        return ticks(0, std::move(options));
     }
 
     /// Use symmetric logarithmic scaling on Y for signed values.
@@ -727,14 +755,14 @@ class figure::builder final : public figure
         return constrain(1, lo, hi, true);
     }
     /// Select Y tick notation and precision.
-    builder &yformat(format mode, int digits = detail::default_digits::axis)
+    builder &yformat(number_options options)
     {
-        return numbers(1, mode, digits);
+        return numbers(1, options);
     }
     /// Supply ordered Y tick positions and optional labels.
-    builder &yticks(std::vector<double> values, std::vector<std::string> labels = {}, bool keep = false)
+    builder &yticks(tick_options options)
     {
-        return ticks(1, {std::move(values), std::move(labels), keep});
+        return ticks(1, std::move(options));
     }
 
     /// Use symmetric logarithmic scaling on Z for signed values.
@@ -768,101 +796,63 @@ class figure::builder final : public figure
         return constrain(2, lo, hi, true);
     }
     /// Select Z tick notation and precision.
-    builder &zformat(format mode, int digits = detail::default_digits::axis)
+    builder &zformat(number_options options)
         requires(dimensions == 3)
     {
-        return numbers(2, mode, digits);
+        return numbers(2, options);
     }
     /// Supply ordered Z tick positions and optional labels.
-    builder &zticks(std::vector<double> values, std::vector<std::string> labels = {}, bool keep = false)
+    builder &zticks(tick_options options)
         requires(dimensions == 3)
     {
-        return ticks(2, {std::move(values), std::move(labels), keep});
+        return ticks(2, std::move(options));
     }
 
-    /// Mark a fixed X coordinate with a vertical reference line.
-    builder &vline(plots::vline line)
+    /// Draw a vertical line at a fixed X coordinate.
+    builder &vline(reference line)
         requires(dimensions == 2)
     {
-        return guide(std::move(line).data());
+        return guide(0, std::move(line));
     }
-    /// Mark a fixed X coordinate with a vertical reference line.
-    builder &vline(double value, std::string label = {}, plots::style ink = {})
+    /// Draw a horizontal line at a fixed Y coordinate.
+    builder &hline(reference line)
         requires(dimensions == 2)
     {
-        return vline(plots::vline(value, std::move(label), ink));
-    }
-    /// Mark a fixed X coordinate with a vertical reference line.
-    builder &vline(double value, plots::style ink)
-        requires(dimensions == 2)
-    {
-        return vline(plots::vline(value, ink));
-    }
-
-    /// Mark a fixed Y coordinate with a horizontal reference line.
-    builder &hline(plots::hline line)
-        requires(dimensions == 2)
-    {
-        return guide(std::move(line).data());
-    }
-    /// Mark a fixed Y coordinate with a horizontal reference line.
-    builder &hline(double value, std::string label = {}, plots::style ink = {})
-        requires(dimensions == 2)
-    {
-        return hline(plots::hline(value, std::move(label), ink));
-    }
-    /// Mark a fixed Y coordinate with a horizontal reference line.
-    builder &hline(double value, plots::style ink)
-        requires(dimensions == 2)
-    {
-        return hline(plots::hline(value, ink));
+        return guide(1, std::move(line));
     }
 
     /// Mark the plane at a fixed X coordinate.
-    builder &yzplane(double value, plots::style ink = {})
+    builder &yzplane(plane surface)
         requires(dimensions == 3)
     {
-        return guide({0, value, {}, ink});
+        return guide(0, {.at = surface.at, .style = surface.style});
     }
     /// Mark the plane at a fixed Y coordinate.
-    builder &xzplane(double value, plots::style ink = {})
+    builder &xzplane(plane surface)
         requires(dimensions == 3)
     {
-        return guide({1, value, {}, ink});
+        return guide(1, {.at = surface.at, .style = surface.style});
     }
     /// Mark the plane at a fixed Z coordinate.
-    builder &xyplane(double value, plots::style ink = {})
+    builder &xyplane(plane surface)
         requires(dimensions == 3)
     {
-        return guide({2, value, {}, ink});
+        return guide(2, {.at = surface.at, .style = surface.style});
     }
 
     /** Add a label independently of series, legends and axis fitting. */
-    builder &annotate(annotation<dimensions> label)
+    builder &annotate(note<dimensions> text)
     {
+        auto label = detail::anchor(std::move(text));
         for (int i = 0; i < dimensions; ++i)
         {
             if (axes_[i].logarithmic())
             {
-                label.data().check_positive(i);
+                label.check_positive(i);
             }
         }
-        notes_.push_back(std::move(label).data());
+        notes_.push_back(std::move(label));
         return *this;
-    }
-
-    /// Attach a text label at the supplied data coordinates.
-    builder &annotate(double x, double y, std::string text, text_style appearance = {})
-        requires(dimensions == 2)
-    {
-        return annotate(annotation(x, y, std::move(text), appearance));
-    }
-
-    /// Attach a text label at the supplied data coordinates.
-    builder &annotate(double x, double y, double z, std::string text, text_style appearance = {})
-        requires(dimensions == 3)
-    {
-        return annotate(annotation(x, y, z, std::move(text), appearance));
     }
 
     /** Explicit labels override inherited names and units in either call order. */
@@ -1039,102 +1029,34 @@ class figure::builder final : public figure
     }
 
     /**
-     * Draw a vector field as arrows.
+     * Draw a vector field as arrows, from one array per coordinate or from containers of points.
      *
-     *   quiver("Gravity", x, y, ax, ay)        arrows that stand still
-     *   quiver("Gravity", time, x, y, ax, ay)  arrows that change with time
-     *
-     * x and y are the starting points, u and v the directions. With a time, u and v hold every arrow
-     * of the first time step, then every arrow of the second one, and so on. The positions are given
-     * once if the arrows do not move, and otherwise in the same order as u and v.
-     *
-     * The time also starts the playback. Call animate() afterward to change its duration. A zero or
-     * missing (NaN) vector draws no arrow. The arrows need linear axes that share a unit.
+     * A time also starts the playback. Call animate() afterward to change its duration. A zero or missing
+     * (NaN) vector draws no arrow. The arrows need linear axes that share a unit.
      */
-    builder &quiver(std::string label, samples x, samples y, samples u, samples v, arrows options = {})
-        requires(dimensions == 2)
+    builder &quiver(vector_field<dimensions> field)
     {
-        return quiver(std::move(label), samples{}, x, y, u, v, options);
+        std::array<series, 3> positions{field.x.data, field.y.data}, vectors{field.u.data, field.v.data};
+        if constexpr (dimensions == 3)
+        {
+            positions[2] = field.z.data;
+            vectors[2] = field.w.data;
+        }
+        return add_arrows(std::move(field.label), std::move(field.time.data), std::move(positions), std::move(vectors),
+                          {field.length, field.longest});
     }
 
-    /// Draw arrows that change with time. The arrays are copied.
-    builder &quiver(std::string label, samples time, samples x, samples y, samples u, samples v, arrows options = {})
-        requires(dimensions == 2)
+    /// Draw a vector field from containers of points and vectors.
+    builder &quiver(vector_points<dimensions> field)
     {
-        return add_arrows(std::move(label), series("Time", time), {series("", x), series("", y)},
-                          {series("", u), series("", v)}, options);
-    }
-
-    /// Draw arrows from named series, which share their samples and label the axes.
-    builder &quiver(std::string label, series x, series y, series u, series v, arrows options = {})
-        requires(dimensions == 2)
-    {
-        return quiver(std::move(label), series{}, std::move(x), std::move(y), std::move(u), std::move(v), options);
-    }
-
-    /// Draw arrows that change with time from named series, which share their samples.
-    builder &quiver(std::string label, series time, series x, series y, series u, series v, arrows options = {})
-        requires(dimensions == 2)
-    {
-        return add_arrows(std::move(label), std::move(time), {std::move(x), std::move(y)},
-                          {std::move(u), std::move(v)}, options);
-    }
-
-    /// Draw arrows in space. The arrays are copied.
-    builder &quiver(std::string label, samples x, samples y, samples z, samples u, samples v, samples w,
-                    arrows options = {})
-        requires(dimensions == 3)
-    {
-        return quiver(std::move(label), samples{}, x, y, z, u, v, w, options);
-    }
-
-    /// Draw arrows in space that change with time. The arrays are copied.
-    builder &quiver(std::string label, samples time, samples x, samples y, samples z, samples u, samples v,
-                    samples w, arrows options = {})
-        requires(dimensions == 3)
-    {
-        return add_arrows(std::move(label), series("Time", time), {series("", x), series("", y), series("", z)},
-                          {series("", u), series("", v), series("", w)}, options);
-    }
-
-    /// Draw arrows in space from named series, which share their samples and label the axes.
-    builder &quiver(std::string label, series x, series y, series z, series u, series v, series w,
-                    arrows options = {})
-        requires(dimensions == 3)
-    {
-        return quiver(std::move(label), series{}, std::move(x), std::move(y), std::move(z), std::move(u),
-                      std::move(v), std::move(w), options);
-    }
-
-    /// Draw arrows in space that change with time from named series, which share their samples.
-    builder &quiver(std::string label, series time, series x, series y, series z, series u, series v, series w,
-                    arrows options = {})
-        requires(dimensions == 3)
-    {
-        return add_arrows(std::move(label), std::move(time), {std::move(x), std::move(y), std::move(z)},
-                          {std::move(u), std::move(v), std::move(w)}, options);
-    }
-
-    /// Draw arrows from containers of points and vectors, such as std::vector<vec2>.
-    template <detail::coordinate_range<dimensions> Positions, detail::coordinate_range<dimensions> Vectors>
-    builder &quiver(std::string label, const Positions &positions, const Vectors &vectors, arrows options = {})
-    {
-        return quiver(std::move(label), samples{}, positions, vectors, options);
-    }
-
-    /// Draw arrows that change with time from containers of points and vectors.
-    template <detail::coordinate_range<dimensions> Positions, detail::coordinate_range<dimensions> Vectors>
-    builder &quiver(std::string label, samples time, const Positions &positions, const Vectors &vectors,
-                    arrows options = {})
-    {
-        return add_arrows(std::move(label), series("Time", time), detail::split_axes<dimensions>(positions),
-                          detail::split_axes<dimensions>(vectors), options);
+        return add_arrows(std::move(field.label), std::move(field.time.data), std::move(field.positions.axes),
+                          std::move(field.vectors.axes), {field.length, field.longest});
     }
 
     /** Override the most recently added item or group in this figure only. */
     builder &style(const plots::style &overrides)
     {
-        detail::throw_if(last().front().arrows && (overrides.marker() || overrides.pattern()),
+        detail::throw_if(last().front().arrows && (overrides.marker || overrides.pattern),
                          "Arrows have no markers or dashes");
         for (auto &settings : last())
         {
@@ -1146,7 +1068,7 @@ class figure::builder final : public figure
     /// Set a uniform color on the most recently added dataset or group.
     builder &color(rgb value)
     {
-        return style(plots::style{}.color(value));
+        return style({.color = value});
     }
 
     /** Apply point channels to the last item or group, after checking every member. */
@@ -1192,24 +1114,23 @@ class figure::builder final : public figure
         return *this;
     }
 
-    /// Select the marker shape and optional radius for the last dataset or group.
+    /// Select the marker shape for the last dataset or group.
     builder &marker(plots::marker value)
     {
-        return style(plots::style{}.marker(value));
-    }
-
-    /// Select the marker shape and optional radius for the last dataset or group.
-    builder &marker(plots::marker value, float size)
-    {
-        return style(plots::style{}.marker(value, size));
+        return style({.marker = value});
     }
 
     /// Choose the shared scalar palette and its direction.
-    builder &colormap(palette value, bool reverse = false)
+    builder &colormap(colormap_options options)
     {
-        palette_ = value;
-        reverse_ = reverse;
+        palette_ = options.palette;
+        reverse_ = options.reverse;
         return *this;
+    }
+    /// Choose the shared scalar palette.
+    builder &colormap(palette value)
+    {
+        return colormap({.palette = value});
     }
 
     /// Map positive scalar values through a logarithmic color scale.
@@ -1231,11 +1152,9 @@ class figure::builder final : public figure
         return *this;
     }
     /// Configure the visible scalar scale and its numeric formatting.
-    builder &colorbar(format mode = format::general, int digits = detail::default_digits::colorbar)
+    builder &colorbar(number_options options = {})
     {
-        const detail::tick_format next{mode, digits};
-        next.validate();
-        color_format_ = next;
+        color_format_ = detail::checked_format(options, detail::default_digits::colorbar);
         bar_ = true;
         return *this;
     }
@@ -1248,9 +1167,9 @@ class figure::builder final : public figure
     }
 
     /// Retain recorded epochs without starting playback.
-    builder &timeline(series epochs)
+    builder &timeline(timeline_options options)
     {
-        timeline_ = std::move(epochs);
+        timeline_ = std::move(options.time.data);
         return *this;
     }
 
@@ -1262,42 +1181,39 @@ class figure::builder final : public figure
             return *this;
         }
         detail::throw_if(timeline_.empty(), "Supply timestamps for this figure");
-        return animate(timeline_);
+        return animate({.time = timeline_});
     }
 
-    /** Play the supplied timestamps over a duration in wall seconds. */
-    builder &animate(samples times, double seconds = detail::playback_seconds)
+    /** Play the recorded times. A line then shows its samples up to the current time. */
+    builder &animate(playback_options options)
     {
-        check_clock(times, seconds);
-        assign_clock(series("", times), seconds);
-        return *this;
-    }
-
-    /** Reuse the same timestamps for plotted coordinates and playback. */
-    builder &animate(std::same_as<series> auto times, double seconds = detail::playback_seconds)
-    {
-        check_clock(times.values(), seconds);
-        assign_clock(std::move(times), seconds);
+        const auto &[time, seconds] = options;
+        check_clock(time.data.values(), seconds);
+        assign_clock(time.data, seconds);
         return *this;
     }
 
     /** Follow an endpoint without changing the plotted coordinates. */
-    builder &focus(const std::string &label, double radius)
+    builder &focus(const focus_options &options)
     {
-        set_focus(label, radius);
+        set_focus(options.label, options.radius);
         return *this;
     }
 
   private:
     /// Add arrows to a copy first, so that a rejected clock leaves the figure unchanged.
-    builder &add_arrows(std::string label, series time, std::array<series, 3> positions,
-                        std::array<series, 3> vectors, const arrows &options)
+    builder &add_arrows(std::string label, series time, std::array<series, 3> positions, std::array<series, 3> vectors,
+                        const detail::arrow_options &options)
     {
         detail::throw_if(!detail::valid_label(label), "Use a nonempty series label without ## or nulls");
         auto &[x, y, z] = positions;
         const auto data = std::make_shared<const detail::curve>(
             detail::curve{std::move(label), std::move(x), std::move(y), std::move(z)});
         const auto steps = std::max(time.size(), 1uz);
+        if (time.name().empty() && !time.empty())
+        {
+            time = time.named("Time");
+        }
         auto field = std::make_shared<const detail::arrow_field>(data, std::move(vectors), steps, options);
         auto next = *this;
         next.append(data, {detail::primitive::quiver, {}, {}, std::move(field)});
@@ -1319,7 +1235,7 @@ class figure::builder final : public figure
         }
         if (times_.empty())
         {
-            animate(std::move(time));
+            animate({.time = std::move(time)});
             return;
         }
         detail::throw_if(!detail::same_clock(times(), time.values()), "Arrows need the timestamps of this figure");
@@ -1339,12 +1255,16 @@ class figure::builder final : public figure
         return *this;
     }
 
-    /// Add a reference after checking its coordinate against the selected scale.
-    builder &guide(detail::guide line)
+    /// Add a line or plane after checking its coordinate against the selected scale.
+    builder &guide(std::size_t axis, reference line)
     {
-        detail::throw_if(!std::isfinite(line.value) || (axes_[line.axis].logarithmic() && line.value <= 0),
-                         "Invalid reference coordinate");
-        guides_.push_back(std::move(line));
+        const auto &[at, label, ink, in_legend] = line;
+        detail::throw_if(!at || !std::isfinite(*at) || (axes_[axis].logarithmic() && *at <= 0),
+                         "A reference needs a finite coordinate, such as .at = 2, and a positive one on a log axis");
+        detail::throw_if(label.contains('\0') || (in_legend && label.empty()),
+                         "Name a reference with .label before adding it to the legend");
+        ink.validate();
+        guides_.push_back({axis, *at, label, ink, in_legend});
         return *this;
     }
 
@@ -1379,19 +1299,18 @@ class figure::builder final : public figure
     }
 
     /// Store validated tick notation and precision for one coordinate.
-    builder &numbers(std::size_t i, format mode, int digits)
+    builder &numbers(std::size_t i, number_options options)
     {
-        const detail::tick_format next{mode, digits};
-        next.validate();
-        options_[i].numbers = next;
+        options_[i].numbers = detail::checked_format(options, detail::default_digits::axis);
         return *this;
     }
 
     /// Own tick positions and labels so their renderer pointers remain stable.
-    builder &ticks(std::size_t i, detail::tick_set next)
+    builder &ticks(std::size_t i, tick_options options)
     {
-        next.validate(axes_[i].logarithmic());
-        auto data = std::make_shared<detail::tick_set>(std::move(next));
+        auto &[at, labels, keep] = options;
+        auto data = std::make_shared<detail::tick_set>(std::move(at), std::move(labels), keep);
+        data->validate(axes_[i].logarithmic());
         data->index_labels();
         options_[i].ticks = std::move(data);
         return *this;
@@ -1564,12 +1483,14 @@ class matrix : public detail::displayable<matrix>
         {
             return *this;
         }
-        return animate(clock);
+        return animate({.time = clock});
     }
 
     /// Validate every pane before installing one immutable playback clock.
-    matrix &animate(std::same_as<series> auto clock, double seconds = detail::playback_seconds)
+    matrix &animate(playback_options options)
     {
+        const auto &[time, seconds] = options;
+        const auto &clock = time.data;
         detail::throw_if(figures_.empty(), "No panes to animate");
         for (const auto &fig : figures_)
         {
@@ -1580,12 +1501,6 @@ class matrix : public detail::displayable<matrix>
             fig.assign_clock(clock, seconds);
         }
         return *this;
-    }
-
-    /// Supply a numerical clock in the same coordinate order as the pane samples.
-    matrix &animate(samples times, double seconds = detail::playback_seconds)
-    {
-        return animate(series("", times), seconds);
     }
 
     /// Return the number of layout rows.
@@ -1688,8 +1603,9 @@ class matrix : public detail::displayable<matrix>
         return legend_options_;
     }
     /// Share a single interactive legend across matching pane labels.
-    matrix &legend(plots::legend options) noexcept
+    matrix &legend(plots::legend options)
     {
+        options.validate();
         legend_options_ = options;
         return legend();
     }

@@ -30,7 +30,7 @@ std::string error_of(auto call)
 }
 
 const std::vector<double> many(20'000, 1);
-const plots::figure noted = plots::figure::xy().line("A", many, many).annotate(1, 1, "Here");
+const plots::figure noted = plots::figure::xy().line("A", many, many).annotate({.text = "Here", .x = 1, .y = 1});
 const plots::figure large = plots::figure::xyz().line("B", many, many, many);
 
 /** Both namespaces have the same functions, so an alias or a using-declaration can stand for either one. */

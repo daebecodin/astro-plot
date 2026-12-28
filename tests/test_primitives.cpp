@@ -8,7 +8,7 @@ namespace
 {
 using namespace plots;
 constexpr double t[]{0, 1, 2}, x[]{1, 3, 5}, y[]{2, 4, 8}, short_x[]{1, 2};
-constexpr auto stroke = style().color(rgb(10, 50, 190)).width(2).marker(marker::down, 5);
+constexpr auto stroke = style{.color = rgb(10, 50, 190), .width = 2, .marker = marker::down, .marker_size = 5};
 const series time("Time", t, "s"), energy("Energy", y, "J", stroke);
 
 template <class Fig, class Item>
@@ -27,19 +27,19 @@ static_assert(!accepts_scatter<figure::builder<3>, cloud>);
 
 TEST(Primitives, ConstructorStylesMergeWithoutMutatingSeries)
 {
-    const auto item = line(time, energy, style().width(3));
+    const auto item = line(time, energy, style{.width = 3});
     auto fig = figure::xy().line(item).color(red);
     auto other = figure::xy().line(time, energy);
     const auto &appearance = fig.styles().front().appearance;
-    EXPECT_EQ(appearance.color(), red);
-    EXPECT_EQ(appearance.width(), 3);
-    EXPECT_EQ(appearance.marker(), marker::down);
+    EXPECT_EQ(appearance.color, red);
+    EXPECT_EQ(appearance.width, 3);
+    EXPECT_EQ(appearance.marker, marker::down);
     EXPECT_EQ(fig.title(), "Energy vs Time");
     EXPECT_EQ(fig.lines().front()->y.values().data(), energy.values().data());
     const auto &inherited = other.styles().front().appearance;
-    EXPECT_EQ(inherited.width(), 2);
-    EXPECT_EQ(inherited.color(), stroke.color());
-    EXPECT_EQ(energy.appearance().width(), 2);
+    EXPECT_EQ(inherited.width, 2);
+    EXPECT_EQ(inherited.color, stroke.color);
+    EXPECT_EQ(energy.appearance().width, 2);
     EXPECT_EQ(fig.lines().front(), item.data());
 }
 
@@ -56,7 +56,7 @@ TEST(Primitives, IndependentScatterAndDirectCallsShareBehavior)
     const auto &[other, overrides, field, vectors] = direct.styles().back();
     EXPECT_EQ(kind, detail::primitive::scatter);
     EXPECT_EQ(kind, other);
-    EXPECT_EQ(appearance.width(), overrides.width());
+    EXPECT_EQ(appearance.width, overrides.width);
     ASSERT_TRUE(mapped && field);
     EXPECT_EQ(mapped->field.values().data(), time.values().data());
     fig.color(blue);
@@ -67,15 +67,15 @@ TEST(Primitives, IndependentScatterAndDirectCallsShareBehavior)
 
 TEST(Primitives, StyledSeriesAndSharedAxis)
 {
-    const series a("A", x, stroke), b("B", y, style().color(orange));
-    auto fig = figure::xy().scatter(time, group("Position", {a, b}), style().opacity(.5f));
+    const series a("A", x, stroke), b("B", y, style{.color = orange});
+    auto fig = figure::xy().scatter(time, group("Position", {a, b}), {.opacity = .5f});
     const auto &first = fig.styles().front();
     const auto &second = fig.styles().back();
     EXPECT_EQ(first.kind, detail::primitive::scatter);
-    EXPECT_EQ(first.appearance.color(), stroke.color());
-    EXPECT_EQ(second.appearance.color(), orange);
-    EXPECT_EQ(first.appearance.opacity(), .5f);
-    EXPECT_EQ(second.appearance.opacity(), .5f);
+    EXPECT_EQ(first.appearance.color, stroke.color);
+    EXPECT_EQ(second.appearance.color, orange);
+    EXPECT_EQ(first.appearance.opacity, .5f);
+    EXPECT_EQ(second.appearance.opacity, .5f);
     EXPECT_EQ(fig.title(), "Position vs Time");
 }
 
@@ -95,7 +95,7 @@ TEST(Primitives, ValidateBeforeDrawing)
 TEST(IndependentGroups, BenchmarkCurvesHaveIndependentSamplesAndStyles)
 {
     const plots::line a("A", x, y, stroke);
-    auto b = line("B", short_x, short_x, style().color(gray).marker(marker::diamond));
+    auto b = line("B", short_x, short_x, style{.color = gray, .marker = marker::diamond});
     const auto runs = group("Integrators", {a, b});
     auto fig = figure::xy().line(runs).loglog().xlabel("Error").ylabel("Runtime (s)");
     EXPECT_EQ(fig.lines().size(), 2u);
@@ -103,17 +103,17 @@ TEST(IndependentGroups, BenchmarkCurvesHaveIndependentSamplesAndStyles)
     EXPECT_EQ(fig.lines()[1], b.data());
     const auto &first = fig.styles().front();
     const auto &second = fig.styles().back();
-    EXPECT_EQ(first.appearance.marker(), marker::down);
-    EXPECT_EQ(second.appearance.marker(), marker::diamond);
-    EXPECT_EQ(second.appearance.color(), gray);
+    EXPECT_EQ(first.appearance.marker, marker::down);
+    EXPECT_EQ(second.appearance.marker, marker::diamond);
+    EXPECT_EQ(second.appearance.color, gray);
     EXPECT_THROW(fig.color_by(time), std::invalid_argument);
     EXPECT_FALSE(first.mapped || second.mapped);
-    EXPECT_THROW(fig.animate(time), std::invalid_argument);
+    EXPECT_THROW(fig.animate({.time = time}), std::invalid_argument);
     fig.color(orange);
-    EXPECT_EQ(first.appearance.color(), orange);
-    EXPECT_EQ(second.appearance.color(), orange);
+    EXPECT_EQ(first.appearance.color, orange);
+    EXPECT_EQ(second.appearance.color, orange);
     auto copy = figure::xy().line(runs);
-    EXPECT_EQ(copy.styles().back().appearance.color(), gray);
+    EXPECT_EQ(copy.styles().back().appearance.color, gray);
 }
 
 TEST(IndependentGroups, MappedSpatialScatterPreservesFields)
@@ -121,7 +121,7 @@ TEST(IndependentGroups, MappedSpatialScatterPreservesFields)
     auto a = scatter("A", t, x, y, stroke).color_by(time);
     auto b = scatter("B", short_x, short_x, short_x).color_by(series("Time", short_x, "s"));
     const auto clouds = group("Clouds", std::vector{a, b});
-    auto fig = figure::xyz().scatter(clouds, style().opacity(.8f)).colorbar().focus("B", 1);
+    auto fig = figure::xyz().scatter(clouds, {.opacity = .8f}).colorbar().focus({.label = "B", .radius = 1});
     const auto colors = fig.color_axis();
     EXPECT_EQ(colors.label, "Time (s)");
     ASSERT_TRUE(colors.range);
@@ -129,7 +129,7 @@ TEST(IndependentGroups, MappedSpatialScatterPreservesFields)
     EXPECT_EQ(lo, 0);
     EXPECT_EQ(hi, 2);
     const auto &item = fig.styles().back();
-    EXPECT_EQ(item.appearance.opacity(), .8f);
+    EXPECT_EQ(item.appearance.opacity, .8f);
     EXPECT_TRUE(item.mapped);
     EXPECT_THROW(figure::xy().scatter(clouds), std::invalid_argument);
     EXPECT_THROW(figure::xyz().line(clouds), std::invalid_argument);
@@ -155,7 +155,7 @@ TEST(IndependentGroups, RejectInvalidGroupsAtomically)
     auto plain = figure::xy();
     EXPECT_THROW(plain.line(mixed), std::invalid_argument);
     EXPECT_TRUE(plain.lines().empty());
-    plain.line(mixed, style().color(black));
+    plain.line(mixed, {.color = black});
     EXPECT_FALSE(plain.color_axis().range);
 }
 } // namespace

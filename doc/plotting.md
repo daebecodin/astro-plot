@@ -41,9 +41,9 @@ int main()
 
 This opens one figure titled **Energy vs Time** in the browser. Its axes read **Time (s)** and
 **Energy (J)**. The legend lists **Kinetic**, **Potential** and **Total**.
-All three curves share the same time buffer. Use `.animate(time, 8)` to reuse
+All three curves share the same time buffer. Use `.animate({.time = time, .seconds = 8})` to reuse
 it for playback as well. Each curve remains individually selectable by name
-with `.focus("Kinetic", 2)`.
+with `.focus({.label = "Kinetic", .radius = 2})`.
 
 Each group needs a name and at least one member with a unique nonempty legend
 name. A group of series requires equal sample counts and identical unit symbols.
@@ -63,19 +63,23 @@ without copying the samples: `plots::series("Energy", std::move(values), "J")`.
 
 ## Reusable styles
 
-Pass a reusable [style](../include/plots/config/style.h) as the last argument to a series,
-line or scatter constructor. The final coordinate supplies the default style.
+A [style](../include/plots/config/style.h) is a list of named fields, as in `{.color = plots::red, .width = 4}`.
+Leave out what should stay as it is, and keep the rest in the order of the table in that file. Pass it as the last
+argument to a series, line or scatter, or name it once and reuse it. The final coordinate supplies the default style.
 A dataset can override individual properties, and a figure can override them
 again without changing the original. Numerical buffers stay shared.
 
 ```cpp
 const double t[]{0, 1, 2}, a[]{2, 4, 3}, b[]{3, 2, 1};
-const auto reference = plots::style()
-    .color(plots::rgb(70, 90, 140))
-    .width(2)
-    .opacity(0.8f)
-    .marker(plots::marker::down, 5)
-    .marker_color(plots::black);
+const plots::style reference{
+    .color = plots::rgb(70, 90, 140),
+    .width = 2,
+    .opacity = 0.8f,
+    .marker = plots::marker::down,
+    .marker_size = 5,
+    .marker_fill = plots::black,
+    .marker_edge = plots::black,
+};
 
 const plots::series time("Time", t, "s");
 const plots::series ref("Reference", a, "J", reference);
@@ -95,17 +99,19 @@ mapping. A separate marker color overrides the mapping for markers only.
 ### Stroke presets and marker controls
 
 ```cpp
-const auto observations = plots::style()
-    .color(plots::black)
-    .pattern(plots::pattern::dashed)
-    .width(2)
-    .marker(plots::marker::diamond, 5)
-    .marker_fill(plots::white)
-    .marker_edge(plots::black)
-    .marker_width(1.5f)
-    .marker_opacity(.9f)
-    .marker_every(10)
-    .marker_offset(2);
+const plots::style observations{
+    .color = plots::black,
+    .width = 2,
+    .pattern = plots::pattern::dashed,
+    .marker = plots::marker::diamond,
+    .marker_size = 5,
+    .marker_fill = plots::white,
+    .marker_edge = plots::black,
+    .marker_width = 1.5f,
+    .marker_opacity = .9f,
+    .marker_every = 10,
+    .marker_offset = 2,
+};
 ```
 
 Pass this style as the final argument of a line to draw a dashed black curve
@@ -169,10 +175,19 @@ each [line](../include/plots/primitives/line.h) with its own coordinates, then g
 ```cpp
 const double error_a[]{1e-8, 1e-6, 1e-4}, seconds_a[]{8, 2, 0.5};
 const double error_b[]{1e-9, 1e-5}, seconds_b[]{10, 1};
-const auto dark = plots::style().color(plots::black)
-    .pattern(plots::pattern::dashed).marker(plots::marker::down, 5);
-const auto light = plots::style().color(plots::gray)
-    .pattern(plots::pattern::solid).marker(plots::marker::diamond, 5).hollow();
+const plots::style dark{
+    .color = plots::black,
+    .pattern = plots::pattern::dashed,
+    .marker = plots::marker::down,
+    .marker_size = 5,
+};
+const plots::style light{
+    .color = plots::gray,
+    .pattern = plots::pattern::solid,
+    .marker = plots::marker::diamond,
+    .marker_size = 5,
+    .hollow = true,
+};
 
 const plots::line a("Method A", error_a, seconds_a, dark);
 const plots::line b("Method B", error_b, seconds_b, light);
@@ -213,7 +228,7 @@ std::vector<double> strength;     // one value per vector
 // ... fill them with your data
 
 auto fig = plots::figure::xy()
-    .quiver("Gravity", time, points, pull)
+    .quiver({.label = "Gravity", .time = time, .positions = points, .vectors = pull})
     .color_by({"Acceleration", strength}).logcolor().colorbar()
     .line("A", xa, ya)
     .equal();
@@ -221,19 +236,19 @@ auto fig = plots::figure::xy()
 
 | Data | 2D | 3D |
 |---|---|---|
-| Containers of points | `quiver(name, points, vectors)` | the same call |
-| One array per axis | `quiver(name, x, y, u, v)` | `quiver(name, x, y, z, u, v, w)` |
-| Changing with time | `quiver(name, time, ...)` | `quiver(name, time, ...)` |
+| Containers of points | `.positions`, `.vectors` | the same fields |
+| One array per axis | `.x`, `.y`, `.u`, `.v` | `.x`, `.y`, `.z`, `.u`, `.v`, `.w` |
+| Changing with time | also `.time` | also `.time` |
 
-- **Order:** `vectors` holds every arrow of the first time step, then every arrow of the second one,
+- **Order:** `.vectors` holds every arrow of the first time step, then every arrow of the second one,
   and so on. Give the points once if they do not move, and otherwise in the same order.
 - **Containers or arrays:** both end up in the same storage, so playback is equally fast. A
   container is copied once while the figure is built. Named series are shared without a copy.
-- **Playback:** the time starts it, and `.animate(time, seconds)` changes the duration. Lines in the
+- **Playback:** the time starts it, and `.animate({.time = time, .seconds = 8})` changes the duration. Lines in the
   figure need one sample per time step. A field without a time stands still while the lines play.
 - **Length:** all arrows are equally long and show only the direction. Use `.color_by()` for the
-  strength. `{.mode = plots::arrow_length::proportional}` as the last argument shows it as length,
-  and `{.longest = 0.5}` sets the longest arrow in axis units.
+  strength. `.length = plots::arrow_length::proportional` shows it as length, and `.longest = 0.5` sets
+  the longest arrow in axis units.
 - **Missing arrows:** a zero or NaN vector draws nothing, and its color value is ignored.
 - **Limits:** the axes must be linear and should share a unit. Markers, dashes, `.points()`,
   `.size_by()` and `.tooltip()` do not apply to arrows. ImPlot draws up to 4095 arrows in a 3D
@@ -253,10 +268,10 @@ const plots::series speed("Speed", v, "km/s");
 
 auto orbit = plots::figure::xy()
     .line(x, y)
-    .scatter("Samples", xs, ys).marker(plots::marker::diamond, 5)
+    .scatter("Samples", xs, ys).style({.marker = plots::marker::diamond, .marker_size = 5})
     .color_by(speed).colormap(plots::viridis).clim(25, 35).colorbar()
     .equal();
-plots::implot::show(orbit); // Plotly cannot color points by a value yet
+plots::plotly::show(orbit);
 ```
 
 The path is orange. The diamonds show speed using the **Speed (km/s)** scale.
@@ -266,7 +281,7 @@ Use distinct legend names for overlaid items. RGB channels are integers from
 - `.color(plots::red)` or `.color_by(speed)` styles the last line, scatter or
   entire group in this figure. The last color choice wins. Each mapped series
   must have one finite scalar per point and share the same unit label.
-- `.marker(shape, radius)` sets the radius in pixels and marks every visible
+- `.style({.marker = plots::marker::star, .marker_size = 5})` sets the radius in pixels and marks every visible
   sample. By default scatter shows circles and an animated line marks
   only its current endpoint.
 - `.colormap()`, `.clim()` and `.colorbar()` configure the whole figure.
@@ -373,7 +388,7 @@ auto evolution = plots::matrix({
 - `.legend()` displays a single legend. A click toggles every series with
   the same label. Its first occurrence supplies the swatch. Reuse a style
   for each body to keep its appearance consistent across figures.
-- `.spacing(pixels)` sets both horizontal and vertical gaps.
+- `.spacing` sets both horizontal and vertical gaps, in pixels.
 
 ### Display and playback
 
@@ -387,9 +402,9 @@ int main()
     const double y[]{0, 1, 0, -1};
 
     auto path = plots::figure::xy().title("Path")
-        .line("A", x, y).animate(t, 8).focus("A", 2);
+        .line("A", x, y).animate({.time = t, .seconds = 8}).focus({.label = "A", .radius = 2});
     auto curve = plots::figure::xyz().title("Space and time")
-        .line("A", x, y, t).animate(t, 8);
+        .line("A", x, y, t).animate({.time = t, .seconds = 8});
 
     plots::implot::show(plots::matrix({path, curve})); // Plotly has no focus yet
 }
@@ -402,7 +417,7 @@ Playback works the same in both backends:
 
 | What you want | Call |
 |---|---|
-| Play the figure over 8 seconds | `.animate(time, 8)` on the figure |
+| Play the figure over 8 seconds | `.animate({.time = time, .seconds = 8})` on the figure |
 | A play button, a slider and the time | `.show({.playback = true})` |
 | A picture of the middle of the recording | `.save({.file = "half", .fraction = .5})` |
 
@@ -509,11 +524,12 @@ the figure, the call throws `std::invalid_argument`, so a program can catch it a
 
 ### Interaction signatures
 
-- `animate(times, seconds = 10)` plays the stored sequence
-  over the requested wall duration. Pass a span or named dataset. Timestamps must be finite and strictly increasing.
+- `animate({.time = times, .seconds = 10})` plays the stored sequence over the requested wall duration, or over
+  10 seconds without `.seconds`. The times are a named series, an array or a `std::vector<double>`. They must be
+  finite and strictly increasing.
   Every plotted series in the figure uses that schedule. The matrix shares elapsed playback
   seconds. Use matching time domains and durations to synchronize scientific epochs.
-- `focus(label, radius)` selects one existing
+- `focus({.label = "Earth", .radius = 2})` selects one existing
   line when building the figure. The view follows its current endpoint with a
   half-width in axis units. A static plot uses its last sample. Coordinates stay
   in the original frame.
@@ -552,28 +568,39 @@ figures using `.fit()`. Explicit limits and the radius set by `.focus()` stay fi
 
 ### Annotations
 
-Use `annotate(x, y, text, style)` or `annotate(x, y, z, text, style)` for a
-fixed data coordinate. The style is optional. Pass a reusable
-[`plots::annotation`](../include/plots/primitives/annotation.h) to mark the same event in multiple
-figures or restrict when it appears.
+`annotate({.text = "Here", .x = 1, .y = 2})` writes text at a point, with `.z` in 3D. `.from` and `.until`
+restrict when it appears, and `.style` changes its look. Name a [`plots::note`](../include/plots/primitives/note.h)
+to mark the same event in several figures.
 
 ```cpp
-const auto event = plots::text_style()
-    .color(plots::white).size(14).opacity(.9f)
-    .offset(15, -20).background(plots::black).border(plots::red).arrow();
+const plots::text_style event{
+    .color = plots::white,
+    .background = plots::black,
+    .border = plots::red,
+    .size = 14,
+    .offset = {15, -20},
+    .opacity = .9f,
+    .arrow = true,
+};
 
-const auto encounter = plots::annotation(2.5, -0.48, "Close encounter", event)
-    .from(2.5).until(4.0);
+const plots::note<2> encounter{
+    .text = "Close encounter",
+    .x = 2.5,
+    .y = -0.48,
+    .from = 2.5,
+    .until = 4.0,
+    .style = event,
+};
 
 auto energy_plot = plots::figure::xy()
     .line(time, energy)
     .annotate(encounter)
-    .annotate(6.2, -0.51, "Ejection", event)
-    .animate(time);
+    .annotate({.text = "Ejection", .x = 6.2, .y = -0.51, .style = event})
+    .animate({.time = time});
 
 auto orbit = plots::figure::xyz()
     .line("Orbit", x, y, z)
-    .annotate(1, 0, 0, "Periapsis", event);
+    .annotate({.text = "Periapsis", .x = 1, .y = 0, .z = 0, .style = event});
 ```
 
 - Coordinates follow XYZ order and use the same units as the axes. Each must
@@ -596,26 +623,26 @@ auto orbit = plots::figure::xyz()
 ### Reference lines, scales and numeric ticks
 
 ```cpp
-const auto stroke = plots::style().color(plots::orange).pattern(plots::pattern::dashed);
-const auto threshold = plots::hline(.5, "Equilibrium", stroke).legend();
+const plots::style stroke{.color = plots::orange, .pattern = plots::pattern::dashed};
+const plots::reference threshold{.at = .5, .label = "Equilibrium", .style = stroke, .in_legend = true};
 auto fig = plots::figure::xy()
     .line("Virial ratio", t, q)
-    .hline(threshold).vline(4, "Collapse", stroke)
-    .xticks({0, 4, 8}, {"Start", "Collapse", "End"})
-    .yformat(plots::format::scientific, 3)
+    .hline(threshold).vline({.at = 4, .label = "Collapse", .style = stroke})
+    .xticks({.at = {0, 4, 8}, .labels = {"Start", "Collapse", "End"}})
+    .yformat({.format = plots::scientific, .digits = 3})
     .xbounds(0, 8).xzoom(.1, 8).fity();
 ```
 
-- `.hline(y)` and `.vline(x)` span the visible plot behind the data and do
+- `.hline({.at = y})` and `.vline({.at = x})` span the visible plot behind the data and do
   not affect fitting. Both accept a label, a style, or both. Use a named
-  reusable guide with `.legend()` to opt into the legend.
+  `plots::reference` and set `.in_legend = true` to list it in the legend.
 - `.box_scale(x, y, z)` changes 3D box proportions. Values must be positive.
   `.equal()` controls the physical scale of the axes separately. With both, the shorter axes
   show a longer range until one unit is equally long everywhere.
 - `.symlogx()` accepts negative values and zero. Both backends transform
   with `2 asinh(x/2)`. Patterned lines interpolate in transformed space.
-- `.xticks(positions, labels, keep)` accepts strictly increasing values, optional
-  labels and an optional flag to keep the automatic ticks. `.xformat(mode, digits)`
+- `.xticks({.at = {1, 2}, .labels = {"One", "Two"}, .keep = true})` accepts strictly increasing values, optional
+  labels and a flag that keeps the automatic ticks. `.xformat({.format = plots::fixed, .digits = 1})`
   accepts `plots::format::general`, `fixed` or `scientific` with precision 0–17.
   General uses significant digits. Fixed and scientific use decimal places.
 - `.xbounds(lo, hi)` limits navigation. `.xzoom(min, max)` limits the visible
@@ -669,15 +696,21 @@ later calls bring parts back: `.canvas().title("Orbit")`. `.clip(false)` lets da
 ### Legends and themes
 
 ```cpp
-const auto key = plots::legend().position(plots::position::bottom_left)
-    .horizontal().padding(6).spacing(8).size(14).interactive().highlight();
+const plots::legend key{
+    .position = plots::bottom_left,
+    .horizontal = true,
+    .padding = 6,
+    .spacing = 8,
+    .size = 14,
+};
 fig.legend(key).grid();
 constexpr plots::theme midnight{.window = {12, 15, 22}, .plot = {17, 20, 27}};
 plots::implot::show(fig, {.toolbar = true, .theme = midnight}); // Plotly has no legend settings yet
 ```
 
 Use `matrix.legend(key)` for one shared legend. Positions cover the corners, edge centers and center.
-Legends support `.background(rgb)`, `.border(rgb)`, and hover highlighting of the entry.
+`.background` and `.border` color the box. `.interactive = false` and `.highlight = false` turn off
+the click and the highlight under the mouse.
 
 The theme includes plot, axis, text, legend, control and tooltip colors,
 an eight-color series cycle, padding, spacing, border thickness and rounding.
@@ -689,11 +722,11 @@ Series colors and explicit point overrides take precedence over the cycle.
 auto stars = plots::scatter("Stars", x, y, z)
     .color_by(temperature).size_by(mass, {.small = 2, .large = 9});
 auto cloud = plots::figure::xyz().scatter(stars)
-    .colormap(plots::cividis, true).logcolor()
-    .colorbar(plots::format::scientific, 2);
+    .colormap({.palette = plots::cividis, .reverse = true}).logcolor()
+    .colorbar({.format = plots::scientific, .digits = 2});
 ```
 
-The optional second colormap argument reverses the palette. `.logcolor()`
+`.colormap(plots::cividis)` is enough without `.reverse`. `.logcolor()`
 requires positive scalar samples and limits. The color bar reports original
 values. The available presets are:
 
@@ -724,15 +757,15 @@ The same 3D depth limitation described under annotations applies to picking.
 
 ### Rotated text and reference planes
 
-`.angle(degrees)` on `plots::text_style` rotates an annotation counterclockwise
+`.angle` in a `plots::text_style` rotates an annotation counterclockwise
 around the end of its offset. Plain text uses the selected font's glyphs.
 
 ```cpp
-auto plane = plots::style().color(plots::blue).opacity(.15f);
-auto orbit = plots::figure::xyz().line("Orbit", x, y, z).xyplane(0, plane);
+const plots::style plane{.color = plots::blue, .opacity = .15f};
+auto orbit = plots::figure::xyz().line("Orbit", x, y, z).xyplane({.at = 0, .style = plane});
 ```
 
-`.xyplane(z)`, `.xzplane(y)` and `.yzplane(x)` draw translucent 3D quads
+`.xyplane({.at = z})`, `.xzplane({.at = y})` and `.yzplane({.at = x})` draw translucent 3D quads
 with native depth sorting. They span explicit axis limits or the dataset
 extent and follow the endpoint focus box when enabled. Zooming does not
 extend a plane beyond those bounds. Planes do not affect fitting.

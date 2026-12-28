@@ -65,8 +65,8 @@ void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &app
     const auto paint = [&](std::optional<rgb> value) {
         return with_alpha(value.transform(packed).value_or(color), alpha);
     };
-    const auto edge = paint(appearance.marker_edge());
-    const auto fill = appearance.is_hollow() ? 0u : paint(appearance.marker_fill());
+    const auto edge = paint(appearance.marker_edge);
+    const auto fill = appearance.is_hollow() ? 0u : paint(appearance.marker_fill);
     const float width = outline_width(appearance);
     const auto bar = [&](float dx, float dy) { list.AddLine({x - dx, y - dy}, {x + dx, y + dy}, edge, width); };
     constexpr float diagonal = 1 / std::numbers::sqrt2_v<float>; /* A cross then reaches the same radius as a plus. */
@@ -137,19 +137,19 @@ style point_ink(const item_appearance &appearance, std::size_t i)
     {
         if (!points->fills.empty() && !ink.is_hollow())
         {
-            ink.marker_fill(points->fills[i]);
+            ink.marker_fill = points->fills[i];
         }
         if (!points->edges.empty())
         {
-            ink.marker_edge(points->edges[i]);
+            ink.marker_edge = points->edges[i];
         }
         if (!points->sizes.empty())
         {
-            ink.marker_size(points->sizes[i]);
+            ink.marker_size = points->sizes[i];
         }
         if (!points->opacity.empty())
         {
-            ink.marker_opacity(sample_alpha(marker_alpha(appearance), points->opacity, i));
+            ink.marker_opacity = sample_alpha(marker_alpha(appearance), points->opacity, i);
         }
     }
     return ink;
@@ -176,7 +176,7 @@ void symbols_2d(const drawing &item, marker shape, marked_samples selection)
             continue;
         }
         auto ink = point_ink(appearance, i);
-        draw_symbol(list, center, shape, ink, item.colors ? item.colors[i] : base, ink.marker_size().value_or(radius));
+        draw_symbol(list, center, shape, ink, item.colors ? item.colors[i] : base, ink.marker_size.value_or(radius));
     }
     if (item.fig.clipped())
     {
@@ -198,8 +198,8 @@ void collect_styles(const drawing &item, auto selected, batch &scratch)
             return with_alpha(color, marker_alpha(local));
         };
         scratch.sizes.push_back(marker_radius(local));
-        scratch.edges.push_back(paint(local.marker_edge()));
-        scratch.fills.push_back(local.is_hollow() ? 0 : paint(local.marker_fill()));
+        scratch.edges.push_back(paint(local.marker_edge));
+        scratch.fills.push_back(local.is_hollow() ? 0 : paint(local.marker_fill));
     }
 }
 
@@ -228,7 +228,7 @@ std::optional<marked_samples> select_markers(const figure &fig, const item_style
     const bool newest = marks_endpoint(item);
     /* The newest sample needs a clock to follow, or a dataset that is a single point. */
     const bool still = newest && fig.times().empty() && count > 1;
-    if (ink.marker() == marker::none || marker_alpha(ink) == 0 || still)
+    if (ink.marker == marker::none || marker_alpha(ink) == 0 || still)
     {
         return std::nullopt;
     }
@@ -255,7 +255,7 @@ void draw_markers(const drawing &item, batch &scratch)
     const auto &[start, stride] = *selection;
     const auto selected = strided_indices(start, item.count, stride);
     const int n = static_cast<int>(std::ranges::size(selected));
-    const bool custom = appearance.points() || (item.colors && appearance.marker_opacity());
+    const bool custom = appearance.points() || (item.colors && appearance.marker_opacity);
     scratch.clear();
     if (custom)
     {

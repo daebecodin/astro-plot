@@ -33,7 +33,7 @@ struct grid_cell
         return !std::ranges::contains(fig.insets(), corner,
                                       [](const inset_target &inset) { return inset.options.position; });
     };
-    const auto chosen = fig.legend_options().location();
+    const auto chosen = fig.legend_options().position;
     if (free(chosen))
     {
         return chosen;

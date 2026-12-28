@@ -86,42 +86,30 @@ TEST(Stroke, ReversedClippingAndLogInterpolation)
 
 TEST(Markers, ReusableOptionsMergeIndependently)
 {
-    constexpr auto options = style()
-                                 .pattern(pattern::dashdot)
-                                 .marker(marker::star, 5)
-                                 .marker_fill(white)
-                                 .marker_edge(blue)
-                                 .marker_width(1.5f)
-                                 .marker_opacity(.8f)
-                                 .marker_every(10)
-                                 .marker_offset(2);
-    static_assert(options.marker() == marker::star);
+    constexpr style options{.pattern = pattern::dashdot,
+                            .marker = marker::star,
+                            .marker_size = 5,
+                            .marker_fill = white,
+                            .marker_edge = blue,
+                            .marker_width = 1.5f,
+                            .marker_opacity = .8f,
+                            .marker_every = 10,
+                            .marker_offset = 2};
+    static_assert(options.marker == marker::star);
     auto local = options;
-    local.apply(style().pattern(pattern::none).marker_offset(0).marker_opacity(0).hollow());
-    EXPECT_EQ(local.pattern(), pattern::none);
-    EXPECT_EQ(local.marker_fill(), white);
-    EXPECT_EQ(local.marker_edge(), blue);
-    EXPECT_EQ(local.marker_every(), 10);
-    EXPECT_EQ(local.marker_offset(), 0);
-    EXPECT_EQ(local.marker_opacity(), 0);
-    EXPECT_EQ(local.marker_width(), 1.5f);
+    local.apply({.pattern = pattern::none, .marker_opacity = 0, .marker_offset = 0, .hollow = true});
+    EXPECT_EQ(local.pattern, pattern::none);
+    EXPECT_EQ(local.marker_fill, white);
+    EXPECT_EQ(local.marker_edge, blue);
+    EXPECT_EQ(local.marker_every, 10);
+    EXPECT_EQ(local.marker_offset, 0);
+    EXPECT_EQ(local.marker_opacity, 0);
+    EXPECT_EQ(local.marker_width, 1.5f);
     EXPECT_TRUE(local.is_hollow());
-    local.marker_fill(red);
-    EXPECT_FALSE(local.is_hollow());
-    local.marker_color(gray);
-    EXPECT_EQ(local.marker_fill(), gray);
-    EXPECT_EQ(local.marker_edge(), gray);
-    EXPECT_EQ(options.marker_offset(), 2);
-}
-
-TEST(Markers, InvalidSamplingAndAppearance)
-{
-    EXPECT_THROW(style().marker_every(0), std::invalid_argument);
-    EXPECT_THROW(style().marker_every(-1), std::invalid_argument);
-    EXPECT_THROW(style().marker_offset(-1), std::invalid_argument);
-    EXPECT_THROW(style().marker_width(INFINITY), std::invalid_argument);
-    EXPECT_THROW(style().marker_width(0), std::invalid_argument);
-    EXPECT_THROW(style().marker_opacity(NAN), std::invalid_argument);
-    EXPECT_THROW(style().marker_opacity(1.1f), std::invalid_argument);
+    local.apply({.marker_fill = gray, .marker_edge = gray});
+    EXPECT_FALSE(local.is_hollow()) << "A new fill also fills hollow markers";
+    EXPECT_EQ(local.marker_fill, gray);
+    EXPECT_EQ(local.marker_edge, gray);
+    EXPECT_EQ(options.marker_offset, 2);
 }
 } // namespace

@@ -50,18 +50,18 @@ float edge(float anchor, float delta, float extent)
 }
 
 /// Render one label and its optional border, background and leader.
-void draw_note(ImDrawList &list, const note &label, ImVec2 anchor)
+void draw_note(ImDrawList &list, const anchored_text &label, ImVec2 anchor)
 {
     const auto &style = label.appearance;
     const auto &[x, y] = anchor;
-    const auto [dx, dy] = style.offset();
+    const auto [dx, dy] = style.offset;
     const auto ink = [&](std::optional<rgb> color) {
         auto value = color.transform(rgba).value_or(ImGui::GetStyleColorVec4(ImGuiCol_Text));
-        value.w *= style.opacity();
+        value.w *= style.opacity;
         return ImGui::GetColorU32(value);
     };
-    const auto color = ink(style.color());
-    const auto size = style.size().value_or(ImGui::GetFontSize());
+    const auto color = ink(style.color);
+    const auto size = style.size.value_or(ImGui::GetFontSize());
     auto *font = ImGui::GetFont();
     const auto [width, height] = font->CalcTextSizeA(size, std::numeric_limits<float>::max(), 0, label.text.c_str());
     constexpr float pad = 3;
@@ -70,25 +70,25 @@ void draw_note(ImDrawList &list, const note &label, ImVec2 anchor)
     const float left = edge(x, dx, box_width), top = edge(y, dy, box_height);
     const viewport frame{{left, top}, box};
     const auto lo = frame.origin, hi = frame.end();
-    if (style.has_arrow())
+    if (style.arrow)
     {
         arrow(list, anchor, {dx, dy}, color);
     }
     const int begin = list.VtxBuffer.Size;
-    if (style.background())
+    if (style.background)
     {
-        list.AddRectFilled(lo, hi, ink(style.background()));
+        list.AddRectFilled(lo, hi, ink(style.background));
     }
-    if (style.border())
+    if (style.border)
     {
-        list.AddRect(lo, hi, ink(style.border()));
+        list.AddRect(lo, hi, ink(style.border));
     }
     list.AddText(font, size, {left + pad, top + pad}, color, label.text.c_str());
-    if (style.angle() == 0)
+    if (style.angle == 0)
     {
         return;
     }
-    const float theta = radians(style.angle());
+    const float theta = radians(style.angle);
     const float cosine = std::cos(theta), sine = std::sin(theta);
     const ImVec2 center{x + dx, y + dy};
     for (int i = begin; i < list.VtxBuffer.Size; ++i)
@@ -148,7 +148,7 @@ void project_notes(const figure &fig, std::size_t count, double elapsed, std::ve
     }
     for (const auto &[i, note] : enumerate(notes))
     {
-        if (!note.visible(time) || !inside(fig, note.position, count) || note.appearance.opacity() == 0)
+        if (!note.visible(time) || !inside(fig, note.position, count) || note.appearance.opacity == 0)
         {
             continue;
         }

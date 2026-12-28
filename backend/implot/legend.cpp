@@ -33,7 +33,7 @@ struct legend_metrics
 
     /// Resolve the sizes from the legend options and the current font.
     explicit legend_metrics(const legend &options)
-        : font(options.size().value_or(ImGui::GetFontSize())), pad(options.padding()), gap(options.spacing()),
+        : font(options.size.value_or(ImGui::GetFontSize())), pad(options.padding), gap(options.spacing),
           sample(legend_layout::sample * font), row(font + gap)
     {
     }
@@ -57,7 +57,7 @@ viewport legend_box(const matrix &layout, const legend_rows &rows, viewport rect
                     const legend_metrics &metrics)
 {
     const auto &[width, height] = rect.size;
-    const bool across = options.is_horizontal();
+    const bool across = options.horizontal;
     float content = 0;
     for (const auto &entry : rows)
     {
@@ -68,7 +68,7 @@ viewport legend_box(const matrix &layout, const legend_rows &rows, viewport rect
     const float desired = metrics.row * (across ? 1 : rows.size()) + 2 * metrics.pad;
     const float h = legend_length(desired, height * legend_layout::max_height, across);
     const float w = legend_length(content + 2 * metrics.pad, width * legend_layout::max_width, h < desired);
-    return corner_box(rect, {w, h}, metrics.pad, options.location());
+    return corner_box(rect, {w, h}, metrics.pad, options.position);
 }
 
 /// Draw a miniature stroke and marker using the plotted item's appearance.
@@ -80,9 +80,9 @@ void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 
     {
         const auto &ink = fig.guides()[index - fig.styles().size()].appearance;
         reference.appearance = ink;
-        if (!ink.color())
+        if (!ink.color)
         {
-            reference.appearance.color(gray);
+            reference.appearance.color = gray;
         }
     }
     const auto &settings = guide ? reference : fig.styles()[index];
@@ -110,8 +110,8 @@ void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 
         draw_arrow(list, origin, {x + size, y}, line_width(appearance), color);
         return;
     }
-    const bool marked = settings.kind == primitive::scatter || appearance.marker_every() || appearance.marker_offset();
-    const auto shape = appearance.marker().value_or(marked ? marker::circle : marker::none);
+    const bool marked = settings.kind == primitive::scatter || appearance.marker_every || appearance.marker_offset;
+    const auto shape = appearance.marker.value_or(marked ? marker::circle : marker::none);
     draw_symbol(list, {x + size / 2, y}, shape, appearance, paint(.5),
                 std::min(marker_radius(appearance), legend_layout::max_marker * ImGui::GetFontSize()));
 }
@@ -137,14 +137,14 @@ void draw_entry(const figure &fig, std::span<figure_cache> caches, const legend_
     const auto label = entry_name(fig, item);
     const auto [x, y] = ImGui::GetCursorScreenPos();
     const float length = metrics.length(label), middle = y + metrics.row / 2;
-    ImGui::InvisibleButton("entry", {options.is_horizontal() ? length : std::max(1.f, width), metrics.row});
-    if (ImGui::IsItemClicked() && options.is_interactive())
+    ImGui::InvisibleButton("entry", {options.horizontal ? length : std::max(1.f, width), metrics.row});
+    if (ImGui::IsItemClicked() && options.interactive)
     {
         toggle(entry, caches);
     }
     auto &list = *ImGui::GetWindowDrawList();
     const bool hovered = ImGui::IsItemHovered();
-    if (hovered && options.highlights())
+    if (hovered && options.highlight)
     {
         list.AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_Header));
     }
@@ -190,11 +190,11 @@ void draw_legend(const matrix &layout, std::span<figure_cache> caches, const leg
     const auto [corner, size] = legend_box(layout, rows, rect, options, metrics);
     const auto [bg, edge] = colors.legend_colors();
     ImGui::SetCursorScreenPos(corner);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, rgba(options.background().value_or(bg)));
-    ImGui::PushStyleColor(ImGuiCol_Border, rgba(options.border().value_or(edge)));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, rgba(options.background.value_or(bg)));
+    ImGui::PushStyleColor(ImGuiCol_Border, rgba(options.border.value_or(edge)));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {metrics.pad, metrics.pad});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
-    const bool across = options.is_horizontal();
+    const bool across = options.horizontal;
     const int flags = combine_flags(
         {{true, ImGuiWindowFlags_NoSavedSettings}, {across, ImGuiWindowFlags_HorizontalScrollbar}});
     if (ImGui::BeginChild("##legend", size, ImGuiChildFlags_Borders, flags))

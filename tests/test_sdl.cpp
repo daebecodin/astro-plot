@@ -39,15 +39,16 @@ TEST_F(SDLWindow, DrawResizeCloseAndReopen)
     const double t[]{0, .5, 1}, x[]{0, 1, 2}, y[]{1, 0, 1};
     const plots::series time("Time", t, "s");
     const plots::series a("A", x, "m"), b("B", y, "m");
-    const auto stroke = plots::style()
-                            .width(2)
-                            .opacity(.75f)
-                            .pattern(plots::pattern::long_dash)
-                            .marker(plots::marker::hexagon, 5)
-                            .marker_every(2)
-                            .marker_width(1.5f)
-                            .marker_color(plots::rgb(35, 150, 230))
-                            .hollow();
+    const auto stroke = plots::style{.width = 2,
+                                     .opacity = .75f,
+                                     .pattern = plots::pattern::long_dash,
+                                     .marker = plots::marker::hexagon,
+                                     .marker_size = 5,
+                                     .marker_fill = plots::rgb(35, 150, 230),
+                                     .marker_edge = plots::rgb(35, 150, 230),
+                                     .marker_width = 1.5f,
+                                     .marker_every = 2,
+                                     .hollow = true};
     const auto lines = plots::group("Position", {plots::line(time, a, stroke), plots::line(time, b, stroke)});
     auto curve = plots::figure::xy()
                      .line(lines)

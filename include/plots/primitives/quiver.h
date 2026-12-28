@@ -27,13 +27,6 @@ enum class arrow_length
     proportional /**< The strength. The strongest arrow of all time steps is the longest. */
 };
 
-/** How the arrows of a vector field are drawn. */
-struct arrows
-{
-    arrow_length mode{arrow_length::equal};
-    std::optional<double> longest{}; /**< In axis units. The default depends on the width of the field. */
-};
-
 namespace detail
 {
 /**
@@ -75,6 +68,13 @@ template <int dimensions, coordinate_range<dimensions> Range> std::array<series,
     return {series("", std::move(x)), series("", std::move(y)), series("", std::move(z))};
 }
 
+/** How the arrows of a vector field are drawn. */
+struct arrow_options
+{
+    arrow_length length;
+    std::optional<double> longest;
+};
+
 /** Both ends of an arrow, in axis units. */
 struct arrow_ends
 {
@@ -94,7 +94,7 @@ class arrow_field
   public:
     /// Check the array sizes and settle the arrow length once for all time steps.
     arrow_field(std::shared_ptr<const curve> positions, std::array<series, 3> vectors, std::size_t steps,
-                const arrows &options)
+                const arrow_options &options)
         : positions_(std::move(positions)), vectors_(std::move(vectors)), steps_(steps)
     {
         check_sizes();
@@ -103,13 +103,13 @@ class arrow_field
             bounds = finite_bounds(values);
         }
         const double longest = options.longest.value_or(widest() * default_share);
-        throw_if(!positive(longest), "Set arrows::longest to a positive length for this field");
+        throw_if(!positive(longest), "Set .longest to a positive length for this field");
         for (auto &[lower, upper] : extent_)
         {
             lower -= longest;
             upper += longest;
         }
-        equal_ = options.mode == arrow_length::equal;
+        equal_ = options.length == arrow_length::equal;
         scale_ = equal_ ? longest : longest / strongest();
     }
 
@@ -265,4 +265,57 @@ class arrow_field
     double scale_{}; /**< Axis units per arrow, or per unit of strength for proportional arrows. */
 };
 } // namespace detail
+
+/** A container of points or vectors, such as std::vector<vec3>, stored as one series per axis. */
+template <int dimensions> struct point_list
+{
+    std::array<series, 3> axes{};
+
+    point_list() = default;
+    template <detail::coordinate_range<dimensions> Points>
+    point_list(const Points &points) : axes(detail::split_axes<dimensions>(points))
+    {
+    }
+};
+
+/**
+ * A vector field for quiver(). x and y are the starting points of the arrows, u and v their directions.
+ *
+ *   fig.quiver({.label = "Gravity", .x = x, .y = y, .u = ax, .v = ay});                 stands still
+ *   fig.quiver({.label = "Gravity", .time = time, .x = x, .y = y, .u = ax, .v = ay});   changes with time
+ *
+ * With a time, u and v hold every arrow of the first time step, then every arrow of the second one, and
+ * so on. The positions are given once if the arrows do not move, and otherwise in the same order.
+ */
+template <int dimensions>
+    requires(dimensions == 2 || dimensions == 3)
+struct vector_field;
+
+template <> struct vector_field<2>
+{
+    std::string label{};
+    column time{}, x{}, y{}, u{}, v{};
+    arrow_length length{arrow_length::equal};
+    std::optional<double> longest{}; /**< In axis units. The default depends on the width of the field. */
+};
+
+template <> struct vector_field<3>
+{
+    std::string label{};
+    column time{}, x{}, y{}, z{}, u{}, v{}, w{};
+    arrow_length length{arrow_length::equal};
+    std::optional<double> longest{}; /**< In axis units. The default depends on the width of the field. */
+};
+
+/** The same field from containers of points and vectors, such as std::vector<vec2>. */
+template <int dimensions>
+    requires(dimensions == 2 || dimensions == 3)
+struct vector_points
+{
+    std::string label{};
+    column time{};
+    point_list<dimensions> positions{}, vectors{};
+    arrow_length length{arrow_length::equal};
+    std::optional<double> longest{}; /**< In axis units. The default depends on the width of the field. */
+};
 } // namespace plots
