@@ -1,6 +1,7 @@
 /** @file
  * Draw reference geometry, scalar scales and the nearest visible sample overlay.
  */
+#include "backend/arrows.h"
 #include "backend/stroke.h"
 #include "colors.h"
 #include "detail/range_views.h"
@@ -18,10 +19,9 @@ box_bounds data_bounds(const figure &fig)
     {
         return result;
     }
-    const std::array axes{&fig.xaxis(), &fig.yaxis(), &fig.zaxis()};
-    for (std::size_t i = 0; i < axes.size(); ++i)
+    for (std::size_t i = 0; i < result.size(); ++i)
     {
-        const auto &display = *axes[i];
+        const auto &display = axis_of(fig, i);
         if (display.range)
         {
             result[i] = *display.range;
@@ -29,12 +29,7 @@ box_bounds data_bounds(const figure &fig)
         }
         limits bounds = empty_range;
         extend_bounds(bounds, fig, i);
-        const auto [lo, hi] = bounds;
-        if (lo > hi)
-        {
-            continue;
-        }
-        result[i] = lo == hi ? expand_constant(lo, display.scaling == scale::logarithmic) : limits{lo, hi};
+        result[i] = shown_range(bounds, display.scaling == scale::logarithmic).value_or(limits{});
     }
     return result;
 }
@@ -93,11 +88,9 @@ void reference_line(const guide &guide, viewport rect)
         return;
     }
     const auto [x, y] = ImPlot::PlotToPixels(horizontal ? x0 : guide.value, horizontal ? guide.value : y0);
-    const auto color =
-        with_alpha(ImGui::ColorConvertFloat4ToU32(rgba(ink.color().value_or(gray))),
-                   line_alpha(ink));
+    const auto color = with_alpha(packed(ink.color().value_or(gray)), line_alpha(ink));
     auto &list = *ImPlot::GetPlotDrawList();
-    stroke path(ink.pattern().value_or(pattern::solid));
+    stroke path(line_pattern(ink));
     const auto point = [&](double t) {
         return horizontal ? ImVec2{left + float(t) * w, y} : ImVec2{x, top + float(t) * h};
     };
@@ -115,16 +108,7 @@ void reference_line(const guide &guide, viewport rect)
 /// Draw reference lines or spatial planes within the current view.
 void draw_guides(const figure &fig, const figure_cache &cache, viewport rect, std::size_t count)
 {
-    auto bounds = cache.extent;
-    if (fig.spatial() && fig.focus())
-    {
-        const auto &[index, r] = *fig.focus();
-        const auto coords = fig.lines()[index]->coordinates();
-        for (std::size_t i = 0; i < coords.size(); ++i)
-        {
-            bounds[i] = around(coords[i][latest_sample(count, coords[i].size())], r);
-        }
-    }
+    const auto bounds = fig.focus() ? focus_window(fig, count) : cache.extent;
     if (!fig.spatial())
     {
         ImPlot::PushPlotClipRect();
@@ -167,8 +151,7 @@ std::optional<marked_samples> drawn_samples(const figure &fig, std::size_t item,
     {
         return std::nullopt; /* Arrows are not samples of a path. */
     }
-    const auto &ink = settings.appearance;
-    const bool stroked = settings.kind == primitive::line && ink.pattern() != pattern::none && ink.opacity() != 0.f;
+    const bool stroked = has_stroke(settings) && settings.appearance.opacity() != 0.f;
     return stroked ? marked_samples{} : select_markers(fig, settings, count);
 }
 
@@ -207,14 +190,8 @@ std::optional<picked_sample> nearest_sample(const figure &fig, const std::vector
     {
         if (const auto &field = fig.styles()[item].arrows; field && !hidden[item])
         {
-            const auto first = field->first(latest_sample(count, field->steps()));
-            for (std::size_t entry = first; entry < first + field->count(); ++entry)
-            {
-                if (const auto ends = field->at(entry))
-                {
-                    consider(item, entry, ends->tail);
-                }
-            }
+            each_arrow(*field, latest_sample(count, field->steps()),
+                       [&](std::size_t entry, const arrow_ends &ends) { consider(item, entry, ends.tail); });
         }
         const auto visible = count ? count : fig.lines()[item]->x.size();
         const auto selection = hidden[item] ? std::nullopt : drawn_samples(fig, item, visible);
@@ -236,6 +213,15 @@ std::optional<picked_sample> nearest_sample(const figure &fig, const std::vector
     return nearest;
 }
 
+/// Write one value with its unit. An empty series, such as the z of a flat plot, has no row.
+void tooltip_row(const char *name, const series &data, std::size_t i)
+{
+    if (!data.empty())
+    {
+        ImGui::Text("%s = %.8g %s", name, data.values()[i], data.unit().c_str());
+    }
+}
+
 /// List the time, starting point and vector of one arrow.
 void arrow_tooltip(const figure &fig, std::size_t item, std::size_t entry)
 {
@@ -247,23 +233,17 @@ void arrow_tooltip(const figure &fig, std::size_t item, std::size_t entry)
     const auto &field = *fig.styles()[item].arrows;
     const auto &[u, v, w] = field.vectors();
     ImGui::Text("%s  [%zu]", name.c_str(), entry % field.count());
-    const auto row = [](const char *axis, const series &data, std::size_t i) {
-        if (!data.empty())
-        {
-            ImGui::Text("%s = %.8g %s", axis, data.values()[i], data.unit().c_str());
-        }
-    };
     if (field.steps() > 1)
     {
-        row("t", fig.clock(), entry / field.count());
+        tooltip_row("t", fig.clock(), entry / field.count());
     }
     const auto origin = field.origin(entry);
-    row("x", x, origin);
-    row("y", y, origin);
-    row("z", z, origin);
-    row("u", u, entry);
-    row("v", v, entry);
-    row("w", w, entry);
+    tooltip_row("x", x, origin);
+    tooltip_row("y", y, origin);
+    tooltip_row("z", z, origin);
+    tooltip_row("u", u, entry);
+    tooltip_row("v", v, entry);
+    tooltip_row("w", w, entry);
     ImGui::EndTooltip();
 }
 
@@ -276,22 +256,13 @@ void sample_tooltip(const figure &fig, std::size_t item, std::size_t sample)
     }
     const auto &[name, x, y, z] = *fig.lines()[item];
     ImGui::Text("%s  [%zu]", name.c_str(), sample);
-    const auto row = [&](const char *axis, const series &data) {
-        ImGui::Text("%s = %.8g %s", axis, data.values()[sample], data.unit().c_str());
-    };
-    if (!fig.times().empty())
-    {
-        row("t", fig.clock());
-    }
-    row("x", x);
-    row("y", y);
-    if (fig.spatial())
-    {
-        row("z", z);
-    }
+    tooltip_row("t", fig.clock(), sample);
+    tooltip_row("x", x, sample);
+    tooltip_row("y", y, sample);
+    tooltip_row("z", z, sample);
     if (const auto *extra = fig.styles()[item].appearance.tooltip())
     {
-        row(extra->name().c_str(), *extra);
+        tooltip_row(extra->name().c_str(), *extra, sample);
     }
     ImGui::EndTooltip();
 }
@@ -320,10 +291,6 @@ void draw_overlay(const figure &fig, const figure_cache &cache, viewport rect, s
     }
     sample_tooltip(fig, item, sample);
 }
-} // namespace plots::detail
-
-namespace plots::detail
-{
 /** Layout of a logarithmic colorbar. Lengths are multiples of the font size. */
 struct log_bar_layout
 {

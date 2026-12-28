@@ -2,7 +2,7 @@
  * Describe the arrows of a vector field, for one moment and for every time step of an animation.
  */
 #include "backend/appearance.h"
-#include "backend/arrowhead.h"
+#include "backend/arrows.h"
 #include "backend/palettes.h"
 #include "base64.h"
 #include "config/theme.h"
@@ -34,17 +34,12 @@ std::vector<arrow> last_arrows(const figure &fig, const detail::item_style &item
 {
     const auto &field = *item.arrows;
     const auto &[u, v, w] = field.vectors();
-    const auto first = field.first(field.steps() - 1);
     std::vector<arrow> result;
-    for (std::size_t entry = first; entry < first + field.count(); ++entry)
-    {
-        if (const auto ends = field.at(entry))
-        {
-            const vector3 vector{u.values()[entry], v.values()[entry], w.empty() ? 0 : w.values()[entry]};
-            const double color = item.mapped ? place(item.mapped->field.values()[entry], fig.log_colors()) : 0;
-            result.emplace_back(*ends, vector, color);
-        }
-    }
+    detail::each_arrow(field, field.steps() - 1, [&](std::size_t entry, const detail::arrow_ends &ends) {
+        const vector3 vector{u.values()[entry], v.values()[entry], w.empty() ? 0 : w.values()[entry]};
+        const double color = item.mapped ? place(item.mapped->field.values()[entry], fig.log_colors()) : 0;
+        result.emplace_back(ends, vector, color);
+    });
     return result;
 }
 

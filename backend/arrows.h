@@ -1,5 +1,5 @@
 /** @file
- * The shape of an arrowhead in space, for every backend.
+ * Find the arrows of a vector field and the shape of their heads in space, for every backend.
  */
 #pragma once
 
@@ -8,9 +8,24 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <concepts>
+#include <cstddef>
 
 namespace plots::detail
 {
+/// Visit the arrows of one time step with their entries. An arrow without a position or direction is left out.
+void each_arrow(const arrow_field &field, std::size_t step, std::invocable<std::size_t, const arrow_ends &> auto visit)
+{
+    const auto first = field.first(step);
+    for (std::size_t entry = first; entry < first + field.count(); ++entry)
+    {
+        if (const auto ends = field.at(entry))
+        {
+            visit(entry, *ends);
+        }
+    }
+}
+
 /** Length of the head as a share of the whole arrow. */
 inline constexpr float head_share = .35f;
 

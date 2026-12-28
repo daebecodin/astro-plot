@@ -4,7 +4,7 @@
 #include "backend/implot/colors.h"
 #include "backend/implot/drawing.h"
 #include "backend/implot/playback.h"
-#include "backend/legend_corner.h"
+#include "backend/places.h"
 #include <algorithm>
 #include <array>
 #include <gtest/gtest.h>
@@ -198,8 +198,8 @@ TEST(Render, MixedGridResizesAndReopens)
                 sample.w = .5f;
                 EXPECT_TRUE(contains(ImGui::ColorConvertFloat4ToU32(sample)));
                 // The 3D endpoint at t = 0.1 uses its own scalar, not the first sample.
-                EXPECT_TRUE(contains(ImGui::ColorConvertFloat4ToU32(
-                    ImPlot::SampleColormap(.1f, ImPlot::GetColormapIndex("plots.magma")))));
+                const auto magma = plots::detail::colormap_id(plots::magma);
+                EXPECT_TRUE(contains(ImGui::ColorConvertFloat4ToU32(ImPlot::SampleColormap(.1f, magma))));
             }
         }
         ImPlot3D::DestroyContext();

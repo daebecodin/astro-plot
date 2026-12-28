@@ -191,19 +191,18 @@ void setup(int id, const figure &fig, const axis &axis, const axis_options &opti
 /// Configure each visible coordinate before submitting plot items.
 void setup_axes(const figure &fig, linked_axes &links, bool manual, bool reset)
 {
-    const std::array axes{&fig.xaxis(), &fig.yaxis(), &fig.zaxis()};
     constexpr std::array ids{ImAxis_X1, ImAxis_Y1};
-    for (int i = 0; i < (fig.spatial() ? 3 : 2); ++i)
+    for (int i = 0; i < axis_count(fig); ++i)
     {
         const auto &options = fig.options(i);
         const bool automatic = !fig.focus() && (reset || (!manual && options.fit.value_or(fig.auto_fit())));
         if (fig.spatial())
         {
-            setup<true>(i, fig, *axes[i], options, automatic, nullptr);
+            setup<true>(i, fig, axis_of(fig, i), options, automatic, nullptr);
         }
         else
         {
-            setup<false>(ids[i], fig, *axes[i], options, automatic, &links[i]);
+            setup<false>(ids[i], fig, axis_of(fig, i), options, automatic, &links[i]);
         }
     }
 }

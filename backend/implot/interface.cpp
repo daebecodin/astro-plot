@@ -219,7 +219,7 @@ class controls
         {
             return;
         }
-        for (int i = 0; i < (fig.spatial() ? 3 : 2); ++i)
+        for (int i = 0; i < axis_count(fig); ++i)
         {
             if (!ImGui::TreeNode(axis_names[i]))
             {

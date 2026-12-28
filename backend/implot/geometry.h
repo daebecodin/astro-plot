@@ -3,17 +3,16 @@
  */
 #pragma once
 
-#include "backend/arrowhead.h"
+#include "backend/arrows.h"
+#include "backend/places.h"
 #include "config/axis.h"
 #include "config/defaults.h"
-#include "config/legend.h"
 
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <imgui.h>
 #include <numbers>
-#include <utility>
 
 namespace plots::detail
 {
@@ -40,19 +39,18 @@ struct viewport
     }
 };
 
-/** Place a box at the start, middle or end of a padded span, for slots 0, 1 and 2. */
-[[nodiscard]] constexpr float anchored(float origin, float space, float length, float pad, int slot) noexcept
+/** Place a box at the start, middle or end of a padded span, for steps 0, 1 and 2. */
+[[nodiscard]] constexpr float anchored(float origin, float space, float length, float pad, int step) noexcept
 {
-    return origin + pad + (space - length - 2 * pad) * slot / 2;
+    return origin + pad + (space - length - 2 * pad) * step / 2;
 }
 
 /** Place a box of a known size at an edge, a corner or the center of a rectangle. */
 [[nodiscard]] constexpr viewport corner_box(viewport rect, ImVec2 size, float pad, position corner) noexcept
 {
     const auto &[origin, space] = rect;
-    const auto slot = std::to_underlying(corner);
-    return {{anchored(origin.x, space.x, size.x, pad, slot % 3), anchored(origin.y, space.y, size.y, pad, slot / 3)},
-            size};
+    const auto [column, row] = cell_of(corner);
+    return {{anchored(origin.x, space.x, size.x, pad, column), anchored(origin.y, space.y, size.y, pad, row)}, size};
 }
 
 /** Index of the newest visible sample. A zero count means the figure is not animated. */

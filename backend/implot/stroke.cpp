@@ -9,39 +9,24 @@ namespace plots::detail
 {
 namespace
 {
-/// Dispatch coordinate buffers to the native line primitive for this dimension.
-template <class Spec>
-void submit(const drawing &item, const double *x, const double *y, const double *z, int count, Spec spec)
-{
-    if constexpr (std::same_as<Spec, ImPlot3DSpec>)
-    {
-        ImPlot3D::PlotLine(item.name(), x, y, z, count, spec);
-    }
-    else
-    {
-        ImPlot::PlotLine(item.name(), x, y, count, spec);
-    }
-}
-
 /// Fit the original samples and submit visible strokes in bounded batches.
 template <class Spec> void render(const drawing &item, batch &scratch)
 {
     constexpr bool spatial = std::same_as<Spec, ImPlot3DSpec>;
     const auto &settings = item.settings();
     const auto [x, y, z] = item.coordinates();
-    const auto preset =
-        settings.kind == primitive::scatter ? pattern::none : settings.appearance.pattern().value_or(pattern::solid);
+    const auto preset = has_stroke(settings) ? line_pattern(settings.appearance) : pattern::none;
     auto spec = specification<Spec>(settings.appearance, item.colors, false, item.index);
     if (preset == pattern::solid)
     {
-        submit(item, x.data(), y.data(), z.data(), item.count, spec);
+        plot_line(item, x.data(), y.data(), z.data(), item.count, spec);
         return;
     }
 
     // Fit original data even when an extremum falls in a gap or between markers.
     auto fit = spec;
     fit.LineWeight = 0;
-    submit(item, x.data(), y.data(), z.data(), item.count, fit);
+    plot_line(item, x.data(), y.data(), z.data(), item.count, fit);
     if (preset == pattern::none || item.count < 2)
     {
         return;
@@ -69,7 +54,7 @@ template <class Spec> void render(const drawing &item, batch &scratch)
             return;
         }
         spec.LineColors = item.colors ? scratch.colors.data() : nullptr;
-        submit(item, scratch.x.data(), scratch.y.data(), scratch.z.data(), static_cast<int>(scratch.x.size()), spec);
+        plot_line(item, scratch.x.data(), scratch.y.data(), scratch.z.data(), static_cast<int>(scratch.x.size()), spec);
         scratch.clear();
     };
     const auto project = [&](int i) {

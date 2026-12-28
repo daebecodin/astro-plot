@@ -1,5 +1,5 @@
 /** @file
- * Map marker presets to native symbols and render custom 2D glyphs in screen pixels.
+ * Map marker presets to the numbers that ImPlot and ImPlot3D use for them.
  */
 #pragma once
 
@@ -9,44 +9,57 @@
 
 namespace plots::detail
 {
-/// Map a marker preset to the matching native renderer identifier.
-inline int marker_id(marker shape, bool spatial)
+/** The number of a marker shape in each library. */
+struct native_marker
+{
+    int flat, spatial;
+};
+
+/// Find the numbers of a marker shape. ImPlot has no star, pentagon and hexagon, so we draw them ourselves.
+constexpr native_marker native(marker shape)
 {
     switch (shape)
     {
     case marker::horizontal:
-        return spatial ? int(ImPlot3DMarker_Horizontal) : int(ImPlotMarker_Horizontal);
+        return {ImPlotMarker_Horizontal, ImPlot3DMarker_Horizontal};
     case marker::vertical:
-        return spatial ? int(ImPlot3DMarker_Vertical) : int(ImPlotMarker_Vertical);
+        return {ImPlotMarker_Vertical, ImPlot3DMarker_Vertical};
     case marker::star:
-        return spatial ? int(ImPlot3DMarker_Star) : int(ImPlotMarker_None);
+        return {ImPlotMarker_None, ImPlot3DMarker_Star};
     case marker::pentagon:
-        return spatial ? int(ImPlot3DMarker_Pentagon) : int(ImPlotMarker_None);
+        return {ImPlotMarker_None, ImPlot3DMarker_Pentagon};
     case marker::hexagon:
-        return spatial ? int(ImPlot3DMarker_Hexagon) : int(ImPlotMarker_None);
+        return {ImPlotMarker_None, ImPlot3DMarker_Hexagon};
     case marker::none:
-        return spatial ? int(ImPlot3DMarker_None) : int(ImPlotMarker_None);
+        return {ImPlotMarker_None, ImPlot3DMarker_None};
     case marker::circle:
-        return spatial ? int(ImPlot3DMarker_Circle) : int(ImPlotMarker_Circle);
+        return {ImPlotMarker_Circle, ImPlot3DMarker_Circle};
     case marker::square:
-        return spatial ? int(ImPlot3DMarker_Square) : int(ImPlotMarker_Square);
+        return {ImPlotMarker_Square, ImPlot3DMarker_Square};
     case marker::diamond:
-        return spatial ? int(ImPlot3DMarker_Diamond) : int(ImPlotMarker_Diamond);
+        return {ImPlotMarker_Diamond, ImPlot3DMarker_Diamond};
     case marker::up:
-        return spatial ? int(ImPlot3DMarker_Up) : int(ImPlotMarker_Up);
+        return {ImPlotMarker_Up, ImPlot3DMarker_Up};
     case marker::down:
-        return spatial ? int(ImPlot3DMarker_Down) : int(ImPlotMarker_Down);
+        return {ImPlotMarker_Down, ImPlot3DMarker_Down};
     case marker::left:
-        return spatial ? int(ImPlot3DMarker_Left) : int(ImPlotMarker_Left);
+        return {ImPlotMarker_Left, ImPlot3DMarker_Left};
     case marker::right:
-        return spatial ? int(ImPlot3DMarker_Right) : int(ImPlotMarker_Right);
+        return {ImPlotMarker_Right, ImPlot3DMarker_Right};
     case marker::cross:
-        return spatial ? int(ImPlot3DMarker_Cross) : int(ImPlotMarker_Cross);
+        return {ImPlotMarker_Cross, ImPlot3DMarker_Cross};
     case marker::plus:
-        return spatial ? int(ImPlot3DMarker_Plus) : int(ImPlotMarker_Plus);
+        return {ImPlotMarker_Plus, ImPlot3DMarker_Plus};
     case marker::asterisk:
-        return spatial ? int(ImPlot3DMarker_Asterisk) : int(ImPlotMarker_Asterisk);
+        return {ImPlotMarker_Asterisk, ImPlot3DMarker_Asterisk};
     }
-    return spatial ? int(ImPlot3DMarker_None) : int(ImPlotMarker_None);
+    return {ImPlotMarker_None, ImPlot3DMarker_None};
+}
+
+/// Map a marker preset to the matching native renderer identifier.
+constexpr int marker_id(marker shape, bool spatial)
+{
+    const auto [on_plane, in_space] = native(shape);
+    return spatial ? in_space : on_plane;
 }
 } // namespace plots::detail

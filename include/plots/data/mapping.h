@@ -97,9 +97,14 @@ inline float normalize(double value, limits range, scale mode)
     return normalize(std::log(value), {std::log(lo), std::log(hi)});
 }
 
-/// Give a constant axis finite extent while preserving its scale domain.
-inline limits expand_constant(double value, bool logarithmic = false)
+/// Widen a range that holds a single value while preserving its scale domain. Other ranges stay the same.
+inline limits expand_constant(limits range, bool logarithmic)
 {
+    const auto [value, upper] = range;
+    if (value != upper)
+    {
+        return range;
+    }
     if (logarithmic)
     {
         const auto lo = value / 2, hi = value * 2;

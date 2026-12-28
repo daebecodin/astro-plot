@@ -9,6 +9,8 @@
 #include "playback.h"
 
 #include <imgui.h>
+#include <implot.h>
+#include <implot3d.h>
 
 namespace plots::detail
 {
@@ -37,12 +39,24 @@ struct drawing
     }
 };
 
-/** Which samples of a dataset are marked: every `stride`-th one, beginning at `start`. */
-struct marked_samples
+/** Draw a line on a flat plot. It takes a z as well, so that code for both dimensions makes one call. */
+inline void plot_line(const drawing &item, const double *x, const double *y, const double *, int count,
+                      const ImPlotSpec &spec)
 {
-    int start{}, stride{1};
-};
+    ImPlot::PlotLine(item.name(), x, y, count, spec);
+}
 
+/** Draw a line in space. */
+inline void plot_line(const drawing &item, const double *x, const double *y, const double *z, int count,
+                      const ImPlot3DSpec &spec)
+{
+    ImPlot3D::PlotLine(item.name(), x, y, z, count, spec);
+}
+
+/// Find the newest visible point of the dataset that the view follows. On a flat plot, its z is 0.
+std::array<double, 3> focus_point(const figure &, std::size_t count);
+/// Find the part of every axis that shows the surroundings of this point.
+box_bounds focus_window(const figure &, std::size_t count);
 /// Convert data coordinates to screen pixels using the active 2D or 3D projection.
 ImVec2 project(const figure &, double x, double y, double z);
 /// Check explicit bounds or the current endpoint tracking window.
@@ -65,8 +79,8 @@ void draw_stroke(const drawing &item, batch &scratch);
 std::optional<marked_samples> select_markers(const figure &fig, const item_style &item, std::size_t count);
 /// Render selected symbols with per-sample overrides and native spatial depth sorting.
 void draw_markers(const drawing &item, batch &scratch);
-/// Draw the arrows of the time step that begins at entry `first`.
-void draw_arrows(const drawing &item, const arrow_field &field, std::size_t first, batch &scratch);
+/// Draw the arrows of one time step.
+void draw_arrows(const drawing &item, const arrow_field &field, std::size_t step, batch &scratch);
 /// Refuse a 3D figure that ImPlot3D would draw only in part.
 void check_capacity(const figure &fig);
 /// Draw a flat arrow in pixels, for vector fields and their legend entry.

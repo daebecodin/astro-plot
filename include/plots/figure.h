@@ -258,12 +258,11 @@ class figure : public detail::displayable<figure>
         }
         if (extent)
         {
-            const auto [lo, hi] = color_limits_.value_or(*extent);
             if (log_colors_)
             {
                 state.set_logarithmic();
             }
-            const auto [lower, upper] = lo == hi ? detail::expand_constant(lo, log_colors_) : limits{lo, hi};
+            const auto [lower, upper] = detail::expand_constant(color_limits_.value_or(*extent), log_colors_);
             state.set_limits(lower, upper);
         }
         return state.settings();

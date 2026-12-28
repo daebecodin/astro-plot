@@ -1,7 +1,7 @@
 /** @file
  * Prepare plot resources, apply interaction and draw each pane of a playback session.
  */
-#include "backend/legend_corner.h"
+#include "backend/places.h"
 #include "detail/flags.h"
 #include "detail/throw_if.h"
 #include "drawing.h"
@@ -39,19 +39,14 @@ void focus_limits(const figure &fig, std::size_t count)
     {
         return;
     }
-    const auto &[index, r] = *fig.focus();
-    const auto [x, y, z] = fig.lines()[index]->coordinates();
-    const auto i = detail::latest_sample(count, x.size());
-    const auto [x0, x1] = detail::around(x[i], r);
-    const auto [y0, y1] = detail::around(y[i], r);
+    const auto [x, y, z] = detail::focus_window(fig, count);
     if (fig.spatial())
     {
-        const auto [z0, z1] = detail::around(z[i], r);
-        ImPlot3D::SetupAxesLimits(x0, x1, y0, y1, z0, z1, ImPlot3DCond_Always);
+        ImPlot3D::SetupAxesLimits(x.lower, x.upper, y.lower, y.upper, z.lower, z.upper, ImPlot3DCond_Always);
     }
     else
     {
-        ImPlot::SetupAxesLimits(x0, x1, y0, y1, ImPlotCond_Always);
+        ImPlot::SetupAxesLimits(x.lower, x.upper, y.lower, y.upper, ImPlotCond_Always);
     }
 }
 
@@ -66,7 +61,7 @@ std::optional<detail::axis_link> initial_link(const matrix &layout, std::size_t 
         {
             continue;
         }
-        const auto &display = dimension ? fig.yaxis() : fig.xaxis();
+        const auto &display = detail::axis_of(fig, dimension);
         if (display.range)
         {
             return detail::axis_link{*display.range, true};
@@ -74,16 +69,7 @@ std::optional<detail::axis_link> initial_link(const matrix &layout, std::size_t 
         log = display.scaling == scale::logarithmic;
         detail::extend_bounds(bounds, fig, dimension);
     }
-    const auto [lo, hi] = bounds;
-    if (lo > hi)
-    {
-        return std::nullopt;
-    }
-    if (lo == hi)
-    {
-        return detail::axis_link{detail::expand_constant(lo, log), false};
-    }
-    return detail::axis_link{{lo, hi}, false};
+    return detail::shown_range(bounds, log).transform([](limits range) { return detail::axis_link{range, false}; });
 }
 
 // BeginPlot has registered the pane as the current ImGui item. Handle input
@@ -239,9 +225,9 @@ void draw_items(const figure &fig, detail::figure_cache &cache, detail::batch &s
         {
             if (!points)
             {
-                const auto first = field->first(detail::latest_sample(count, field->steps()));
+                const auto step = detail::latest_sample(count, field->steps());
                 const int arrows = static_cast<int>(field->count());
-                detail::draw_arrows({fig, static_cast<int>(index), arrows, colors, rect}, *field, first, scratch);
+                detail::draw_arrows({fig, static_cast<int>(index), arrows, colors, rect}, *field, step, scratch);
             }
             continue;
         }

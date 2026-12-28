@@ -99,6 +99,21 @@ void draw_note(ImDrawList &list, const note &label, ImVec2 anchor)
 }
 } // namespace
 
+std::array<double, 3> focus_point(const figure &fig, std::size_t count)
+{
+    const auto &[index, radius] = *fig.focus();
+    const auto [x, y, z] = fig.lines()[index]->coordinates();
+    const auto i = latest_sample(count, x.size());
+    return {x[i], y[i], fig.spatial() ? z[i] : 0};
+}
+
+box_bounds focus_window(const figure &fig, std::size_t count)
+{
+    const auto &[index, radius] = *fig.focus();
+    const auto [x, y, z] = focus_point(fig, count);
+    return {around(x, radius), around(y, radius), around(z, radius)};
+}
+
 /// Check explicit bounds or the current endpoint tracking window.
 bool inside(const figure &fig, const std::array<double, 3> &point, std::size_t count)
 {
@@ -109,10 +124,9 @@ bool inside(const figure &fig, const std::array<double, 3> &point, std::size_t c
     }
 
     const auto &[index, radius] = *fig.focus();
-    const auto [xs, ys, zs] = fig.lines()[index]->coordinates();
-    const auto i = latest_sample(count, xs.size());
-    const auto within = [&](double value, samples path) { return std::abs(value - path[i]) <= radius; };
-    return within(x, xs) && within(y, ys) && (!fig.spatial() || within(z, zs));
+    const auto [center_x, center_y, center_z] = focus_point(fig, count);
+    const auto within = [&](double value, double center) { return std::abs(value - center) <= radius; };
+    return within(x, center_x) && within(y, center_y) && (!fig.spatial() || within(z, center_z));
 }
 
 /// Convert data coordinates to screen pixels using the active 2D or 3D projection.

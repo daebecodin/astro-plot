@@ -95,7 +95,7 @@ void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 
     };
     if (settings.kind == primitive::line)
     {
-        stroke line(appearance.pattern().value_or(pattern::solid));
+        stroke line(line_pattern(appearance));
         line.edge(size, 0, 1, [&](double a, double b) {
             list.AddLine({x + size * float(a), y}, {x + size * float(b), y}, paint((a + b) / 2),
                          line_width(appearance));

@@ -2,7 +2,7 @@
  * Draw the arrows of a vector field on a flat plot and in space.
  */
 #include "plots/primitives/quiver.h"
-#include "backend/arrowhead.h"
+#include "backend/arrows.h"
 #include "colors.h"
 #include "drawing.h"
 
@@ -39,32 +39,28 @@ void add_head(batch &scratch, const arrow_ends &ends, ImU32 color)
 }
 
 /// Visit the arrows of one time step with their colors.
-void each_arrow(const drawing &item, const arrow_field &field, std::size_t first, auto draw)
+void each_colored(const drawing &item, const arrow_field &field, std::size_t step,
+                  std::invocable<const arrow_ends &, ImU32> auto draw)
 {
     const auto &ink = item.settings().appearance;
     const auto base = ImGui::ColorConvertFloat4ToU32(item_color(ink, item.fig.spatial(), item.index, false));
-    for (std::size_t entry = first; entry < first + field.count(); ++entry)
-    {
-        if (const auto ends = field.at(entry))
-        {
-            draw(*ends, item.colors ? item.colors[entry] : base);
-        }
-    }
+    each_arrow(field, step, [&](std::size_t entry, const arrow_ends &ends) {
+        draw(ends, item.colors ? item.colors[entry] : base);
+    });
 }
 
 /// Fit the space that the arrows need at any time, and register the item without drawing it.
-void fit_flat(const drawing &item, const arrow_field &field)
+void fit(const drawing &item, const arrow_field &field, auto spec)
 {
     const auto &[x, y, z] = field.extent();
-    const std::array xs{x.lower, x.upper}, ys{y.lower, y.upper};
-    auto spec = specification<ImPlotSpec>(item.settings().appearance, nullptr, false, item.index);
+    const std::array xs{x.lower, x.upper}, ys{y.lower, y.upper}, zs{z.lower, z.upper};
     spec.LineWeight = 0;
-    ImPlot::PlotLine(item.name(), xs.data(), ys.data(), static_cast<int>(xs.size()), spec);
+    plot_line(item, xs.data(), ys.data(), zs.data(), static_cast<int>(xs.size()), spec);
 }
 
-void draw_flat(const drawing &item, const arrow_field &field, std::size_t first)
+void draw_flat(const drawing &item, const arrow_field &field, std::size_t step)
 {
-    fit_flat(item, field);
+    fit(item, field, specification<ImPlotSpec>(item.settings().appearance, nullptr, false, item.index));
     auto &list = *ImGui::GetWindowDrawList();
     const auto &[origin, size] = item.rect;
     const float width = line_width(item.settings().appearance);
@@ -72,7 +68,7 @@ void draw_flat(const drawing &item, const arrow_field &field, std::size_t first)
     {
         list.PushClipRect(origin, item.rect.end(), true);
     }
-    each_arrow(item, field, first, [&](const arrow_ends &ends, ImU32 color) {
+    each_colored(item, field, step, [&](const arrow_ends &ends, ImU32 color) {
         const auto &[tail, tip] = ends;
         draw_arrow(list, ImPlot::PlotToPixels(tail[0], tail[1]), ImPlot::PlotToPixels(tip[0], tip[1]), width, color);
     });
@@ -82,25 +78,16 @@ void draw_flat(const drawing &item, const arrow_field &field, std::size_t first)
     }
 }
 
-/// Fit the space that the arrows need at any time, and register the item without drawing it.
-void fit_spatial(const drawing &item, const arrow_field &field, ImPlot3DSpec spec)
-{
-    const auto &[x, y, z] = field.extent();
-    const std::array xs{x.lower, x.upper}, ys{y.lower, y.upper}, zs{z.lower, z.upper};
-    spec.LineWeight = 0;
-    ImPlot3D::PlotLine(item.name(), xs.data(), ys.data(), zs.data(), static_cast<int>(xs.size()), spec);
-}
-
 /// Draw shafts and heads through ImPlot3D, which sorts them with the other items by depth.
-void draw_spatial(const drawing &item, const arrow_field &field, std::size_t first, batch &scratch)
+void draw_spatial(const drawing &item, const arrow_field &field, std::size_t step, batch &scratch)
 {
     const auto &ink = item.settings().appearance;
     auto spec = specification<ImPlot3DSpec>(ink, nullptr, false, item.index);
-    fit_spatial(item, field, spec);
+    fit(item, field, spec);
 
     const auto vertices = [&] { return static_cast<int>(scratch.x.size()); };
     scratch.clear();
-    each_arrow(item, field, first, [&](const arrow_ends &ends, ImU32 color) {
+    each_colored(item, field, step, [&](const arrow_ends &ends, ImU32 color) {
         add_vertex(scratch, ends.tail, color);
         add_vertex(scratch, neck(ends), color);
     });
@@ -118,7 +105,7 @@ void draw_spatial(const drawing &item, const arrow_field &field, std::size_t fir
     ImPlot3D::PlotLine(item.name(), scratch.x.data(), scratch.y.data(), scratch.z.data(), vertices(), spec);
 
     scratch.clear();
-    each_arrow(item, field, first, [&](const arrow_ends &ends, ImU32 color) { add_head(scratch, ends, color); });
+    each_colored(item, field, step, [&](const arrow_ends &ends, ImU32 color) { add_head(scratch, ends, color); });
     spec.LineColors = nullptr;
     spec.FillColors = scratch.colors.data();
     spec.FillAlpha = 1; /* The opacity is already part of every color. */
@@ -143,16 +130,16 @@ void draw_arrow(ImDrawList &list, ImVec2 tail, ImVec2 tip, float width, ImU32 co
     list.AddTriangleFilled(tip, left, right, color);
 }
 
-/// Draw the arrows of the time step that begins at entry `first`.
-void draw_arrows(const drawing &item, const arrow_field &field, std::size_t first, batch &scratch)
+/// Draw the arrows of one time step.
+void draw_arrows(const drawing &item, const arrow_field &field, std::size_t step, batch &scratch)
 {
     if (item.fig.spatial())
     {
-        draw_spatial(item, field, first, scratch);
+        draw_spatial(item, field, step, scratch);
     }
     else
     {
-        draw_flat(item, field, first);
+        draw_flat(item, field, step);
     }
 }
 } // namespace plots::detail

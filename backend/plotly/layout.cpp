@@ -2,7 +2,7 @@
  * Place the figures on the page and describe their titles, axes, colors and legends.
  */
 #include "backend/bounds.h"
-#include "backend/legend_corner.h"
+#include "backend/places.h"
 #include "backend/palettes.h"
 #include "config/theme.h"
 #include "parts.h"
@@ -25,11 +25,6 @@ void check_axis(const axis &settings, const detail::axis_options &options)
     reject_used({{settings.scaling == scale::symlog, "symlog axes"},
                  {options.zoom.has_value(), "zoom limits"},
                  {options.ticks && options.ticks->keep, "custom ticks next to the automatic ones"}});
-}
-
-const axis &axis_of(const figure &fig, std::size_t dimension)
-{
-    return dimension == 0 ? fig.xaxis() : dimension == 1 ? fig.yaxis() : fig.zaxis();
 }
 
 /// List the figures that move together along an axis, beginning with the one that the others follow.
@@ -67,29 +62,25 @@ bool has_arrows(const figure &fig)
  */
 std::optional<limits> visible_range(std::span<const figure *const> linked, std::size_t dimension)
 {
-    const bool log = axis_of(*linked.front(), dimension).scaling == scale::logarithmic;
+    const bool log = detail::axis_of(*linked.front(), dimension).scaling == scale::logarithmic;
     bool fits_itself = true;
     limits bounds = detail::empty_range;
     for (const auto *fig : linked)
     {
-        if (const auto &range = axis_of(*fig, dimension).range)
+        if (const auto &range = detail::axis_of(*fig, dimension).range)
         {
             return place(*range, log);
         }
         fits_itself = fits_itself && fig->times().empty() && !has_arrows(*fig);
         detail::extend_bounds(bounds, *fig, dimension);
     }
-    if (fits_itself)
-    {
-        return std::nullopt;
-    }
-    if (bounds.lower > bounds.upper)
+    const auto range = detail::shown_range(bounds, log);
+    if (fits_itself || !range)
     {
         return std::nullopt;
     }
     constexpr double margin = .05; /* Share of the range that stays free on each side. */
-    const auto [lower, upper] =
-        place(bounds.lower == bounds.upper ? detail::expand_constant(bounds.lower, log) : bounds, log);
+    const auto [lower, upper] = place(*range, log);
     const double space = margin * (upper - lower);
     return limits{lower - space, upper + space};
 }
@@ -149,7 +140,7 @@ void add_ticks(object &result, const axis &settings, const detail::axis_options 
 object axis_layout(const matrix &figures, const pane &place, std::size_t dimension, const theme &colors)
 {
     const auto &fig = place.fig;
-    const auto &settings = axis_of(fig, dimension);
+    const auto &settings = detail::axis_of(fig, dimension);
     const auto &options = fig.options(dimension);
     const bool grid = fig.grid_visible();
     check_axis(settings, options);
@@ -316,8 +307,7 @@ void add_legend(object &layout, const pane &place, bool shared, const theme &col
         constexpr std::array across{value::left, value::center, value::right};
         constexpr std::array upright{value::top, value::middle, value::bottom};
         const auto &[x, y] = *place.area;
-        const auto slot = std::to_underlying(detail::legend_corner(fig));
-        const auto column = slot % 3, row = slot / 3;
+        const auto [column, row] = detail::cell_of(detail::legend_corner(fig));
         look.update({{key::x, std::lerp(x.lower, x.upper, column / 2.)},
                      {key::y, std::lerp(y.upper, y.lower, row / 2.)},
                      {key::anchor_x, across[column]},
@@ -449,11 +439,11 @@ pixels inset_part(const inset_target &inset, const region &plot, double page_wid
     const auto &[x, y] = plot;
     const auto &[corner, share] = inset.options;
     const double width = (x.upper - x.lower) * page_width, height = (y.upper - y.lower) * page_height;
-    const auto slot = std::to_underlying(corner);
+    const auto [column, row] = detail::cell_of(corner);
     const auto move = [&](double length, int step) {
         return space + (length * (1 - share) - 2 * space) * step / 2;
     };
-    return {x.lower * page_width + move(width, slot % 3), (1 - y.upper) * page_height + move(height, slot / 3),
+    return {x.lower * page_width + move(width, column), (1 - y.upper) * page_height + move(height, row),
             width * share, height * share};
 }
 } // namespace

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -46,24 +47,8 @@ inline ImU32 packed(rgb color)
     return ImGui::ColorConvertFloat4ToU32(rgba(color));
 }
 
-/** Register continuous ramps once per ImPlot context. Both renderers use this sampler. */
-inline ImPlotColormap ramp(const char *name, palette map)
-{
-    const auto existing = ImPlot::GetColormapIndex(name);
-    if (existing >= 0)
-    {
-        return existing;
-    }
-    std::vector<ImVec4> colors;
-    for (const int color : palette_stops(map))
-    {
-        colors.push_back(rgba(from_hex(color)));
-    }
-    return ImPlot::AddColormap(name, colors.data(), static_cast<int>(colors.size()), false);
-}
-
-/// Resolve a palette in the active ImPlot context.
-inline ImPlotColormap colormap_id(palette map)
+/// Find a palette that ImPlot brings along, or nothing for one that it does not have.
+constexpr std::optional<ImPlotColormap> built_in(palette map)
 {
     switch (map)
     {
@@ -87,56 +72,33 @@ inline ImPlotColormap colormap_id(palette map)
         return ImPlotColormap_Pastel;
     case paired:
         return ImPlotColormap_Paired;
-    case cividis:
-        return ramp("plots.cividis", map);
-    case turbo:
-        return ramp("plots.turbo", map);
-    case blues:
-        return ramp("plots.blues", map);
-    case reds:
-        return ramp("plots.reds", map);
-    case greens:
-        return ramp("plots.greens", map);
-    case inferno:
-        return ramp("plots.inferno", map);
-    case magma:
-        return ramp("plots.magma", map);
-    case coolwarm:
-        return ramp("plots.coolwarm", map);
+    default:
+        return std::nullopt;
     }
-    return ImPlotColormap_Viridis;
 }
 
-/// Resolve a palette and direction in the active ImPlot context.
-inline ImPlotColormap colormap_id(palette map, bool reverse)
+/** Find a palette in the active ImPlot context. One that ImPlot does not have is added on first use. */
+inline ImPlotColormap colormap_id(palette map, bool reversed = false)
 {
-    const auto id = colormap_id(map);
-    if (!reverse)
+    if (const auto id = built_in(map); id && !reversed)
     {
-        return id;
+        return *id;
     }
-    static const auto reversed = [] {
-        std::array<std::string, palette_names.size()> names;
-        for (std::size_t i = 0; i < names.size(); ++i)
-        {
-            names[i] = std::string("plots.") + palette_names[i] + "_r";
-        }
-        return names;
-    }();
-    const auto &name = reversed.at(std::to_underlying(map));
-    const auto existing = ImPlot::GetColormapIndex(name.c_str());
-    if (existing >= 0)
+    const auto name = std::string("plots.") + palette_names[std::to_underlying(map)] + (reversed ? "_r" : "");
+    if (const auto existing = ImPlot::GetColormapIndex(name.c_str()); existing >= 0)
     {
         return existing;
     }
-    const int count = ImPlot::GetColormapSize(id);
     std::vector<ImVec4> colors;
-    colors.reserve(count);
-    for (int i = count; i > 0; --i)
+    for (const int color : palette_stops(map))
     {
-        colors.push_back(ImPlot::GetColormapColor(i - 1, id));
+        colors.push_back(rgba(from_hex(color)));
     }
-    return ImPlot::AddColormap(name.c_str(), colors.data(), count, is_categorical(map));
+    if (reversed)
+    {
+        std::ranges::reverse(colors);
+    }
+    return ImPlot::AddColormap(name.c_str(), colors.data(), static_cast<int>(colors.size()), is_categorical(map));
 }
 
 /** Combine the item's opacity with one sample's override. An empty channel changes nothing. */
@@ -193,9 +155,9 @@ template <class Spec> Spec specification(const style &appearance, ImU32 *colors,
         return spec;
     }
 
-    spec.Marker = marker_id(appearance.marker().value_or(marker::circle), spatial);
+    spec.Marker = marker_id(marker_shape(appearance), spatial);
     spec.MarkerSize = marker_radius(appearance);
-    spec.LineWeight = appearance.marker_width().value_or(spec.LineWeight);
+    spec.LineWeight = outline_width(appearance);
     spec.MarkerLineColor = tint(appearance.marker_edge(), base);
     spec.MarkerFillColor = tint(appearance.marker_fill(), base);
     spec.FillColor = spec.MarkerFillColor;

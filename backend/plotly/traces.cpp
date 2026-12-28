@@ -137,7 +137,7 @@ object line_look(const plots::style &ink, rgb color, bool spatial)
 {
     return {{key::color, css(color, detail::line_alpha(ink))},
             {key::width, detail::line_width(ink)},
-            {key::dash, dash(ink.pattern().value_or(pattern::solid), spatial)}};
+            {key::dash, dash(detail::line_pattern(ink), spatial)}};
 }
 
 /** The colors of a marker and its width in pixels. Our marker size is a radius. */
@@ -155,7 +155,7 @@ marker_paint paint(const plots::style &ink, rgb color)
 object flat_marker(const plots::style &ink, rgb color)
 {
     const auto [fill, edge, diameter] = paint(ink, color);
-    return {{key::symbol, flat_symbol(ink.marker().value_or(marker::circle))},
+    return {{key::symbol, flat_symbol(detail::marker_shape(ink))},
             {key::size, diameter},
             {key::color, css(fill, ink.is_hollow() ? 0 : 1)}};
 }
@@ -164,7 +164,7 @@ object flat_marker(const plots::style &ink, rgb color)
 object spatial_marker(const plots::style &ink, rgb color)
 {
     const auto [fill, edge, diameter] = paint(ink, color);
-    const auto [filled, hollow, growth] = closest_symbol(ink.marker().value_or(marker::circle));
+    const auto [filled, hollow, growth] = closest_symbol(detail::marker_shape(ink));
     const bool only_edge = ink.is_hollow() || !hollow;
     return {{key::symbol, only_edge && hollow ? hollow : filled},
             {key::size, diameter / growth},
@@ -177,7 +177,7 @@ object marker_look(const plots::style &ink, rgb color, bool spatial)
     object look = spatial ? spatial_marker(ink, color) : flat_marker(ink, color);
     look[key::opacity] = detail::marker_alpha(ink);
     look[key::line] = {{key::color, css(paint(ink, color).edge)},
-                       {key::width, ink.marker_width().value_or(detail::line_width(ink))}};
+                       {key::width, detail::outline_width(ink)}};
     return look;
 }
 
@@ -185,16 +185,11 @@ object marker_look(const plots::style &ink, rgb color, bool spatial)
 bool has_markers(const detail::item_style &item, std::size_t count)
 {
     const auto &ink = item.appearance;
-    if (ink.marker() == marker::none || std::cmp_greater_equal(ink.marker_offset().value_or(0), count))
+    if (ink.marker() == marker::none || std::cmp_greater_equal(detail::marker_steps(ink).start, count))
     {
         return false;
     }
     return !detail::marks_endpoint(item) || count == 1;
-}
-
-bool marks_every_sample(const plots::style &ink)
-{
-    return ink.marker_every().value_or(1) == 1 && ink.marker_offset().value_or(0) == 0;
 }
 
 const char *mode(bool line, bool markers)
@@ -212,11 +207,11 @@ const char *mode(bool line, bool markers)
  * The gap is a NaN, which becomes null in the page. It stops Plotly from connecting the picked samples,
  * so that a trace can show its line in the legend without drawing it.
  */
-std::vector<double> marked_samples(samples values, const plots::style &ink)
+std::vector<double> pick_marked(samples values, const plots::style &ink)
 {
     std::vector<double> result;
-    const auto first = ink.marker_offset().value_or(0), step = ink.marker_every().value_or(1);
-    for (const auto i : detail::strided_indices(first, values.size(), step))
+    const auto [start, stride] = detail::marker_steps(ink);
+    for (const auto i : detail::strided_indices(start, values.size(), stride))
     {
         result.push_back(values[i]);
         result.push_back(std::numeric_limits<double>::quiet_NaN());
@@ -228,7 +223,7 @@ std::vector<double> marked_samples(samples values, const plots::style &ink)
 void add_coordinates(object &trace, const detail::curve &data, const plots::style &ink, bool only_marked)
 {
     const auto store = [&](const char *name, samples values) {
-        trace[name] = only_marked ? object(marked_samples(values, ink)) : object(values);
+        trace[name] = only_marked ? object(pick_marked(values, ink)) : object(values);
     };
     const auto [x, y, z] = data.coordinates();
     store(key::x, x);
@@ -239,13 +234,10 @@ void add_coordinates(object &trace, const detail::curve &data, const plots::styl
     }
 }
 
-/**
- * Tell the page which entries of a trace are visible after a number of samples.
- *
- * Sample `first` and every `every`-th one after it fill `size` entries each.
- */
-object path(std::size_t first, std::size_t every, std::size_t size)
+/// Tell the page which entries of a trace are visible after a number of samples. Each sample fills `size` entries.
+object path(detail::marked_samples stored, int size)
 {
+    const auto &[first, every] = stored;
     return {{"show", "path"}, {"first", first}, {"every", every}, {"size", size}};
 }
 
@@ -277,9 +269,11 @@ void add_item(object &result, const detail::curve &data, const detail::item_styl
 {
     const auto &ink = item.appearance;
     const auto color = ink.color().value_or(cycle_color);
-    const bool line = item.kind == detail::primitive::line && ink.pattern() != pattern::none;
+    const bool line = detail::has_stroke(item);
     const bool markers = has_markers(item, data.x.size());
-    const bool only_marked = markers && !marks_every_sample(ink);
+    constexpr detail::marked_samples every_sample{};
+    const auto marked = detail::marker_steps(ink);
+    const bool only_marked = markers && marked != every_sample;
 
     object trace{{key::type, spatial ? value::scatter3d : value::scatter}, {key::name, data.label}};
     if (line)
@@ -296,7 +290,7 @@ void add_item(object &result, const detail::curve &data, const detail::item_styl
         add_coordinates(whole, data, ink, false);
         if (animated)
         {
-            whole[key::meta] = path(0, 1, 1);
+            whole[key::meta] = path(every_sample, 1);
         }
     }
     if (markers)
@@ -308,8 +302,7 @@ void add_item(object &result, const detail::curve &data, const detail::item_styl
     if (animated)
     {
         /* A marked sample fills two entries, itself and the gap after it. */
-        trace[key::meta] = only_marked ? path(ink.marker_offset().value_or(0), ink.marker_every().value_or(1), 2)
-                                       : path(0, 1, 1);
+        trace[key::meta] = only_marked ? path(marked, 2) : path(every_sample, 1);
     }
     result.push_back(std::move(trace));
     if (animated && detail::marks_endpoint(item))
@@ -317,6 +310,7 @@ void add_item(object &result, const detail::curve &data, const detail::item_styl
         add_newest(result, data, item, color, spatial);
     }
 }
+
 /// Add every line, set of points and vector field of one figure.
 void add_figure(object &result, const pane &place, const theme &colors)
 {

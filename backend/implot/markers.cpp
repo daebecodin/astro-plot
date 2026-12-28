@@ -67,7 +67,7 @@ void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &app
     };
     const auto edge = paint(appearance.marker_edge());
     const auto fill = appearance.is_hollow() ? 0u : paint(appearance.marker_fill());
-    const float width = appearance.marker_width().value_or(line_width(appearance));
+    const float width = outline_width(appearance);
     const auto bar = [&](float dx, float dy) { list.AddLine({x - dx, y - dy}, {x + dx, y + dy}, edge, width); };
     constexpr float diagonal = 1 / std::numbers::sqrt2_v<float>; /* A cross then reaches the same radius as a plus. */
     constexpr float star_inner = .42f;                           /* Inner corners of a star relative to its points. */
@@ -232,12 +232,8 @@ std::optional<marked_samples> select_markers(const figure &fig, const item_style
     {
         return std::nullopt;
     }
-    const int start = newest ? static_cast<int>(count) - 1 : ink.marker_offset().value_or(0);
-    if (std::cmp_greater_equal(start, count))
-    {
-        return std::nullopt;
-    }
-    return marked_samples{start, ink.marker_every().value_or(1)};
+    const auto selection = newest ? marked_samples{static_cast<int>(count) - 1} : marker_steps(ink);
+    return std::cmp_less(selection.start, count) ? std::optional(selection) : std::nullopt;
 }
 
 /// Render selected symbols with per-sample overrides and native spatial depth sorting.
@@ -249,7 +245,7 @@ void draw_markers(const drawing &item, batch &scratch)
         return;
     }
     const auto &appearance = item.settings().appearance;
-    const auto shape = appearance.marker().value_or(marker::circle);
+    const auto shape = marker_shape(appearance);
     if (!item.fig.spatial() && marker_id(shape, false) == ImPlotMarker_None)
     {
         symbols_2d(item, shape, *selection);

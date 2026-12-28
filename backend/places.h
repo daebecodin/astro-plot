@@ -1,14 +1,30 @@
 /** @file
- * Find a place for a legend that no inset covers, for every backend.
+ * Place legends and insets in a plot, for every backend.
  */
 #pragma once
 
 #include "figure.h"
 
 #include <algorithm>
+#include <array>
+#include <utility>
 
 namespace plots::detail
 {
+/** Column and row of a place among the nine of a plot, counted from the top left. */
+struct grid_cell
+{
+    int column, row;
+};
+
+/// Find the column and row of a place.
+[[nodiscard]] constexpr grid_cell cell_of(position place) noexcept
+{
+    constexpr int columns = 3;
+    const int index = std::to_underlying(place);
+    return {index % columns, index / columns};
+}
+
 /// Return the chosen place of a legend, or the first free one if an inset is there.
 [[nodiscard]] inline position legend_corner(const figure &fig)
 {

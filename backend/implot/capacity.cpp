@@ -109,7 +109,7 @@ void check_capacity(const figure &fig)
             add(item.arrows->count() * vertices_per_arrow, line->label);
         }
         /* Dashes depend on the view. A dashed line counts like a solid one, although it may need more. */
-        else if (item.kind == primitive::line && item.appearance.pattern() != pattern::none)
+        else if (has_stroke(item))
         {
             add((line->x.size() - 1) * vertices_per_segment, line->label);
         }
@@ -120,7 +120,7 @@ void check_capacity(const figure &fig)
         {
             continue;
         }
-        const auto size = vertices(item.appearance.marker().value_or(marker::circle));
+        const auto size = vertices(marker_shape(item.appearance));
         const auto count = marked_count(fig, item, line->x.size());
         if (!item.appearance.is_hollow())
         {
