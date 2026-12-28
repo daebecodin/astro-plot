@@ -1,5 +1,5 @@
 /** @file
- * Let a browser without a window take a picture of a page.
+ * Open a page in the browser, or let a browser without a window take a picture of it.
  */
 #pragma once
 
@@ -16,6 +16,9 @@ struct report
 {
     static constexpr std::string_view drawn = "plots: drawn", no_plotly = "plots: no plotly";
 };
+
+/// Open a page in the default browser, without waiting for it.
+void open_in_browser(const std::filesystem::path &page);
 
 /**
  * Write a picture of the page to the target.

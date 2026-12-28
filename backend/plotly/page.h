@@ -32,6 +32,9 @@ struct picture
 [[nodiscard]] std::string html(const matrix &layout, const window &settings = {},
                                const std::optional<picture> &still = {});
 
+/// Read a whole file. The result is empty if there is none.
+[[nodiscard]] std::string read(const std::filesystem::path &path);
+
 /// Write the text of a page to a file.
 void write(const std::filesystem::path &path, const std::string &page);
 } // namespace plots::plotly

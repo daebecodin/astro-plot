@@ -1,5 +1,5 @@
 /** @file
- * Start Chrome, Edge or Chromium without a window and wait for the picture.
+ * Open a page in the browser, or start one without a window and wait for the picture.
  */
 #include "browser.h"
 #include "schema.h"
@@ -10,8 +10,6 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <spawn.h>
 #include <stdexcept>
 #include <sys/wait.h>
@@ -26,6 +24,12 @@ namespace plots::plotly
 {
 namespace
 {
+#ifdef __APPLE__
+constexpr auto opener = "open";
+#else
+constexpr auto opener = "xdg-open";
+#endif
+
 /** Give up after this time, because a browser that hangs would block the program forever. */
 constexpr std::chrono::seconds patience{60};
 
@@ -137,13 +141,32 @@ void wait_for(pid_t browser)
         std::this_thread::sleep_for(pause);
     }
 }
-
-std::string read(const std::filesystem::path &path)
-{
-    std::ifstream file(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(file), {}};
-}
 } // namespace
+
+/**
+ * The shell starts the program that opens files in the background and ends at once, so this never waits
+ * for the browser. Its output is dropped, because it would appear in the middle of a terminal interface.
+ */
+void open_in_browser(const std::filesystem::path &page)
+{
+    constexpr auto script = R"(command -v "$0" >/dev/null || exit 1; "$0" "$1" >/dev/null 2>&1 &)";
+    const auto file = page.string();
+    const char *arguments[]{"sh", "-c", script, opener, file.c_str(), nullptr};
+    pid_t shell{};
+    /* posix_spawn takes char *const * for historical reasons and does not change the text. */
+    const int error = posix_spawn(&shell, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(arguments), environ);
+    if (error)
+    {
+        throw std::system_error(error, std::generic_category(), "Opening the browser failed");
+    }
+    int status{};
+    waitpid(shell, &status, 0);
+    if (status)
+    {
+        throw std::runtime_error(
+            std::format("Opening the browser needs the program {}. The page is in {}", opener, file));
+    }
+}
 
 void take_picture(const std::string &page, const picture &still, const std::filesystem::path &target)
 {

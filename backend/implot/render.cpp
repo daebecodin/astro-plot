@@ -12,7 +12,6 @@
 #include <implot.h>
 #include <implot3d.h>
 
-#include <format>
 #include <ranges>
 #include <unordered_map>
 
@@ -244,25 +243,6 @@ void draw_items(const figure &fig, detail::figure_cache &cache, detail::batch &s
     }
 }
 
-/// Draw the scale of the mapped colors, using the figure's number format.
-void draw_colorbar(const figure &fig, const std::string &label, limits range, ImVec2 size, ImPlotColormap map)
-{
-    const auto [lo, hi] = range;
-    const auto numbers = fig.color_format();
-    /* ImPlot takes a printf format, such as "%.3e". */
-    const auto format = std::format("%.{}{}", numbers.precision, numbers.specifier());
-    ImGui::PushID("colorbar");
-    if (fig.log_colors())
-    {
-        detail::log_bar(label, lo, hi, size, map, format.c_str());
-    }
-    else
-    {
-        ImPlot::ColormapScale(label.c_str(), lo, hi, size, format.c_str(), 0, map);
-    }
-    ImGui::PopID();
-}
-
 /// Submit a single pane and return its plot rectangle in screen coordinates.
 detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, detail::batch &scratch,
                              detail::linked_axes &links, ImVec2 size, double elapsed, const window &settings)
@@ -313,7 +293,7 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
         if (bar)
         {
             ImGui::SameLine();
-            draw_colorbar(fig, cache.scale.label, *cache.scale.range, {bar_width, height}, map);
+            detail::draw_colorbar(fig, cache.scale.label, *cache.scale.range, {bar_width, height}, map);
         }
     }
     ImGui::EndGroup();

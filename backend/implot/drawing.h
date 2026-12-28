@@ -87,8 +87,8 @@ void check_capacity(const figure &fig);
 void draw_arrow(ImDrawList &list, ImVec2 tail, ImVec2 tip, float width, ImU32 color);
 /// Draw a screen-space symbol shared by planar markers and legend swatches.
 void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &appearance, ImU32 color, float radius);
-/// Draw a logarithmic color scale with labels in the original scalar units.
-void log_bar(const std::string &, double, double, ImVec2, int, const char *);
+/// Draw the scale of the mapped colors, using the figure's number format.
+void draw_colorbar(const figure &fig, const std::string &label, limits range, ImVec2 size, ImPlotColormap map);
 /// Resolve a legend label for a dataset or reference guide.
 std::string_view entry_name(const figure &, std::size_t);
 /// Render grouped swatches and apply visibility changes to the associated panes.

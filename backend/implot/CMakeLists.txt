@@ -22,6 +22,8 @@ add_library(plots_gui STATIC
     render.cpp
     axes.cpp
     guides.cpp
+    tooltip.cpp
+    colorbar.cpp
     interface.cpp
     annotation.cpp
     stroke.cpp

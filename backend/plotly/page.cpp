@@ -15,26 +15,16 @@
 #include <format>
 #include <fstream>
 #include <iterator>
-#include <spawn.h>
+#include <span>
 #include <stdexcept>
 #include <string_view>
-#include <sys/wait.h>
-#include <system_error>
 #include <unistd.h>
 #include <utility>
-
-extern char **environ;
 
 namespace plots::plotly
 {
 namespace
 {
-#ifdef __APPLE__
-constexpr auto opener = "open";
-#else
-constexpr auto opener = "xdg-open";
-#endif
-
 /// Hide every `<`, because a series named "</script>" would end the script early.
 std::string escape_tags(std::string text)
 {
@@ -53,8 +43,7 @@ std::string font_face(const std::string &path)
     {
         return {};
     }
-    std::ifstream file(path, std::ios::binary);
-    const std::string font{std::istreambuf_iterator<char>(file), {}};
+    const auto font = read(path);
     constexpr std::string_view collection = "ttcf"; /* A file with several fonts starts with this. */
     if (font.empty() || font.starts_with(collection))
     {
@@ -117,33 +106,6 @@ std::filesystem::path temporary_page()
     return std::filesystem::temp_directory_path() / std::format("plot-{}-{}.html", getpid(), ++count);
 }
 
-/**
- * Start the program that opens files in the browser.
- *
- * The shell starts it in the background and ends at once, so this never waits for the browser. Its
- * output is dropped, because it would appear in the middle of a terminal interface.
- */
-void open_in_browser(const std::filesystem::path &page)
-{
-    constexpr auto script = R"(command -v "$0" >/dev/null || exit 1; "$0" "$1" >/dev/null 2>&1 &)";
-    const auto file = page.string();
-    const char *arguments[]{"sh", "-c", script, opener, file.c_str(), nullptr};
-    pid_t shell{};
-    /* posix_spawn takes char *const * for historical reasons and does not change the text. */
-    const int error = posix_spawn(&shell, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(arguments), environ);
-    if (error)
-    {
-        throw std::system_error(error, std::generic_category(), "Opening the browser failed");
-    }
-    int status{};
-    waitpid(shell, &status, 0);
-    if (status)
-    {
-        throw std::runtime_error(
-            std::format("Opening the browser needs the program {}. The page is in {}", opener, file));
-    }
-}
-
 /// Give the page the size of the picture, because a browser without a window shows less than that.
 std::string picture_style(const picture &still)
 {
@@ -180,6 +142,12 @@ bool moves(const figure &fig)
            std::ranges::any_of(fig.insets(), [](const auto &inset) { return moves(*inset.content); });
 }
 } // namespace
+
+std::string read(const std::filesystem::path &path)
+{
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), {}};
+}
 
 void write(const std::filesystem::path &path, const std::string &page)
 {
