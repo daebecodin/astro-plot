@@ -52,8 +52,9 @@ void add_samples(object &trace, const drawn_item &item, std::span<const entry> e
     if (const auto *extra = item.style.appearance.tooltip())
     {
         trace[key::hover_values] = list(entries, [&](std::size_t i) { return extra->values()[i]; });
-        trace[key::hover_text] = std::format("x = %{{x}}<br>y = %{{y}}<br>{}{} = %{{customdata:.6~g}} {}",
-                                             z.empty() ? "" : "z = %{z}<br>", extra->name(), extra->unit());
+        trace[key::hover_text] =
+            std::format("x = %{{x}}<br>y = %{{y}}<br>{}{} = %{{customdata:.6~g}} {}", z.empty() ? "" : "z = %{z}<br>",
+                        plain_text(extra->name()), plain_text(extra->unit()));
     }
 }
 

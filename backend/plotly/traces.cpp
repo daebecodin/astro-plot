@@ -281,6 +281,7 @@ object traces(std::span<const pane> panes, bool shared_legend, const theme &colo
         {
             attach(result[i], place);
             join_legend(result[i], place, shared_legend, names);
+            result[i][key::name] = plain_text(result[i][key::name].get<std::string>());
         }
         const auto planes = result.size();
         add_planes(result, place);

@@ -152,9 +152,9 @@ void add_ticks(object &result, const axis &settings, const detail::axis_options 
     {
         result[key::tick_mode] = value::listed;
         result[key::tick_values] = options.ticks->values;
-        if (!options.ticks->labels.empty())
+        for (const auto &label : options.ticks->labels)
         {
-            result[key::tick_labels] = options.ticks->labels;
+            result[key::tick_labels].push_back(plain_text(label));
         }
     }
     if (!options.numbers)
@@ -176,7 +176,7 @@ object axis_layout(const matrix &figures, const pane &place, std::size_t dimensi
     const auto &options = fig.options(dimension);
     const bool grid = fig.grid_visible();
     check_axis(settings, options);
-    object result{{key::title, {{key::text, settings.label}}},
+    object result{{key::title, {{key::text, plain_text(settings.label)}}},
                   {key::color, css(colors.axis)},
                   {key::type, settings.scaling == scale::logarithmic ? value::logarithmic : value::linear},
                   {key::show_grid, grid},
@@ -344,7 +344,7 @@ void add_colors(object &layout, const pane &place)
         return;
     }
     const auto [lower, upper] = plotly::place(*settings.range, fig.log_colors());
-    object bar{{key::title, {{key::text, settings.label}}}};
+    object bar{{key::title, {{key::text, plain_text(settings.label)}}}};
     add_color_ticks(bar, *settings.range, fig.color_format(), fig.log_colors());
     if (place.area)
     {
@@ -445,7 +445,7 @@ object pane_title(const pane &place, const theme &colors)
 {
     constexpr int size = 15;
     const auto &[x, y] = *place.area;
-    return {{key::text, place.fig.title()},
+    return {{key::text, plain_text(place.fig.title())},
             {key::font, {{key::color, css(colors.title)}, {key::size, size}}},
             {key::show_arrow, false},
             {key::relative_x, value::page},
@@ -513,7 +513,8 @@ object layout(const matrix &figures, std::span<const pane> panes, const window &
     }
     if (alone)
     {
-        result[key::title] = {{key::text, front.fig.title()}, {key::font, {{key::color, css(colors.title)}}}};
+        result[key::title] = {{key::text, plain_text(front.fig.title())},
+                              {key::font, {{key::color, css(colors.title)}}}};
     }
     if (!alone)
     {

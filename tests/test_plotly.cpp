@@ -402,6 +402,31 @@ TEST_F(Plotly, FollowsLegendSettings)
     EXPECT_FALSE(html(figure::builder<2>(fig).legend({.highlight = false})).contains(highlight));
 }
 
+/** Plotly reads "<b>" as bold and "&lt;" as "<". Every text of a figure must look as it was written. */
+TEST_F(Plotly, WritesTextAsItIs)
+{
+    const double mean[]{1, 2, 3};
+    const auto plot = parse(figure::xy()
+                                .title("a<b>c")
+                                .line({"t<i>", t}, {"x & y", e, "<m>"})
+                                .color_by({"<s>", mean})
+                                .colorbar()
+                                .xticks({.at = {1}, .labels = {"<u>"}})
+                                .tooltip({"<sup>", mean, "&"}));
+    const auto &layout = plot["layout"];
+    EXPECT_EQ(layout["title"]["text"], "a&lt;b&gt;c");
+    EXPECT_EQ(layout["xaxis"]["title"]["text"], "t&lt;i&gt;");
+    EXPECT_EQ(layout["xaxis"]["ticktext"][0], "&lt;u&gt;");
+    EXPECT_EQ(layout["coloraxis"]["colorbar"]["title"]["text"], "&lt;s&gt;");
+    for (const auto &trace : plot["data"])
+    {
+        EXPECT_EQ(trace.value("name", "x &amp; y"), "x &amp; y");
+        EXPECT_FALSE(trace.value("hovertemplate", "").contains("<sup>"));
+    }
+    const auto panes = parse(plots::matrix({figure::xy().title("<b>").line("A", t, e), figure::xy().line("A", t, e)}));
+    EXPECT_EQ(panes["layout"]["annotations"][0]["text"], "&lt;b&gt;");
+}
+
 TEST_F(Plotly, DividesThePage)
 {
     const figure flat = figure::xy().line("A", t, e).title("Flat").xlabel("X");
@@ -803,7 +828,7 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
 
 TEST_F(Plotly, SavesAPage)
 {
-    const auto fig = figure::xy().line("</script><b>", t, e);
+    const auto fig = figure::xy().line("</script><b>", t, e).animate({.time = plots::series("</script><b>", t)});
     plots::plotly::save(fig, {.file = "orbit.html", .folder = dir / "new"});
     const auto page = read(dir / "new" / "orbit.html");
     EXPECT_EQ(page, html(fig));
