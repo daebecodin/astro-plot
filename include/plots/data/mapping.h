@@ -1,0 +1,91 @@
+/** @file
+ * Normalize finite scalar samples and expand constant ranges for display.
+ */
+#pragma once
+
+#include "../config/axis.h"
+#include "../detail/throw_if.h"
+
+#include <algorithm>
+#include <limits>
+#include <memory>
+
+namespace plots::detail
+{
+/** Bounds that contain nothing. Extending them with a value gives a range of just that value. */
+inline constexpr limits empty_range{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
+
+/** Grow bounds just enough to include a value. */
+constexpr void extend(limits &bounds, double value) noexcept
+{
+    auto &[lower, upper] = bounds;
+    lower = std::min(lower, value);
+    upper = std::max(upper, value);
+}
+
+/** Grow bounds just enough to include another range. */
+constexpr void extend(limits &bounds, limits other) noexcept
+{
+    const auto [lower, upper] = other;
+    extend(bounds, lower);
+    extend(bounds, upper);
+}
+
+/** A group can share one scalar field, including its precomputed extrema. */
+struct mapping
+{
+    series field;
+    limits bounds;
+
+    /// Validate a scalar field and cache its minimum and maximum once.
+    static std::shared_ptr<const mapping> make(series field)
+    {
+        const auto values = field.values();
+        throw_if(values.empty() || !std::ranges::all_of(values, [](double v) { return std::isfinite(v); }),
+                 "Color samples must be finite and nonempty");
+        const auto [lo, hi] = std::ranges::minmax(values);
+        return std::make_shared<const mapping>(std::move(field), limits{lo, hi});
+    }
+};
+
+/** Avoid overflow when limits span both ends of the floating-point range. */
+inline float normalize(double value, limits range)
+{
+    const auto [lo, hi] = range;
+    if (value <= lo)
+    {
+        return 0;
+    }
+    if (value >= hi)
+    {
+        return 1;
+    }
+    const double factor = std::isfinite(hi - lo) ? 1 : .5;
+    return static_cast<float>((value * factor - lo * factor) / (hi * factor - lo * factor));
+}
+
+/** Position of a value between two limits on the selected scale. Logarithmic limits are positive. */
+inline float normalize(double value, limits range, scale mode)
+{
+    if (mode != scale::logarithmic)
+    {
+        return normalize(value, range);
+    }
+    const auto [lo, hi] = range;
+    return normalize(std::log(value), {std::log(lo), std::log(hi)});
+}
+
+/// Give a constant axis finite extent while preserving its scale domain.
+inline limits expand_constant(double value, bool logarithmic = false)
+{
+    if (logarithmic)
+    {
+        const auto lo = value / 2, hi = value * 2;
+        return {lo > 0 ? lo : value, std::isfinite(hi) ? hi : value};
+    }
+    constexpr double margin_fraction = .01; /* Small enough that the value still reads as constant. */
+    const auto margin = std::max(1., std::abs(value)) * margin_fraction;
+    const auto lo = value - margin, hi = value + margin;
+    return {std::isfinite(lo) ? lo : value, std::isfinite(hi) ? hi : value};
+}
+} // namespace plots::detail

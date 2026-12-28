@@ -1,0 +1,15 @@
+[requires]
+imgui/1.92.9b
+implot/1.1
+implot3d/0.5
+sdl/3.4.16
+
+[test_requires]
+gtest/1.17.0
+
+[generators]
+CMakeDeps
+CMakeToolchain
+
+[layout]
+cmake_layout

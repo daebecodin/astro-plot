@@ -1,0 +1,26 @@
+# Keep numerical checks available when the optional renderer is disabled.
+find_package(GTest REQUIRED)
+include(GoogleTest)
+add_executable(plots_tests
+    test_config.cpp
+    test_annotation.cpp
+    test_plot.cpp
+    test_data.cpp
+    test_axes.cpp
+    test_colors.cpp
+    test_style.cpp
+    test_primitives.cpp
+    test_stroke.cpp
+    test_range_views.cpp
+    test_flags.cpp
+)
+target_include_directories(plots_tests PRIVATE ${plots_private_includes})
+target_link_libraries(plots_tests PRIVATE plots GTest::gtest_main)
+if(PLOTS_GUI)
+    target_sources(plots_tests PRIVATE test_render.cpp test_sdl.cpp)
+    target_link_libraries(plots_tests PRIVATE plots_gui plots_backend)
+    add_executable(plots_example example.cpp)
+    target_include_directories(plots_example PRIVATE ${plots_private_includes})
+    target_link_libraries(plots_example PRIVATE plots_gui)
+endif()
+gtest_discover_tests(plots_tests PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy")

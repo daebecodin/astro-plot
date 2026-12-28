@@ -1,0 +1,57 @@
+--- a/implot3d.h
++++ b/implot3d.h
+@@ -200,2 +200,7 @@
+     ImPlot3DMarker_Asterisk,  // Asterisk marker (not fillable)
++    ImPlot3DMarker_Vertical,
++    ImPlot3DMarker_Horizontal,
++    ImPlot3DMarker_Star,
++    ImPlot3DMarker_Pentagon,
++    ImPlot3DMarker_Hexagon,
+     ImPlot3DMarker_COUNT
+--- a/implot3d_items.cpp
++++ b/implot3d_items.cpp
+@@ -1245,1 +1245,30 @@
++static const ImVec2 MARKER_LINE_VERTICAL[] = {ImVec2(0, -1), ImVec2(0, 1)};
++static const ImVec2 MARKER_LINE_HORIZONTAL[] = {ImVec2(-1, 0), ImVec2(1, 0)};
++
++// A center fan also fills the concave star without crossing its notches.
++// The native renderer uses the sample's depth for every triangle and edge.
++template <int N> struct MarkerPolygon {
++    ImVec2 Fill[N + 2];
++    ImVec2 Lines[2 * N];
++
++    // Alternate radii for stars and use equal radii for regular polygons.
++    explicit MarkerPolygon(float inner_radius = 1.0f) {
++        Fill[0] = ImVec2(0, 0);
++        for (int i = 0; i < N; ++i) {
++            const float angle = IM_PI * (2.0f * i / N - 0.5f);
++            const float radius = i % 2 ? inner_radius : 1.0f;
++            Fill[i + 1] = ImVec2(radius * ImCos(angle), radius * ImSin(angle));
++        }
++        Fill[N + 1] = Fill[1];
++        for (int i = 0; i < N; ++i) {
++            Lines[2 * i] = Fill[i + 1];
++            Lines[2 * i + 1] = Fill[i + 2];
++        }
++    }
++};
++
++static const MarkerPolygon<10> MARKER_STAR(0.42f);
++static const MarkerPolygon<5> MARKER_PENTAGON;
++static const MarkerPolygon<6> MARKER_HEXAGON;
++
+ template <typename _Getter, typename _GetterFillColor, typename _GetterLineColor, typename _GetterSize>
+@@ -1249,2 +1277,5 @@
+         switch (marker) {
++            case ImPlot3DMarker_Star: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_STAR.Fill, IM_ARRAYSIZE(MARKER_STAR.Fill)); break;
++            case ImPlot3DMarker_Pentagon: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_PENTAGON.Fill, IM_ARRAYSIZE(MARKER_PENTAGON.Fill)); break;
++            case ImPlot3DMarker_Hexagon: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_HEXAGON.Fill, IM_ARRAYSIZE(MARKER_HEXAGON.Fill)); break;
+             case ImPlot3DMarker_Circle: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_CIRCLE, 10); break;
+@@ -1260,2 +1291,7 @@
+         switch (marker) {
++            case ImPlot3DMarker_Vertical: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_VERTICAL, IM_ARRAYSIZE(MARKER_LINE_VERTICAL), weight); break;
++            case ImPlot3DMarker_Horizontal: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_HORIZONTAL, IM_ARRAYSIZE(MARKER_LINE_HORIZONTAL), weight); break;
++            case ImPlot3DMarker_Star: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_STAR.Lines, IM_ARRAYSIZE(MARKER_STAR.Lines), weight); break;
++            case ImPlot3DMarker_Pentagon: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_PENTAGON.Lines, IM_ARRAYSIZE(MARKER_PENTAGON.Lines), weight); break;
++            case ImPlot3DMarker_Hexagon: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_HEXAGON.Lines, IM_ARRAYSIZE(MARKER_HEXAGON.Lines), weight); break;
+             case ImPlot3DMarker_Circle: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_CIRCLE, 20, weight); break;

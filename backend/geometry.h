@@ -1,0 +1,86 @@
+/** @file
+ * Screen and view geometry shared by the plot renderers.
+ */
+#pragma once
+
+#include "config/axis.h"
+#include "config/defaults.h"
+
+#include <cmath>
+#include <cstddef>
+#include <imgui.h>
+#include <numbers>
+
+namespace plots::detail
+{
+/** A rectangle in screen pixels. Y grows downward, so the origin is the top left corner. */
+struct viewport
+{
+    ImVec2 origin, size;
+
+    /** Bottom right corner. */
+    [[nodiscard]] ImVec2 end() const
+    {
+        const auto &[left, top] = origin;
+        const auto &[width, height] = size;
+        return {left + width, top + height};
+    }
+
+    /** Test a pixel, including the border. A NaN coordinate is always outside. */
+    [[nodiscard]] bool contains(ImVec2 point) const
+    {
+        const auto &[left, top] = origin;
+        const auto [right, bottom] = end();
+        const auto &[x, y] = point;
+        return x >= left && y >= top && x <= right && y <= bottom;
+    }
+};
+
+/** Index of the newest visible sample. A zero count means the figure is not animated. */
+[[nodiscard]] constexpr std::size_t latest_sample(std::size_t count, std::size_t size) noexcept
+{
+    return (count ? count : size) - 1;
+}
+
+/** Bounds at the same distance on both sides of a value. */
+[[nodiscard]] constexpr limits around(double center, double radius) noexcept
+{
+    return {center - radius, center + radius};
+}
+
+/** Squared pixel distance. It orders candidates like the distance without a square root. */
+[[nodiscard]] inline double squared_distance(ImVec2 a, ImVec2 b) noexcept
+{
+    const auto &[ax, ay] = a;
+    const auto &[bx, by] = b;
+    const double dx = ax - bx, dy = ay - by;
+    return dx * dx + dy * dy;
+}
+
+/** Bring an angle back within one turn once it completes one. Smaller angles are unchanged. */
+[[nodiscard]] inline double wrap_turn(double degrees)
+{
+    return std::abs(degrees) >= full_turn ? std::remainder(degrees, double{full_turn}) : degrees;
+}
+
+/** Convert an angle of any size to radians within half a turn of zero. */
+[[nodiscard]] inline float radians(float degrees)
+{
+    return std::remainder(degrees, float{full_turn}) * std::numbers::pi_v<float> / (full_turn / 2);
+}
+
+/** Rotate a point about a center. Positive angles are counterclockwise as seen on the screen. */
+[[nodiscard]] inline ImVec2 rotate(ImVec2 point, ImVec2 center, float cosine, float sine)
+{
+    const auto &[px, py] = point;
+    const auto &[cx, cy] = center;
+    return {cx + cosine * (px - cx) + sine * (py - cy), cy - sine * (px - cx) + cosine * (py - cy)};
+}
+
+/** Point at an angle on a circle. The angle is in radians and grows clockwise on the screen. */
+[[nodiscard]] inline ImVec2 on_circle(ImVec2 center, float radius, float angle)
+{
+    const auto &[x, y] = center;
+    return {x + radius * std::cos(angle), y + radius * std::sin(angle)};
+}
+} // namespace plots::detail
