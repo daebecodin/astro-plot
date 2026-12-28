@@ -15,6 +15,8 @@ namespace key
 {
 inline constexpr auto data = "data";
 inline constexpr auto layout = "layout";
+inline constexpr auto playback = "playback"; /**< Ours: the clock of an animated figure. */
+inline constexpr auto meta = "meta";         /**< Ours: how the page plays a trace. Plotly passes it through. */
 
 inline constexpr auto type = "type";
 inline constexpr auto mode = "mode";
@@ -22,6 +24,11 @@ inline constexpr auto name = "name";
 inline constexpr auto x = "x";
 inline constexpr auto y = "y";
 inline constexpr auto z = "z";
+inline constexpr auto u = "u";
+inline constexpr auto v = "v";
+inline constexpr auto i = "i"; /**< The three corners of each triangle in a mesh. */
+inline constexpr auto j = "j";
+inline constexpr auto k = "k";
 inline constexpr auto line = "line";
 inline constexpr auto marker = "marker";
 inline constexpr auto color = "color";
@@ -31,6 +38,20 @@ inline constexpr auto size = "size";
 inline constexpr auto symbol = "symbol";
 inline constexpr auto opacity = "opacity";
 inline constexpr auto legend_group = "legendgroup"; /**< Traces in one group share a legend entry. */
+inline constexpr auto length_mode = "lengthmode";
+inline constexpr auto intensity = "intensity"; /**< One color value per corner of a mesh. */
+inline constexpr auto lighting = "lighting";
+inline constexpr auto hover = "hoverinfo";
+inline constexpr auto hover_text = "hovertemplate";
+inline constexpr auto hover_values = "customdata";
+
+inline constexpr auto color_axis = "coloraxis";
+inline constexpr auto color_scale = "colorscale";
+inline constexpr auto reversed_scale = "reversescale";
+inline constexpr auto color_min = "cmin";
+inline constexpr auto color_max = "cmax";
+inline constexpr auto show_scale = "showscale";
+inline constexpr auto color_bar = "colorbar";
 
 inline constexpr auto title = "title";
 inline constexpr auto text = "text";
@@ -38,10 +59,11 @@ inline constexpr auto font = "font";
 inline constexpr auto show_legend = "showlegend";
 inline constexpr auto legend = "legend";
 inline constexpr auto marker_sizes = "itemsizing"; /**< How large markers are in the legend. */
+inline constexpr auto anchor_x = "xanchor";
+inline constexpr auto background = "bgcolor";
 inline constexpr auto page_color = "paper_bgcolor";
 inline constexpr auto plot_color = "plot_bgcolor";
 inline constexpr auto scene = "scene";
-inline constexpr auto scene_color = "bgcolor";
 inline constexpr auto box_shape = "aspectmode";
 inline constexpr auto x_axis = "xaxis";
 inline constexpr auto y_axis = "yaxis";
@@ -68,6 +90,12 @@ namespace value
 {
 inline constexpr auto scatter = "scatter"; /**< Lines and points in 2D. */
 inline constexpr auto scatter3d = "scatter3d";
+inline constexpr auto quiver = "quiver"; /**< Arrows in 2D. */
+inline constexpr auto mesh = "mesh3d";   /**< Triangles in 3D. */
+inline constexpr auto raw = "raw";       /**< Draw arrows as long as u and v say. */
+inline constexpr auto skip = "skip";
+inline constexpr auto right = "right";
+inline constexpr auto shared_colors = "coloraxis"; /**< Refers to the one color scale in the layout. */
 inline constexpr auto lines = "lines";
 inline constexpr auto markers = "markers";
 inline constexpr auto lines_and_markers = "lines+markers";

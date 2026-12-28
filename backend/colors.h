@@ -6,6 +6,7 @@
 #include "appearance.h"
 #include "figure.h"
 #include "markers.h"
+#include "palettes.h"
 #include <imgui.h>
 #include <implot.h>
 #include <implot3d.h>
@@ -13,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <utility>
+#include <vector>
 
 namespace plots::detail
 {
@@ -45,19 +47,22 @@ inline ImU32 packed(rgb color)
 }
 
 /** Register continuous ramps once per ImPlot context. Both renderers use this sampler. */
-inline ImPlotColormap ramp(const char *name, std::array<rgb, 9> stops)
+inline ImPlotColormap ramp(const char *name, palette map)
 {
     const auto existing = ImPlot::GetColormapIndex(name);
     if (existing >= 0)
     {
         return existing;
     }
-    std::array<ImVec4, 9> colors;
-    std::ranges::transform(stops, colors.begin(), rgba);
+    std::vector<ImVec4> colors;
+    for (const int color : palette_stops(map))
+    {
+        colors.push_back(rgba(from_hex(color)));
+    }
     return ImPlot::AddColormap(name, colors.data(), static_cast<int>(colors.size()), false);
 }
 
-/// Resolve a palette and direction in the active ImPlot context.
+/// Resolve a palette in the active ImPlot context.
 inline ImPlotColormap colormap_id(palette map)
 {
     switch (map)
@@ -83,85 +88,21 @@ inline ImPlotColormap colormap_id(palette map)
     case paired:
         return ImPlotColormap_Paired;
     case cividis:
-        return ramp("plots.cividis", {{{0, 34, 78},
-                                       {26, 56, 111},
-                                       {67, 78, 108},
-                                       {97, 100, 111},
-                                       {125, 124, 120},
-                                       {155, 148, 118},
-                                       {188, 174, 108},
-                                       {222, 201, 88},
-                                       {254, 232, 56}}});
+        return ramp("plots.cividis", map);
     case turbo:
-        return ramp("plots.turbo", {{{48, 18, 59},
-                                     {70, 107, 227},
-                                     {40, 188, 235},
-                                     {50, 242, 152},
-                                     {164, 252, 60},
-                                     {238, 207, 58},
-                                     {251, 126, 33},
-                                     {208, 47, 5},
-                                     {122, 4, 3}}});
+        return ramp("plots.turbo", map);
     case blues:
-        return ramp("plots.blues", {{{247, 251, 255},
-                                     {222, 235, 247},
-                                     {198, 219, 239},
-                                     {158, 202, 225},
-                                     {107, 174, 214},
-                                     {66, 146, 198},
-                                     {33, 113, 181},
-                                     {8, 81, 156},
-                                     {8, 48, 107}}});
+        return ramp("plots.blues", map);
     case reds:
-        return ramp("plots.reds", {{{255, 245, 240},
-                                    {254, 224, 210},
-                                    {252, 187, 161},
-                                    {252, 146, 114},
-                                    {251, 106, 74},
-                                    {239, 59, 44},
-                                    {203, 24, 29},
-                                    {165, 15, 21},
-                                    {103, 0, 13}}});
+        return ramp("plots.reds", map);
     case greens:
-        return ramp("plots.greens", {{{247, 252, 245},
-                                      {229, 245, 224},
-                                      {199, 233, 192},
-                                      {161, 217, 155},
-                                      {116, 196, 118},
-                                      {65, 171, 93},
-                                      {35, 139, 69},
-                                      {0, 109, 44},
-                                      {0, 68, 27}}});
+        return ramp("plots.greens", map);
     case inferno:
-        return ramp("plots.inferno", {{{0, 0, 4},
-                                       {33, 12, 74},
-                                       {87, 16, 110},
-                                       {138, 34, 106},
-                                       {188, 55, 84},
-                                       {221, 81, 58},
-                                       {249, 142, 9},
-                                       {249, 203, 53},
-                                       {252, 255, 164}}});
+        return ramp("plots.inferno", map);
     case magma:
-        return ramp("plots.magma", {{{0, 0, 4},
-                                     {29, 17, 71},
-                                     {81, 18, 124},
-                                     {131, 37, 129},
-                                     {183, 55, 121},
-                                     {230, 81, 98},
-                                     {252, 137, 97},
-                                     {254, 194, 135},
-                                     {252, 253, 191}}});
+        return ramp("plots.magma", map);
     case coolwarm:
-        return ramp("plots.coolwarm", {{{59, 76, 192},
-                                        {98, 130, 234},
-                                        {141, 176, 254},
-                                        {185, 208, 249},
-                                        {221, 221, 221},
-                                        {245, 196, 173},
-                                        {244, 154, 123},
-                                        {221, 95, 75},
-                                        {180, 4, 38}}});
+        return ramp("plots.coolwarm", map);
     }
     return ImPlotColormap_Viridis;
 }
@@ -195,8 +136,7 @@ inline ImPlotColormap colormap_id(palette map, bool reverse)
     {
         colors.push_back(ImPlot::GetColormapColor(i - 1, id));
     }
-    const bool categorical = map == deep || map == pastel || map == paired;
-    return ImPlot::AddColormap(name.c_str(), colors.data(), count, categorical);
+    return ImPlot::AddColormap(name.c_str(), colors.data(), count, is_categorical(map));
 }
 
 /** Combine the item's opacity with one sample's override. An empty channel changes nothing. */

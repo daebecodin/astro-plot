@@ -625,7 +625,17 @@ TEST(Render, ResearchSessionAndSharedPresentation)
     const auto zoom = ImPlot::GetInputMap().ZoomRate;
     for (int i = 0; i < int(palette_names.size()); ++i)
     {
-        EXPECT_GE(detail::colormap_id(static_cast<palette>(i), true), 0);
+        const auto map = static_cast<palette>(i);
+        EXPECT_GE(detail::colormap_id(map, true), 0);
+        /* Plotly reads our own list of colors, which must agree with the palettes inside ImPlot. */
+        const auto colors = detail::palette_stops(map);
+        ASSERT_EQ(ImPlot::GetColormapSize(detail::colormap_id(map)), std::ssize(colors)) << palette_names[i];
+        for (int j = 0; j < std::ssize(colors); ++j)
+        {
+            const auto color = ImPlot::GetColormapColor(j, detail::colormap_id(map));
+            EXPECT_EQ(ImGui::ColorConvertFloat4ToU32(color), detail::packed(detail::from_hex(colors[j])))
+                << palette_names[i];
+        }
     }
     const auto frame = [&] {
         ImGui::NewFrame();

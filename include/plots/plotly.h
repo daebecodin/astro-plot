@@ -17,7 +17,12 @@
  */
 namespace plots::plotly
 {
-/// Return the figure as the text of a JSON object with Plotly's `data` and `layout`.
+/**
+ * Return the figure as the text of a JSON object with Plotly's `data` and `layout`.
+ *
+ * For an animated figure they show the end of the recording. The object then also has a `playback` with
+ * the clock, which only the script in our page understands.
+ */
 [[nodiscard]] std::string json(const figure &fig);
 
 /// Return a complete page that draws the figure in a browser.

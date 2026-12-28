@@ -2,8 +2,11 @@
  * Put a figure in a web page, save the page and open it in the browser.
  */
 #include "backend/output_name.h"
+#include "config/theme.h"
+#include "player.h"
 #include "plots/plotly.h"
 #include "schema.h"
+#include "values.h"
 
 #include <atomic>
 #include <format>
@@ -37,6 +40,19 @@ std::string escape_tags(std::string text)
         text.replace(at, 1, escaped);
     }
     return text;
+}
+
+/// Put the controls below the plot, in the colors of the theme.
+std::string player_style()
+{
+    const auto &colors = theme::dark;
+    return std::format("body {{ display: flex; flex-direction: column; height: 100vh; background: {}; color: {};"
+                       " font: 14px sans-serif }}\n"
+                       "#plot {{ flex: 1; min-height: 0 }}\n"
+                       "#controls {{ display: flex; gap: 12px; align-items: center; padding: 8px 16px }}\n"
+                       "#slider {{ flex: 1; accent-color: {} }}\n"
+                       "#clock {{ min-width: 12em; font-variant-numeric: tabular-nums }}",
+                       css(colors.frame), css(colors.text), css(colors.accent));
 }
 
 void write(const std::filesystem::path &path, const std::string &page)
@@ -86,12 +102,20 @@ void open_in_browser(const std::filesystem::path &page)
 
 std::string html(const figure &fig)
 {
+    constexpr std::string_view still_style = "#plot { height: 100vh }";
+    constexpr std::string_view still_script = R"(
+Plotly.newPlot("plot", plot.data, plot.layout, config);
+)";
+    const bool animated = !fig.times().empty();
     return std::format(R"(<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Plots</title>
-<style>body {{ margin: 0 }} #plot {{ height: 100vh }}</style>
+<style>
+body {{ margin: 0 }}
+{2}
+</style>
 <!-- Use a copy of Plotly next to this page. Without one, load the same version from the internet. -->
 <script src="plotly-{0}.min.js"></script>
 <script>
@@ -102,19 +126,19 @@ if (typeof Plotly === "undefined") {{
 </head>
 <body>
 <div id="plot"></div>
-<script>
+{3}<script>
 const plot = {1};
+const config = {{responsive: true, scrollZoom: true}};
 if (typeof Plotly === "undefined") {{
     document.getElementById("plot").textContent =
         "This page needs the internet, or the file plotly-{0}.min.js next to it.";
-}} else {{
-    Plotly.newPlot("plot", plot.data, plot.layout, {{responsive: true}});
-}}
+}} else {{{4}}}
 </script>
 </body>
 </html>
 )",
-                       script_version, escape_tags(json(fig)));
+                       script_version, escape_tags(json(fig)), animated ? player_style() : std::string(still_style),
+                       animated ? player_controls : "", animated ? player_script : still_script);
 }
 
 void save(const figure &fig, std::filesystem::path name, const std::filesystem::path &directory)

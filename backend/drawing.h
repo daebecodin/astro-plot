@@ -4,12 +4,11 @@
 #pragma once
 
 #include "appearance.h"
+#include "bounds.h"
 #include "geometry.h"
 #include "plots/implot.h"
 
 #include <imgui.h>
-
-#include <ranges>
 
 namespace plots::detail
 {
@@ -57,26 +56,6 @@ ImVec2 project(const figure &, double x, double y, double z);
 bool inside(const figure &, const std::array<double, 3> &point, std::size_t count);
 /// Configure each visible coordinate before submitting plot items.
 void setup_axes(const figure &, linked_axes &, const config &, bool manual, bool reset);
-/** Accumulate one coordinate across datasets and panes, ignoring gaps and infinities. */
-inline void extend_bounds(limits &bounds, const figure &fig, std::size_t dimension)
-{
-    for (const auto &[item, settings] : std::views::zip(fig.lines(), fig.styles()))
-    {
-        if (settings.arrows)
-        {
-            extend(bounds, settings.arrows->extent()[dimension]);
-            continue;
-        }
-        for (const auto coords = item->coordinates(); double value : coords[dimension])
-        {
-            if (std::isfinite(value))
-            {
-                extend(bounds, value);
-            }
-        }
-    }
-}
-
 /// Compute finite reference plane extents without changing automatic fitting.
 box_bounds data_bounds(const figure &);
 /// Draw reference lines or spatial planes within the current view.

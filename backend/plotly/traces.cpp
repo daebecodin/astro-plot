@@ -19,8 +19,7 @@ namespace
 void check_item(const detail::item_style &item)
 {
     const auto &ink = item.appearance;
-    reject_used({{item.arrows != nullptr, "quiver()"},
-                 {item.mapped != nullptr, "color_by()"},
+    reject_used({{item.mapped && !item.arrows, "color_by() on lines and points"},
                  {ink.points() != nullptr, "points() and size_by()"},
                  {ink.tooltip() != nullptr, "tooltip()"}});
 }
@@ -238,9 +237,41 @@ void add_coordinates(object &trace, const detail::curve &data, const plots::styl
     }
 }
 
+/**
+ * Tell the page which entries of a trace are visible after a number of samples.
+ *
+ * Sample `first` and every `every`-th one after it fill `size` entries each.
+ */
+object path(std::size_t first, std::size_t every, std::size_t size)
+{
+    return {{"show", "path"}, {"first", first}, {"every", every}, {"size", size}};
+}
+
+/// Mark the newest sample of an animated line, which is the last trace so far.
+void add_newest(object &result, const detail::curve &data, const detail::item_style &item, rgb color, bool spatial)
+{
+    const auto line = result.size() - 1;
+    object trace{{key::type, spatial ? value::scatter3d : value::scatter},
+                 {key::name, data.label},
+                 {key::mode, value::markers},
+                 {key::marker, marker_look(item.appearance, color, spatial)},
+                 {key::legend_group, data.label},
+                 {key::show_legend, false},
+                 {key::meta, {{"show", "newest"}, {"of", line}}}};
+    for (const char *axis : {key::x, key::y, key::z})
+    {
+        if (result[line].contains(axis))
+        {
+            trace[axis] = object::array({result[line][axis].back()});
+        }
+    }
+    result[line][key::legend_group] = data.label;
+    result.push_back(std::move(trace));
+}
+
 /// Describe one line or set of points.
 void add_item(object &result, const detail::curve &data, const detail::item_style &item, rgb cycle_color,
-              bool spatial)
+              bool spatial, bool animated)
 {
     const auto &ink = item.appearance;
     const auto color = ink.color().value_or(cycle_color);
@@ -261,6 +292,10 @@ void add_item(object &result, const detail::curve &data, const detail::item_styl
         whole[key::mode] = value::lines;
         whole[key::show_legend] = false;
         add_coordinates(whole, data, ink, false);
+        if (animated)
+        {
+            whole[key::meta] = path(0, 1, 1);
+        }
     }
     if (markers)
     {
@@ -268,7 +303,17 @@ void add_item(object &result, const detail::curve &data, const detail::item_styl
     }
     trace[key::mode] = mode(line, markers);
     add_coordinates(trace, data, ink, only_marked);
+    if (animated)
+    {
+        /* A marked sample fills two entries, itself and the gap after it. */
+        trace[key::meta] = only_marked ? path(ink.marker_offset().value_or(0), ink.marker_every().value_or(1), 2)
+                                       : path(0, 1, 1);
+    }
     result.push_back(std::move(trace));
+    if (animated && detail::marks_endpoint(item))
+    {
+        add_newest(result, data, item, color, spatial);
+    }
 }
 } // namespace
 
@@ -279,7 +324,14 @@ object traces(const figure &fig)
     {
         const auto &item = fig.styles()[i];
         check_item(item);
-        add_item(result, *line, item, theme::dark.series_color(i), fig.spatial());
+        if (item.arrows)
+        {
+            add_arrows(result, fig, i);
+        }
+        else
+        {
+            add_item(result, *line, item, theme::dark.series_color(i), fig.spatial(), !fig.times().empty());
+        }
     }
     return result;
 }

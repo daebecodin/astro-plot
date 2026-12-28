@@ -1,11 +1,14 @@
 /** @file
  * Describe the title, axes, colors and legend of a figure.
  */
+#include "backend/bounds.h"
+#include "backend/palettes.h"
 #include "config/theme.h"
 #include "parts.h"
 #include "schema.h"
 
-#include <cmath>
+#include <algorithm>
+#include <optional>
 
 namespace plots::plotly
 {
@@ -18,18 +21,48 @@ void check_axis(const axis &settings, const detail::axis_options &options)
                  {options.ticks && options.ticks->keep, "custom ticks next to the automatic ones"}});
 }
 
-/// Set the visible range and how far the reader can move it.
-void add_limits(object &result, const axis &settings, const detail::axis_options &options)
+bool has_arrows(const figure &fig)
 {
-    /* On a log axis, Plotly wants powers of ten: 2 instead of 100. */
-    const auto place = [&](double value) {
-        return settings.scaling == scale::logarithmic ? std::log10(value) : value;
-    };
+    return std::ranges::any_of(fig.styles(), [](const auto &item) { return item.arrows != nullptr; });
+}
+
+/**
+ * Find the visible range of an axis, or return nothing to let Plotly fit the data.
+ *
+ * An animation needs room for the whole recording from the start, so that the view stands still. Plotly
+ * would also cut off arrows, because it fits only the points where they begin.
+ */
+std::optional<limits> visible_range(const figure &fig, const axis &settings, std::size_t dimension)
+{
+    const bool log = settings.scaling == scale::logarithmic;
     if (settings.range)
     {
-        const auto [lower, upper] = *settings.range;
-        const auto [first, last] = options.invert ? limits{upper, lower} : limits{lower, upper};
-        result[key::range] = {place(first), place(last)};
+        return place(*settings.range, log);
+    }
+    if (fig.times().empty() && !has_arrows(fig))
+    {
+        return std::nullopt;
+    }
+    limits bounds = detail::empty_range;
+    detail::extend_bounds(bounds, fig, dimension);
+    if (bounds.lower > bounds.upper)
+    {
+        return std::nullopt;
+    }
+    constexpr double margin = .05; /* Share of the range that stays free on each side. */
+    const auto [lower, upper] =
+        place(bounds.lower == bounds.upper ? detail::expand_constant(bounds.lower, log) : bounds, log);
+    const double space = margin * (upper - lower);
+    return limits{lower - space, upper + space};
+}
+
+/// Set the visible range and how far the reader can move it.
+void add_limits(object &result, std::optional<limits> range, const axis &settings, const detail::axis_options &options)
+{
+    if (range)
+    {
+        const auto [lower, upper] = *range;
+        result[key::range] = options.invert ? object{upper, lower} : object{lower, upper};
     }
     else if (options.invert)
     {
@@ -37,9 +70,9 @@ void add_limits(object &result, const axis &settings, const detail::axis_options
     }
     if (options.bounds)
     {
-        const auto [lower, upper] = *options.bounds;
-        result[key::smallest] = place(lower);
-        result[key::largest] = place(upper);
+        const auto [lower, upper] = place(*options.bounds, settings.scaling == scale::logarithmic);
+        result[key::smallest] = lower;
+        result[key::largest] = upper;
     }
 }
 
@@ -75,8 +108,10 @@ void add_ticks(object &result, const axis &settings, const detail::axis_options 
     }
 }
 
-object axis_layout(const axis &settings, const detail::axis_options &options, bool grid)
+object axis_layout(const figure &fig, const axis &settings, std::size_t dimension)
 {
+    const auto &options = fig.options(dimension);
+    const bool grid = fig.grid_visible().value_or(true);
     check_axis(settings, options);
     object result{{key::title, {{key::text, settings.label}}},
                   {key::type, settings.scaling == scale::logarithmic ? value::logarithmic : value::linear},
@@ -87,7 +122,7 @@ object axis_layout(const axis &settings, const detail::axis_options &options, bo
         result[key::grid_color] = css(theme::dark.grid);
         result[key::zero_color] = css(theme::dark.axis);
     }
-    add_limits(result, settings, options);
+    add_limits(result, visible_range(fig, settings, dimension), settings, options);
     add_ticks(result, settings, options);
     return result;
 }
@@ -95,15 +130,14 @@ object axis_layout(const axis &settings, const detail::axis_options &options, bo
 /// Place the axes on a flat plot, or inside the box of a 3D scene.
 void add_axes(object &layout, const figure &fig)
 {
-    const bool grid = fig.grid_visible().value_or(true);
     auto &place = fig.spatial() ? layout[key::scene] : layout;
-    place[key::x_axis] = axis_layout(fig.xaxis(), fig.options(0), grid);
-    place[key::y_axis] = axis_layout(fig.yaxis(), fig.options(1), grid);
+    place[key::x_axis] = axis_layout(fig, fig.xaxis(), 0);
+    place[key::y_axis] = axis_layout(fig, fig.yaxis(), 1);
     if (fig.spatial())
     {
-        place[key::z_axis] = axis_layout(fig.zaxis(), fig.options(2), grid);
+        place[key::z_axis] = axis_layout(fig, fig.zaxis(), 2);
         place[key::box_shape] = fig.equal_scale() ? value::box_like_data : value::box_like_cube;
-        place[key::scene_color] = css(theme::dark.plot);
+        place[key::background] = css(theme::dark.plot);
         layout[key::legend][key::marker_sizes] = value::constant; /* The sizes are corrected only for the 3D view. */
         return;
     }
@@ -115,6 +149,73 @@ void add_axes(object &layout, const figure &fig)
         place[key::y_axis][key::same_scale_as] = key::x;
     }
 }
+
+/// List positions between 0 and 1 with their colors. Separate colors get a step instead of a blend.
+object color_stops(palette map)
+{
+    const auto colors = detail::palette_stops(map);
+    const auto count = static_cast<double>(colors.size());
+    auto result = object::array();
+    for (const auto &[i, color] : detail::enumerate(colors))
+    {
+        const auto name = css(detail::from_hex(color));
+        if (detail::is_categorical(map))
+        {
+            result.push_back({i / count, name});
+            result.push_back({(i + 1) / count, name});
+        }
+        else
+        {
+            result.push_back({i / (count - 1), name});
+        }
+    }
+    return result;
+}
+
+/// Label a color bar. Plotly has no log color scale, so its labels are written here.
+void add_color_ticks(object &bar, limits range, const detail::tick_format &numbers, bool logarithmic)
+{
+    if (!logarithmic)
+    {
+        bar[key::tick_format] = number_format(numbers);
+        return;
+    }
+    constexpr int intervals = 5;
+    const auto format = std::format("{{:.{}{}}}", numbers.precision, numbers.specifier());
+    const auto [lower, upper] = place(range, true);
+    bar[key::tick_mode] = value::listed;
+    for (int i = 0; i <= intervals; ++i)
+    {
+        const double position = std::lerp(lower, upper, double(i) / intervals), value = std::pow(10, position);
+        bar[key::tick_values].push_back(position);
+        bar[key::tick_labels].push_back(std::vformat(format, std::make_format_args(value)));
+    }
+}
+
+/// Describe the color scale that all fields share, with its bar at the side.
+void add_colors(object &layout, const figure &fig)
+{
+    const auto settings = fig.color_axis();
+    if (!settings.range)
+    {
+        return;
+    }
+    const auto [lower, upper] = place(*settings.range, fig.log_colors());
+    object bar{{key::title, {{key::text, settings.label}}}};
+    add_color_ticks(bar, *settings.range, fig.color_format(), fig.log_colors());
+    layout[key::color_axis] = {{key::color_scale, color_stops(fig.colormap())},
+                               {key::reversed_scale, fig.reversed()},
+                               {key::color_min, lower},
+                               {key::color_max, upper},
+                               {key::show_scale, fig.has_colorbar()},
+                               {key::color_bar, std::move(bar)}};
+    if (fig.has_colorbar())
+    {
+        /* The bar takes the place of the legend, so the legend moves into the corner of the plot. */
+        layout[key::legend].update(
+            {{key::x, .99}, {key::anchor_x, value::right}, {key::background, css(theme::dark.legend)}});
+    }
+}
 } // namespace
 
 object layout(const figure &fig)
@@ -124,6 +225,7 @@ object layout(const figure &fig)
                   {key::page_color, css(theme::dark.frame)},
                   {key::show_legend, fig.legend_visible().value_or(true)}};
     add_axes(result, fig);
+    add_colors(result, fig);
     return result;
 }
 } // namespace plots::plotly

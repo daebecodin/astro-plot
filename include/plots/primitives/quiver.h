@@ -139,6 +139,17 @@ class arrow_field
         return extent_;
     }
 
+    /// Check whether all arrows are equally long.
+    [[nodiscard]] bool equal() const noexcept
+    {
+        return equal_;
+    }
+    /// Return the length of equal arrows, or the axis units per unit of strength for proportional ones.
+    [[nodiscard]] double scale() const noexcept
+    {
+        return scale_;
+    }
+
     /// Find the first entry of a time step.
     [[nodiscard]] std::size_t first(std::size_t step) const noexcept
     {

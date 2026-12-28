@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "arrowhead.h"
 #include "config/axis.h"
 #include "config/defaults.h"
 
@@ -69,9 +70,6 @@ struct viewport
 {
     return std::remainder(degrees, float{full_turn}) * std::numbers::pi_v<float> / (full_turn / 2);
 }
-
-/** Half the width of an arrowhead, as a share of its length. */
-inline constexpr float head_half_width = .45f;
 
 /** The two rear corners of an arrowhead. `back` leads from its tip to the middle of its base. */
 [[nodiscard]] inline std::array<ImVec2, 2> head_corners(ImVec2 tip, ImVec2 back)

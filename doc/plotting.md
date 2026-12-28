@@ -390,17 +390,22 @@ const std::string page = plots::plotly::html(fig);   // the same page as text
 const std::string data = plots::plotly::json(fig);   // only Plotly's data and layout
 ```
 
-- A page shows lines and points in 2D and 3D, with their colors, opacity, widths, dash patterns and
-  markers. It shows the title, the legend and the axes with their labels, limits, navigation bounds,
+- A page shows lines, points and vector fields in 2D and 3D, with their colors, opacity, widths, dash
+  patterns and markers. It shows the title, the legend and the axes with their labels, limits, navigation bounds,
   direction, log or equal scale, grid, ticks and number formats. It uses the colors of
   `plots::theme::dark`.
 - In 3D, Plotly has fewer dashes and marker shapes, so the page uses the closest one. The dashes are
   dotted, dashed, long dashed and dash-dot. The shapes are circle, square, diamond, x and plus:
   triangles become diamonds, and stars, pentagons and hexagons become circles. The edge width of
   hollow markers has no effect.
+- **Animation:** an animated figure plays when the page opens, with a button, a slider and the recorded
+  time below it. You can zoom and turn the view while it plays.
+- **Size:** the page stores each recording once and draws every moment from it. 2,000 time steps of 441
+  arrows take 14 MB, and of 1,000 arrows in 3D 44 MB. Vectors and colors keep seven digits.
+- **Colors:** `.color_by()` and `.colorbar()` work for vector fields, but not yet for lines and points.
 - A page fits the data once, when it opens. `.fitx(false)` therefore changes nothing.
 - Anything else throws `std::invalid_argument` and is named in the message, such as
-  "Not supported by plotly yet: color_by()". Matrices do not compile yet.
+  "Not supported by plotly yet: annotations". Matrices do not compile yet.
 - Every page loads the same fixed version of Plotly from the internet. To use pages offline, put
   [plotly-4.4.0.min.js](https://cdn.plot.ly/plotly-4.4.0.min.js) (4.7 MB) in the same folder. All
   pages in that folder share it.
@@ -621,8 +626,8 @@ extend a plane beyond those bounds. Planes do not affect fitting.
 
 ### Plotting TODOs
 
-- [ ] Plotly: matrices, annotations, reference lines, `color_by()`, `size_by()`, color bars, tooltips,
-  start views, legend settings, symlog axes and playback.
+- [ ] Plotly: matrices, annotations, reference lines, `color_by()` on lines and points, `size_by()`,
+  tooltips, `focus()`, start views, legend settings and symlog axes.
 - [ ] Accept already configured solver instances in `astro::bench`. Define how to reset solver state and preserve controller settings between trials.
 - [ ] Equation rendering, including Greek symbols, subscripts, superscripts,
   fractions and roots. Evaluate full LaTeX support separately.

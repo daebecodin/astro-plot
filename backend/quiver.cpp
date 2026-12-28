@@ -2,13 +2,13 @@
  * Draw the arrows of a vector field on a flat plot and in space.
  */
 #include "plots/primitives/quiver.h"
+#include "arrowhead.h"
 #include "colors.h"
 #include "drawing.h"
 
 #include <implot.h>
 #include <implot3d.h>
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -19,54 +19,11 @@ namespace plots::detail
 {
 namespace
 {
-/** Length of the head as a share of the whole arrow. */
-constexpr float head_share = .35f;
-
 /** What ImPlot3D needs for one arrow: a rectangle for the shaft and four triangles for the head. */
 constexpr std::size_t vertices_per_arrow = 4 + 4 * 3;
 
 /** ImPlot3D numbers all vertices of a plot with this type. It silently skips what does not fit. */
 constexpr std::size_t max_spatial_arrows = std::numeric_limits<ImDrawIdx>::max() / vertices_per_arrow;
-
-using vector3 = std::array<double, 3>;
-
-/// Move from a point along a direction.
-vector3 along(const vector3 &point, const vector3 &direction, double amount)
-{
-    const auto &[x, y, z] = point;
-    const auto &[dx, dy, dz] = direction;
-    return {x + amount * dx, y + amount * dy, z + amount * dz};
-}
-
-/// Return the vector from one point to another.
-vector3 between(const vector3 &from, const vector3 &to)
-{
-    return along(to, from, -1);
-}
-
-vector3 cross(const vector3 &a, const vector3 &b)
-{
-    const auto &[ax, ay, az] = a;
-    const auto &[bx, by, bz] = b;
-    return {ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx};
-}
-
-/// Scale a vector to the given length. The vector must not be zero.
-vector3 with_length(const vector3 &vector, double length)
-{
-    const auto &[x, y, z] = vector;
-    return along({}, vector, length / std::hypot(x, y, z));
-}
-
-/// Find a direction at a right angle to a vector.
-vector3 perpendicular(const vector3 &vector)
-{
-    /* The axis with the smallest component is never parallel to the vector. */
-    const auto size = [](double value) { return std::abs(value); };
-    vector3 axis{};
-    axis[std::ranges::min_element(vector, {}, size) - vector.begin()] = 1;
-    return cross(vector, axis);
-}
 
 /// Collect the vertices of 3D lines or triangles.
 void add_vertex(batch &scratch, const vector3 &point, ImU32 color)
@@ -78,22 +35,14 @@ void add_vertex(batch &scratch, const vector3 &point, ImU32 color)
     scratch.colors.push_back(color);
 }
 
-/// Add an arrowhead as a pyramid with four sides. It looks like a triangle from every direction.
+/// Add the four sides of an arrowhead in space.
 void add_head(batch &scratch, const arrow_ends &ends, ImU32 color)
 {
-    const auto &[tail, tip] = ends;
-    const auto back = between(tip, tail);
-    const auto &[x, y, z] = back;
-    const double head = head_share * std::hypot(x, y, z), half_width = head * head_half_width;
-    const auto base = along(tip, back, head_share);
-    const auto side = with_length(perpendicular(back), half_width);
-    const auto other = with_length(cross(back, side), half_width);
-    const std::array corners{along(base, side, 1), along(base, other, 1), along(base, side, -1),
-                             along(base, other, -1)};
-    for (std::size_t i = 0; i < corners.size(); ++i)
+    const auto corners = head_base(ends);
+    for (const auto &[i, corner] : enumerate(corners))
     {
-        add_vertex(scratch, tip, color);
-        add_vertex(scratch, corners[i], color);
+        add_vertex(scratch, ends.tip, color);
+        add_vertex(scratch, corner, color);
         add_vertex(scratch, corners[(i + 1) % corners.size()], color);
     }
 }
@@ -161,9 +110,8 @@ void draw_spatial(const drawing &item, const arrow_field &field, std::size_t fir
     const auto vertices = [&] { return static_cast<int>(scratch.x.size()); };
     scratch.clear();
     each_arrow(item, field, first, [&](const arrow_ends &ends, ImU32 color) {
-        const auto &[tail, tip] = ends;
-        add_vertex(scratch, tail, color);
-        add_vertex(scratch, along(tip, between(tip, tail), head_share), color);
+        add_vertex(scratch, ends.tail, color);
+        add_vertex(scratch, neck(ends), color);
     });
     if (scratch.x.empty())
     {

@@ -184,6 +184,120 @@ TEST_F(Plotly, DrawsMissingSamplesAsGaps)
     EXPECT_EQ(parse(figure::xy().line("A", t, gap))["data"][0]["y"], json({1, nullptr, 3}));
 }
 
+/** The page cuts out the visible part itself, so every trace must say how it plays. */
+TEST_F(Plotly, PlaysLinesAndPoints)
+{
+    const std::vector<double> x{0, 1, 2, 3};
+    const auto every_second = plots::style().marker_every(2).marker_offset(1);
+    auto plot = parse(figure::xy()
+                          .line("Path", x, x, plots::style().color(plots::red))
+                          .line("Marked", x, x, every_second)
+                          .animate(plots::series("Time", x, "yr"), 4));
+    EXPECT_EQ(plot["playback"], json({{"times", x}, {"seconds", 4.}, {"clock", "Time"}, {"unit", "yr"}}));
+
+    auto data = plot["data"];
+    ASSERT_EQ(data.size(), 4);
+    EXPECT_EQ(data[0]["x"], json(x)) << "The whole recording is stored once";
+    EXPECT_EQ(data[0]["meta"], json({{"show", "path"}, {"first", 0}, {"every", 1}, {"size", 1}}));
+    EXPECT_EQ(data[1]["meta"], json({{"show", "newest"}, {"of", 0}})) << "The current position gets a marker";
+    EXPECT_EQ(data[1]["x"], json::array({3.}));
+    EXPECT_EQ(data[1]["showlegend"], false);
+    EXPECT_EQ(data[3]["meta"], json({{"show", "path"}, {"first", 1}, {"every", 2}, {"size", 2}}));
+
+    EXPECT_FALSE(parse(figure::xy().line("A", t, e)).contains("playback"));
+    EXPECT_NE(plots::plotly::html(figure::xy().line("A", t, e).animate(t)).find("id=\"slider\""), std::string::npos);
+    EXPECT_EQ(plots::plotly::html(figure::xy().line("A", t, e)).find("id=\"slider\""), std::string::npos);
+}
+
+/** Without fixed limits, Plotly would fit every frame again and the view would shake. */
+TEST_F(Plotly, LeavesRoomForTheWholeRecording)
+{
+    const std::vector<double> x{0, 10}, y{1, 100};
+    const auto moving = figure::xy().line("A", x, y).animate(x);
+    auto layout = parse(moving)["layout"];
+    EXPECT_EQ(layout["xaxis"]["range"], json({-.5, 10.5}));
+
+    auto log = parse(figure::xy().line("A", x, y).animate(x).logy().inverty())["layout"]["yaxis"]["range"];
+    EXPECT_DOUBLE_EQ(log[0], 2.1);
+    EXPECT_DOUBLE_EQ(log[1], -.1);
+    EXPECT_FALSE(parse(figure::xy().line("A", x, y))["layout"]["xaxis"].contains("range"));
+    EXPECT_EQ(parse(figure::xy().line("A", x, x).animate(x).xlim(0, 2))["layout"]["xaxis"]["range"], json({0., 2.}));
+}
+
+TEST_F(Plotly, DrawsArrows)
+{
+    const double x[]{0, 10}, zero[]{0, 0}, u[]{3, 0}, v[]{4, 0};
+    const auto fig = figure::xy().quiver("Wind", x, zero, u, v, {.longest = 5});
+    auto plot = parse(fig);
+    auto data = plot["data"];
+    ASSERT_EQ(data.size(), 2) << "A legend entry and the arrows";
+    EXPECT_EQ(data[0]["name"], "Wind");
+    EXPECT_EQ(data[1]["type"], "quiver");
+    EXPECT_EQ(data[1]["x"], json::array({0.})) << "The second arrow has no direction";
+    EXPECT_DOUBLE_EQ(data[1]["u"][0], 3);
+    EXPECT_DOUBLE_EQ(data[1]["v"][0], 4);
+    EXPECT_FALSE(data[1].contains("meta"));
+    EXPECT_EQ(plot["layout"]["xaxis"]["range"], json({-6., 16.})) << "Room for the arrows on both sides";
+
+    const double up[]{0, 2};
+    data = parse(figure::xyz().quiver("Lift", x, zero, zero, zero, zero, up, {.longest = 1}))["data"];
+    ASSERT_EQ(data.size(), 3);
+    auto &shafts = data[1], &heads = data[2];
+    EXPECT_EQ(shafts["type"], "scatter3d");
+    EXPECT_EQ(shafts["x"], json({10., 10., nullptr}));
+    EXPECT_FLOAT_EQ(shafts["z"][1], .65f) << "The head takes the rest";
+    EXPECT_EQ(heads["type"], "mesh3d");
+    EXPECT_EQ(heads["z"][0], 1);
+    EXPECT_EQ(heads["x"].size(), 5) << "The tip and four corners";
+    EXPECT_EQ(heads["i"].size(), 4);
+}
+
+/** The vectors are packed as base64. The first ones are 1, 0 and -0.5 in units of the largest one. */
+TEST_F(Plotly, PlaysArrows)
+{
+    const double when[]{0, 1}, x[]{0, 10}, zero[]{0, 0}, u[]{2e200, 0, -1e200, 0}, v[]{0, 0, 0, 1e200};
+    auto data = parse(figure::xy().quiver("Force", when, x, zero, u, v, {.longest = 1}))["data"];
+    auto &meta = data[1]["meta"];
+    EXPECT_EQ(meta["show"], "arrows");
+    EXPECT_EQ(meta["count"], 2);
+    EXPECT_EQ(meta["positions"][0], json(x));
+    EXPECT_EQ(meta["vectors"][0], json({{"unit", 2e200}, {"floats", "AACAPwAAAAAAAAC/AAAAAA=="}}));
+    EXPECT_EQ(data[1]["u"], json({-1., 0.})) << "The data show the end of the recording";
+
+    data = parse(figure::xyz().quiver("Force", when, x, zero, zero, u, v, v))["data"];
+    EXPECT_EQ(data[1]["meta"]["show"], "shafts");
+    EXPECT_EQ(data[2]["meta"], json({{"show", "heads"}, {"of", 1}}));
+}
+
+TEST_F(Plotly, SharesOneColorScale)
+{
+    const double x[]{0, 1, 2}, one[]{1, 1, 1}, pull[]{1, 10, 1000};
+    const auto field = [&] { return figure::xy().quiver("Gravity", x, x, one, one).color_by({"Pull", pull, "N"}); };
+    auto plot = parse(field().colorbar());
+    EXPECT_EQ(plot["data"][1]["marker"]["color"], json(pull));
+    EXPECT_EQ(plot["data"][1]["marker"]["coloraxis"], "coloraxis");
+    auto scale = plot["layout"]["coloraxis"];
+    EXPECT_EQ(scale["cmax"], 1000);
+    EXPECT_EQ(scale["colorscale"][0], json::parse(R"([0, "#440154"])"));
+    EXPECT_EQ(scale["colorbar"]["title"]["text"], "Pull (N)");
+    EXPECT_EQ(scale["showscale"], true);
+
+    plot = parse(field().logcolor().colormap(plots::magma, true));
+    EXPECT_EQ(plot["data"][1]["marker"]["color"], json({0., 1., 3.})) << "Plotly gets powers of ten";
+    scale = plot["layout"]["coloraxis"];
+    EXPECT_EQ(scale["cmax"], 3);
+    EXPECT_EQ(scale["reversescale"], true);
+    EXPECT_EQ(scale["colorbar"]["ticktext"][5], "1000") << "The labels show the original values";
+
+    scale = parse(field().colormap(plots::paired))["layout"]["coloraxis"]["colorscale"];
+    EXPECT_EQ(scale.size(), 24) << "Separate colors are not blended";
+
+    auto spatial = parse(figure::xyz().quiver("Pull", x, x, x, one, one, one).color_by({"Pull", pull}))["data"];
+    EXPECT_EQ(spatial[1]["line"]["color"].size(), 9) << "Two ends and a gap for each shaft";
+    EXPECT_EQ(spatial[2]["intensity"].size(), 15) << "Five corners for each head";
+    EXPECT_EQ(spatial[2]["intensity"][5], 10);
+}
+
 /** Every setting the page would lose must be reported by name. */
 TEST_F(Plotly, NamesWhatItCannotDraw)
 {
@@ -191,12 +305,10 @@ TEST_F(Plotly, NamesWhatItCannotDraw)
     const auto dots = [] { return figure::xy().scatter("A", t, e); };
     const auto space = [](plots::view start = {}) { return figure::xyz(start).line("A", t, e, t); };
     const std::vector<std::pair<figure, std::string>> cases{
-        {flat().animate(t), "playback"},
         {flat().annotate(1, 1, "Here"), "annotations"},
         {flat().hline(1), "reference lines"},
         {space().xyplane(0), "planes"},
-        {dots().color_by(energy).colorbar(), "color bars"},
-        {dots().color_by(energy), "color_by()"},
+        {dots().color_by(energy).colorbar(), "color_by() on lines and points"},
         {dots().size_by(energy), "size_by()"},
         {flat().tooltip(energy), "tooltip()"},
         {flat().focus("A", 1), "focus()"},
