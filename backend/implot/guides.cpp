@@ -159,10 +159,9 @@ struct picked_sample
     ImVec2 pixel;
 };
 
-/// Select the samples of a dataset that are drawn, or nothing when it is invisible.
-std::optional<marked_samples> drawn_samples(const figure &fig, std::size_t item)
+/// Select which of the first `count` samples are drawn, or nothing when the dataset is invisible.
+std::optional<marked_samples> drawn_samples(const figure &fig, std::size_t item, std::size_t count)
 {
-    const auto count = fig.lines()[item]->x.size();
     const auto &settings = fig.styles()[item];
     if (settings.arrows)
     {
@@ -170,15 +169,7 @@ std::optional<marked_samples> drawn_samples(const figure &fig, std::size_t item)
     }
     const auto &ink = settings.appearance;
     const bool stroked = settings.kind == primitive::line && ink.pattern() != pattern::none && ink.opacity() != 0.f;
-    if (stroked)
-    {
-        return marked_samples{};
-    }
-    if (ink.marker() == marker::none || marker_alpha(ink) == 0 || hides_endpoint(fig, settings, count))
-    {
-        return std::nullopt;
-    }
-    return marked_samples{ink.marker_offset().value_or(0), ink.marker_every().value_or(1)};
+    return stroked ? marked_samples{} : select_markers(fig, settings, count);
 }
 
 /// Borrow the per-sample opacity, empty when every sample shares one.
@@ -225,7 +216,8 @@ std::optional<picked_sample> nearest_sample(const figure &fig, const std::vector
                 }
             }
         }
-        const auto selection = hidden[item] ? std::nullopt : drawn_samples(fig, item);
+        const auto visible = count ? count : fig.lines()[item]->x.size();
+        const auto selection = hidden[item] ? std::nullopt : drawn_samples(fig, item, visible);
         if (!selection)
         {
             continue;
@@ -233,7 +225,7 @@ std::optional<picked_sample> nearest_sample(const figure &fig, const std::vector
         const auto &[start, stride] = *selection;
         const auto [x, y, z] = fig.lines()[item]->coordinates();
         const auto opacity = sample_opacity(fig.styles()[item].appearance);
-        for (const auto i : strided_indices(start, count ? count : x.size(), stride))
+        for (const auto i : strided_indices(start, visible, stride))
         {
             if (opacity.empty() || opacity[i] != 0)
             {

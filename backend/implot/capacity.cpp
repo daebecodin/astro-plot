@@ -4,6 +4,7 @@
  * ImPlot3D numbers the vertices of a plot with 16 bits. What does not fit is skipped without a word.
  */
 #include "backend/appearance.h"
+#include "detail/range_views.h"
 #include "drawing.h"
 
 #include <algorithm>
@@ -65,17 +66,8 @@ constexpr marker_size vertices(marker shape)
 /// Count the samples that carry a marker at the end of the recording.
 std::size_t marked_count(const figure &fig, const item_style &item, std::size_t samples)
 {
-    const auto &ink = item.appearance;
-    if (hides_endpoint(fig, item, samples) || marker_alpha(ink) == 0)
-    {
-        return 0;
-    }
-    if (marks_endpoint(item))
-    {
-        return 1;
-    }
-    const std::size_t first = ink.marker_offset().value_or(0), step = ink.marker_every().value_or(1);
-    return first < samples ? 1 + (samples - 1 - first) / step : 0;
+    const auto selection = select_markers(fig, item, samples);
+    return selection ? std::ranges::size(strided_indices(selection->start, samples, selection->stride)) : 0;
 }
 
 /// Check whether markers would look wrong without their outline. By default it has the color of the inside.

@@ -935,6 +935,28 @@ TEST(Render, TooltipDescribesTheNearestArrow)
     EXPECT_GT(count_vertices(spatial, true), count_vertices(spatial, false) + text);
 }
 
+/** Without a stroke, an animated line shows only its newest sample. The tooltip must not find the others. */
+TEST(Render, TooltipSkipsSamplesThatAreNotDrawn)
+{
+    using namespace plots;
+    const double x[]{0, 1, 2};
+    playback view(matrix(1, 1, {figure::xy().line("Path", x, x, style().pattern(pattern::none)).animate(x)}),
+                  {.hover = true});
+    view.seek(1);
+    screen display;
+    constexpr float corner = screen::size / 5;
+    ImGui::GetIO().AddMousePosEvent(corner, screen::size - corner); /* Close to the first sample. */
+    float end = 0; /* Where the line from the mouse to the sample ends. */
+    for (const auto *list : display.draw(view).CmdLists)
+    {
+        for (const auto &vertex : list->VtxBuffer)
+        {
+            end = vertex.col == detail::packed(theme::dark.accent) ? std::max(end, vertex.pos.x) : end;
+        }
+    }
+    EXPECT_GT(end, screen::size / 2) << "The newest sample is on the right";
+}
+
 /** A plain window shows nothing but the plot, wherever the mouse is. */
 TEST(Render, WindowShowsValuesAndMenusOnlyOnRequest)
 {

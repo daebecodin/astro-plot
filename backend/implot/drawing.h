@@ -43,12 +43,6 @@ struct marked_samples
     int start{}, stride{1};
 };
 
-/** An endpoint marker needs a clock to follow, or a dataset that is a single point. */
-[[nodiscard]] inline bool hides_endpoint(const figure &fig, const item_style &item, std::size_t samples)
-{
-    return marks_endpoint(item) && fig.times().empty() && samples > 1;
-}
-
 /// Convert data coordinates to screen pixels using the active 2D or 3D projection.
 ImVec2 project(const figure &, double x, double y, double z);
 /// Check explicit bounds or the current endpoint tracking window.
@@ -67,6 +61,8 @@ void project_notes(const figure &fig, std::size_t count, double elapsed, std::ve
 void draw_notes(const figure &fig, viewport rect, std::span<const projected_note> labels);
 /// Submit the line using its preset pattern and the visible sample prefix.
 void draw_stroke(const drawing &item, batch &scratch);
+/// Select which of the first `count` samples show a marker, or nothing if none of them does.
+std::optional<marked_samples> select_markers(const figure &fig, const item_style &item, std::size_t count);
 /// Render selected symbols with per-sample overrides and native spatial depth sorting.
 void draw_markers(const drawing &item, batch &scratch);
 /// Draw the arrows of the time step that begins at entry `first`.

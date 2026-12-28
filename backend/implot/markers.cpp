@@ -7,6 +7,7 @@
 #include "drawing.h"
 
 #include <numbers>
+#include <utility>
 
 namespace plots::detail
 {
@@ -183,23 +184,6 @@ void symbols_2d(const drawing &item, marker shape, marked_samples selection)
     }
 }
 
-/// Select the samples to mark, or nothing when the item has no visible marker.
-std::optional<marked_samples> select_markers(const drawing &item)
-{
-    const auto &appearance = item.settings().appearance;
-    const auto shape = appearance.marker().value_or(marker::circle);
-    if (shape == marker::none || marker_alpha(appearance) == 0 || hides_endpoint(item.fig, item.settings(), item.count))
-    {
-        return std::nullopt;
-    }
-    const int start = marks_endpoint(item.settings()) ? item.count - 1 : appearance.marker_offset().value_or(0);
-    if (start >= item.count)
-    {
-        return std::nullopt;
-    }
-    return marked_samples{start, appearance.marker_every().value_or(1)};
-}
-
 /// Resolve the size, edge and fill of every selected sample.
 void collect_styles(const drawing &item, auto selected, batch &scratch)
 {
@@ -237,10 +221,29 @@ template <class Spec> Spec marker_spec(const drawing &item, ImU32 *paint, batch 
 }
 } // namespace
 
+/// Select which of the first `count` samples show a marker, or nothing if none of them does.
+std::optional<marked_samples> select_markers(const figure &fig, const item_style &item, std::size_t count)
+{
+    const auto &ink = item.appearance;
+    const bool newest = marks_endpoint(item);
+    /* The newest sample needs a clock to follow, or a dataset that is a single point. */
+    const bool still = newest && fig.times().empty() && count > 1;
+    if (ink.marker() == marker::none || marker_alpha(ink) == 0 || still)
+    {
+        return std::nullopt;
+    }
+    const int start = newest ? static_cast<int>(count) - 1 : ink.marker_offset().value_or(0);
+    if (std::cmp_greater_equal(start, count))
+    {
+        return std::nullopt;
+    }
+    return marked_samples{start, ink.marker_every().value_or(1)};
+}
+
 /// Render selected symbols with per-sample overrides and native spatial depth sorting.
 void draw_markers(const drawing &item, batch &scratch)
 {
-    const auto selection = select_markers(item);
+    const auto selection = select_markers(item.fig, item.settings(), item.count);
     if (!selection)
     {
         return;
