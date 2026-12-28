@@ -21,7 +21,8 @@ inline constexpr std::string_view player_controls = R"html(<div id="controls">
 
 /** The heads of arrows in space have the same shape as in backend/arrowhead.h. */
 inline constexpr std::string_view player_script = R"js(
-const {times, seconds, clock, unit} = plot.playback;
+const {clocks} = plot.playback;
+const seconds = Math.max(...clocks.map(clock => clock.seconds));
 const recorded = plot.data;
 
 // Vectors and colors arrive as 32-bit floats in base64, in units of their largest value.
@@ -104,35 +105,53 @@ const show = {
     }
 };
 
-function frame(count) {
-    return recorded.map(({meta, ...trace}) => meta ? {...trace, ...show[meta.show](trace, meta, count)} : trace);
+// Each clock has its own number of visible samples.
+function frame(counts) {
+    return recorded.map(({meta, ...trace}) =>
+        meta ? {...trace, ...show[meta.show](trace, meta, counts[meta.clock])} : trace);
 }
 
 const button = document.getElementById("play"), slider = document.getElementById("slider");
 const label = document.getElementById("clock");
 plot.layout.uirevision = "keep"; // Keep the zoom, camera and hidden items of the reader in every frame.
 
-let elapsed = 0, playing = true, shown = 1, previous = 0, pending = 0;
+let elapsed = 0, playing = true, shown = clocks.map(() => 1), previous = 0, pending = 0;
 
 // Every redraw restarts Plotly's 3D camera, which then ignores the mouse for half a second. A frame leaves out
 // the two functions that do this, so that the reader can turn the view while it plays.
-function redraw(count) {
+function redraw(counts) {
     const restarts = ["setViewport", "updateFx"], views = scenes();
     views.forEach(view => restarts.forEach(name => view[name] = () => {}));
-    Plotly.react(canvas, frame(count), plot.layout, plot.config)
+    Plotly.react(canvas, frame(counts), plot.layout, plot.config)
         .then(() => views.forEach(view => restarts.forEach(name => delete view[name])));
 }
 
+// A short recording waits at its end for the longer ones.
+function recordedTime({times, seconds}) {
+    const fraction = Math.min(1, elapsed / seconds);
+    return (1 - fraction) * times[0] + fraction * times.at(-1);
+}
+
+// Show the recorded time, or the seconds of playback if the panes have different clocks.
+function clockText() {
+    if (clocks.length > 1) {
+        return `${elapsed.toFixed(2)} s`;
+    }
+    const [{name, unit}] = clocks;
+    return `${name} = ${Number(recordedTime(clocks[0]).toPrecision(5))} ${unit}`.trimEnd();
+}
+
 function draw() {
-    const fraction = elapsed / seconds;
-    const time = (1 - fraction) * times[0] + fraction * times.at(-1);
-    const count = Math.max(1, times.findLastIndex(sample => sample <= time) + 1);
-    slider.value = fraction;
+    const counts = clocks.map(clock => {
+        const time = recordedTime(clock);
+        return Math.max(1, clock.times.findLastIndex(sample => sample <= time) + 1);
+    });
+    slider.value = elapsed / seconds;
     button.textContent = playing ? "Pause" : "Play";
-    label.textContent = `${clock} = ${Number(time.toPrecision(5))} ${unit}`.trimEnd();
-    if (count !== shown) {
-        shown = count;
-        redraw(count);
+    label.textContent = clockText();
+    if (counts.some((count, i) => count !== shown[i])) {
+        shown = counts;
+        redraw(counts);
     }
 }
 
@@ -165,6 +184,6 @@ slider.oninput = () => {
 // A hidden tab gets no frames. Without this, the plot would jump ahead when the reader returns.
 document.addEventListener("visibilitychange", () => previous = performance.now());
 
-start(frame(1)).then(() => run(true));
+start(frame(shown)).then(() => run(true));
 )js";
 } // namespace plots::plotly

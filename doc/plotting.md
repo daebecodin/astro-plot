@@ -416,12 +416,30 @@ All four take the [window settings](#window-figure-and-data-settings) as their l
 - `.clip(false)` works for 2D lines and points only. In 3D and for arrows it is an error.
 - A page fits the data once, when it opens. `.fitx(false)` therefore changes nothing.
 - Anything else throws `std::invalid_argument` and is named in the message, such as
-  "Not supported by plotly yet: annotations". Matrices do not compile yet.
+  "Not supported by plotly yet: annotations".
+- **Matrices:** all four calls also take a `plots::matrix`, with 2D and 3D panes, shared axes and a shared
+  legend. All panes play together. The page shows the recorded time if they have the same clock, and the
+  seconds of playback otherwise. The space between panes suits a page of about 1100 x 720 pixels, so labels
+  may touch in a much smaller one.
 - Every page loads the same fixed version of Plotly from the internet. To use pages offline, put
   [plotly-4.4.0.min.js](https://cdn.plot.ly/plotly-4.4.0.min.js) (4.7 MB) in the same folder. All
   pages in that folder share it.
 - `show()` writes the page to the temporary folder of the system and starts `open` on macOS or
   `xdg-open` on Linux. It does not delete the page, because the browser may still need it.
+
+### Choosing the backend at run time
+
+```cpp
+#include "plots/backend.h"   // link plots_gui and plots_plotly
+
+auto choice = plots::backend::implot;
+plots::show(fig, choice);
+choice = plots::backend::plotly;
+plots::show(plots::matrix({path, curve}), choice, {.player = true});
+```
+
+An ImPlot window blocks until it is closed, and a page returns right away. If the chosen backend cannot draw
+the figure, the call throws `std::invalid_argument`, so a program can catch it and offer the other one.
 
 ### Interaction signatures
 

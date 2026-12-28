@@ -9,6 +9,7 @@
 #include "schema.h"
 
 #include <limits>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -316,29 +317,98 @@ void add_item(object &result, const detail::curve &data, const detail::item_styl
         add_newest(result, data, item, color, spatial);
     }
 }
-} // namespace
-
-object traces(const figure &fig, const theme &colors)
+/// Add every line, set of points and vector field of one figure.
+void add_figure(object &result, const pane &place, const theme &colors)
 {
-    auto result = object::array();
+    const auto &fig = place.fig;
     for (const auto &[i, line] : detail::enumerate(fig.lines()))
     {
         const auto &item = fig.styles()[i];
         check_item(item, fig.clipped(), fig.spatial());
         if (item.arrows)
         {
-            add_arrows(result, fig, i, colors);
+            add_arrows(result, place, i, colors);
         }
         else
         {
             add_item(result, *line, item, colors.series_color(i), fig.spatial(), !fig.times().empty());
         }
     }
-    for (auto &trace : result)
+}
+
+/// Connect a trace with the axes and the clock of its pane.
+void attach(object &trace, const pane &place)
+{
+    if (!place.fig.clipped())
     {
-        if (!fig.clipped())
+        trace[key::clip] = false;
+    }
+    if (place.clock && trace.contains(key::meta))
+    {
+        trace[key::meta]["clock"] = *place.clock;
+    }
+    if (place.number == 1)
+    {
+        return;
+    }
+    if (place.fig.spatial())
+    {
+        trace[key::scene] = place.id(key::scene);
+        return;
+    }
+    trace[key::x_axis] = place.id(key::x);
+    trace[key::y_axis] = place.id(key::y);
+}
+
+/// Let all panes use one legend, where each name appears once. A click then works in every pane.
+void share_legend(object &trace, const std::set<std::string> &earlier)
+{
+    const std::string name = trace[key::name];
+    trace[key::legend_group] = name;
+    if (earlier.contains(name))
+    {
+        trace[key::show_legend] = false;
+    }
+}
+
+/// Give a pane its own legend. The names of groups count for the whole page, so they need a number as well.
+void separate_legend(object &trace, const pane &place)
+{
+    if (place.number == 1)
+    {
+        return;
+    }
+    trace[key::legend] = place.id(key::legend);
+    if (trace.contains(key::legend_group))
+    {
+        trace[key::legend_group] = std::format("{}: {}", place.number, trace[key::legend_group].get<std::string>());
+    }
+}
+} // namespace
+
+object traces(std::span<const pane> panes, bool shared_legend, const theme &colors)
+{
+    auto result = object::array();
+    std::set<std::string> names;
+    for (const auto &place : panes)
+    {
+        const auto first = result.size();
+        add_figure(result, place, colors);
+        for (auto i = first; i < result.size(); ++i)
         {
-            trace[key::clip] = false;
+            attach(result[i], place);
+            if (shared_legend)
+            {
+                share_legend(result[i], names);
+            }
+            else
+            {
+                separate_legend(result[i], place);
+            }
+        }
+        for (const auto &line : place.fig.lines())
+        {
+            names.insert(line->label);
         }
     }
     return result;

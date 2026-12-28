@@ -7,6 +7,7 @@
 
 #include <filesystem>
 #include <string>
+#include <utility>
 
 /**
  * Each function builds on the one before: json() is the data, html() puts it in a page, save() writes
@@ -18,21 +19,44 @@
 namespace plots::plotly
 {
 /**
- * Return the figure as the text of a JSON object with Plotly's `data`, `layout` and `config`.
+ * Return the figures as the text of a JSON object with Plotly's `data`, `layout` and `config`.
  *
- * For an animated figure they show the end of the recording. The object then also has a `playback` with
- * the clock, which only the script in our page understands. The page also adds the player, the font file
+ * For animated figures they show the end of the recording. The object then also has a `playback` with
+ * the clocks, which only the script in our page understands. The page also adds the player, the font file
  * and the effect of `input` from the window settings.
  */
-[[nodiscard]] std::string json(const figure &fig, const window &settings = {});
+[[nodiscard]] std::string json(const matrix &layout, const window &settings = {});
 
-/// Return a complete page that draws the figure in a browser.
-[[nodiscard]] std::string html(const figure &fig, const window &settings = {});
+/// Return a complete page that draws the figures in a browser.
+[[nodiscard]] std::string html(const matrix &layout, const window &settings = {});
 
 /** Write the page to a file. The filename is relative to the supplied directory. */
-void save(const figure &fig, std::filesystem::path name, const std::filesystem::path &directory,
+void save(const matrix &layout, std::filesystem::path name, const std::filesystem::path &directory,
           const window &settings = {});
 
 /** Write the page to the temporary folder and open it in the browser. Returns without waiting for it. */
-void show(const figure &fig, const window &settings = {});
+void show(const matrix &layout, const window &settings = {});
+
+/*
+ * The same for one figure, which is a matrix with one cell. The calls name their namespace, because
+ * plots/implot.h has functions with the same names for a matrix.
+ */
+
+[[nodiscard]] inline std::string json(const figure &fig, const window &settings = {})
+{
+    return plotly::json(matrix(1, 1, {fig}), settings);
+}
+[[nodiscard]] inline std::string html(const figure &fig, const window &settings = {})
+{
+    return plotly::html(matrix(1, 1, {fig}), settings);
+}
+inline void save(const figure &fig, std::filesystem::path name, const std::filesystem::path &directory,
+                 const window &settings = {})
+{
+    plotly::save(matrix(1, 1, {fig}), std::move(name), directory, settings);
+}
+inline void show(const figure &fig, const window &settings = {})
+{
+    plotly::show(matrix(1, 1, {fig}), settings);
+}
 } // namespace plots::plotly

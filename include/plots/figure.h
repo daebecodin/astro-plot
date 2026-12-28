@@ -84,6 +84,7 @@ template <class Plot> struct displayable
 
 class controls;
 }
+class matrix;
 
 struct focus_target
 {
@@ -1445,6 +1446,18 @@ inline figure::builder<3> figure::xyz(view initial)
     return builder<3>(initial);
 }
 
+namespace detail
+{
+/** A pane occupies a fraction of the matrix before spacing is deducted. */
+struct pane_share
+{
+    float left, top, width, height;
+};
+
+/// Find the place of a pane for a backend.
+pane_share placement(const matrix &layout, std::size_t index);
+} // namespace detail
+
 /** A matrix owns figures in reading order. Pane geometry stays internal. */
 class matrix : public detail::displayable<matrix>
 {
@@ -1671,6 +1684,7 @@ class matrix : public detail::displayable<matrix>
 
   private:
     friend class playback;
+    friend detail::pane_share detail::placement(const matrix &, std::size_t);
     /// Edit shared legend options on the session copy.
     auto &shared_options() noexcept
     {
@@ -1719,14 +1733,8 @@ class matrix : public detail::displayable<matrix>
         return automatic_ && size() == 3;
     }
 
-    /** A pane occupies a fraction of the matrix before spacing is deducted. */
-    struct pane
-    {
-        float left, top, width, height;
-    };
-
     /// Resolve the pane rectangle as fractions of the available matrix area.
-    [[nodiscard]] pane placement(std::size_t index) const
+    [[nodiscard]] detail::pane_share placement(std::size_t index) const
     {
         if (featured())
         {
@@ -1797,4 +1805,9 @@ class matrix : public detail::displayable<matrix>
         }
     }
 };
+
+inline detail::pane_share detail::placement(const matrix &layout, std::size_t index)
+{
+    return layout.placement(index);
+}
 } // namespace plots

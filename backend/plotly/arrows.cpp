@@ -227,8 +227,9 @@ object legend_entry(const std::string &name, rgb color, float width, bool spatia
 }
 } // namespace
 
-void add_arrows(object &result, const figure &fig, std::size_t index, const theme &colors)
+void add_arrows(object &result, const pane &place, std::size_t index, const theme &colors)
 {
+    const auto &fig = place.fig;
     const auto &positions = *fig.lines()[index];
     const auto &item = fig.styles()[index];
     const auto &ink = item.appearance;
@@ -255,7 +256,7 @@ void add_arrows(object &result, const figure &fig, std::size_t index, const them
     const auto paint = [&](object &look) {
         if (mapped)
         {
-            look[key::color_axis] = value::shared_colors;
+            look[key::color_axis] = place.id(value::shared_colors);
         }
         else
         {

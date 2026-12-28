@@ -38,9 +38,9 @@ class Plotly : public testing::Test
     }
 };
 
-json parse(const figure &fig, const plots::window &settings = {})
+json parse(const auto &plot, const plots::window &settings = {})
 {
-    return json::parse(plots::plotly::json(fig, settings));
+    return json::parse(plots::plotly::json(plot, settings));
 }
 
 std::string read(const std::filesystem::path &path)
@@ -194,20 +194,109 @@ TEST_F(Plotly, PlaysLinesAndPoints)
                           .line("Path", x, x, plots::style().color(plots::red))
                           .line("Marked", x, x, every_second)
                           .animate(plots::series("Time", x, "yr"), 4));
-    EXPECT_EQ(plot["playback"], json({{"times", x}, {"seconds", 4.}, {"clock", "Time"}, {"unit", "yr"}}));
+    const json clock{{"times", x}, {"seconds", 4.}, {"name", "Time"}, {"unit", "yr"}};
+    EXPECT_EQ(plot["playback"]["clocks"], json::array({clock}));
 
     auto data = plot["data"];
     ASSERT_EQ(data.size(), 4);
     EXPECT_EQ(data[0]["x"], json(x)) << "The whole recording is stored once";
-    EXPECT_EQ(data[0]["meta"], json({{"show", "path"}, {"first", 0}, {"every", 1}, {"size", 1}}));
-    EXPECT_EQ(data[1]["meta"], json({{"show", "newest"}, {"of", 0}})) << "The current position gets a marker";
+    EXPECT_EQ(data[0]["meta"], json({{"show", "path"}, {"clock", 0}, {"first", 0}, {"every", 1}, {"size", 1}}));
+    const json newest{{"show", "newest"}, {"clock", 0}, {"of", 0}};
+    EXPECT_EQ(data[1]["meta"], newest) << "The current position gets a marker";
     EXPECT_EQ(data[1]["x"], json::array({3.}));
     EXPECT_EQ(data[1]["showlegend"], false);
-    EXPECT_EQ(data[3]["meta"], json({{"show", "path"}, {"first", 1}, {"every", 2}, {"size", 2}}));
+    EXPECT_EQ(data[3]["meta"], json({{"show", "path"}, {"clock", 0}, {"first", 1}, {"every", 2}, {"size", 2}}));
 
     EXPECT_FALSE(parse(figure::xy().line("A", t, e)).contains("playback"));
     EXPECT_NE(plots::plotly::html(figure::xy().line("A", t, e).animate(t)).find("id=\"slider\""), std::string::npos);
     EXPECT_EQ(plots::plotly::html(figure::xy().line("A", t, e)).find("id=\"slider\""), std::string::npos);
+}
+
+/** Plotly numbers everything after the first pane. Each pane needs its own place, axes and legend. */
+TEST_F(Plotly, DividesThePage)
+{
+    const figure flat = figure::xy().line("A", t, e).title("Flat").xlabel("X");
+    const figure space = figure::xyz().line("A", t, e, t);
+    const auto plot = parse(plots::matrix(2, 2, {flat, space, flat}));
+    auto layout = plot["layout"];
+    EXPECT_FALSE(plot["data"][0].contains("xaxis")) << "The first pane has no number";
+    EXPECT_EQ(plot["data"][1]["scene"], "scene2");
+    EXPECT_EQ(plot["data"][2]["xaxis"], "x3");
+    EXPECT_EQ(plot["data"][2]["yaxis"], "y3");
+    EXPECT_EQ(plot["data"][2]["legend"], "legend3");
+    EXPECT_EQ(layout["xaxis3"]["anchor"], "y3");
+    EXPECT_EQ(layout["yaxis3"]["anchor"], "x3");
+    EXPECT_EQ(layout["annotations"].size(), 2u) << "Plotly has only one title, so each pane gets a text";
+
+    const auto part = [](const json &domain) { return std::pair{domain[0].get<double>(), domain[1].get<double>()}; };
+    const auto [left, right] = part(layout["xaxis"]["domain"]);
+    const auto [bottom, top] = part(layout["yaxis"]["domain"]);
+    const auto [scene_left, scene_right] = part(layout["scene2"]["domain"]["x"]);
+    const auto [low, high] = part(layout["yaxis3"]["domain"]);
+    EXPECT_LT(left, right);
+    EXPECT_LT(right, scene_left);
+    EXPECT_DOUBLE_EQ(scene_right, 1);
+    EXPECT_LT(high, bottom) << "Plotly counts from the bottom, a matrix from the top";
+    EXPECT_GT(low, 0) << "Room for the numbers and the label";
+    EXPECT_LT(top, 1);
+    EXPECT_THROW(std::ignore = parse(plots::matrix(1, 40, std::vector(40, flat))), std::invalid_argument);
+}
+
+TEST_F(Plotly, SharesAxesAndLegend)
+{
+    const double late[]{5, 6, 7};
+    const figure first = figure::xy().line("A", t, e).line("B", t, t), second = figure::xy().line("A", late, e);
+    const figure space = figure::xyz().line("A", t, e, t);
+    const auto linked = parse(plots::matrix({space, first, second}).sharex())["layout"];
+    EXPECT_FALSE(linked["xaxis2"].contains("matches")) << "The first flat pane leads";
+    EXPECT_EQ(linked["xaxis3"]["matches"], "x2");
+    EXPECT_FALSE(linked["yaxis3"].contains("matches"));
+
+    const figure moving = figure::xy().line("A", t, e).animate(t);
+    const auto range = parse(plots::matrix({moving, second}).sharex())["layout"]["xaxis"]["range"];
+    EXPECT_LT(range[0], t[0]);
+    EXPECT_GT(range[1], late[2]) << "Room for the data of both panes";
+    const figure mirrored = figure::xy().line("A", t, e).invertx();
+    EXPECT_THROW(std::ignore = parse(plots::matrix({first, mirrored}).sharex()), std::invalid_argument);
+
+    const auto shared = parse(plots::matrix({first, second}).legend())["data"];
+    EXPECT_FALSE(shared[0].contains("showlegend") || shared[1].contains("showlegend"));
+    EXPECT_EQ(shared[2]["showlegend"], false) << "A second A";
+    EXPECT_EQ(shared[2]["legendgroup"], shared[0]["legendgroup"]) << "One click hides both";
+    EXPECT_FALSE(shared[2].contains("legend"));
+}
+
+/** Every trace follows the clock of its own pane. Equal clocks are stored once. */
+TEST_F(Plotly, PlaysPanesTogether)
+{
+    const double other[]{0, 5, 9};
+    const auto moving = [&](plots::samples clock, double seconds) -> figure {
+        return figure::xy().line("A", t, e).animate(clock, seconds);
+    };
+    const figure still = figure::xy().line("A", t, e);
+    const auto plot = parse(plots::matrix(2, 2, {moving(t, 4), still, moving(other, 8), moving(t, 4)}));
+    ASSERT_EQ(plot["playback"]["clocks"].size(), 2u);
+    EXPECT_EQ(plot["playback"]["clocks"][1]["seconds"], 8.);
+    const auto &data = plot["data"];
+    ASSERT_EQ(data.size(), 7u) << "Each animated line also has a marker";
+    EXPECT_EQ(data[0]["meta"]["clock"], 0);
+    EXPECT_FALSE(data[2].contains("meta"));
+    EXPECT_EQ(data[3]["meta"]["clock"], 1);
+    EXPECT_EQ(data[4]["meta"]["of"], 3) << "Counts the traces of all panes";
+    EXPECT_EQ(data[4]["legendgroup"], "3: A") << "Plotly connects equal groups across legends";
+    EXPECT_EQ(data[5]["meta"]["clock"], 0);
+}
+
+/** Each pane has its own color scale, and its fields refer to it. */
+TEST_F(Plotly, SeparatesColorScales)
+{
+    const double one[]{1, 1, 1}, two[]{1, 2, 3};
+    const figure field = figure::xy().quiver("F", t, e, one, two).color_by(plots::series("S", two)).colorbar();
+    const auto plot = parse(plots::matrix({field, field}));
+    EXPECT_EQ(plot["data"][1]["marker"]["coloraxis"], "coloraxis");
+    EXPECT_EQ(plot["data"][3]["marker"]["coloraxis"], "coloraxis2");
+    EXPECT_TRUE(plot["layout"]["coloraxis2"]["showscale"]);
+    EXPECT_GT(plot["layout"]["coloraxis2"]["colorbar"]["x"], plot["layout"]["coloraxis"]["colorbar"]["x"]);
 }
 
 /** The page is only the plot until the window asks for more, and the mouse can do only what it allows. */
@@ -340,7 +429,7 @@ TEST_F(Plotly, PlaysArrows)
 
     data = parse(figure::xyz().quiver("Force", when, x, zero, zero, u, v, v))["data"];
     EXPECT_EQ(data[1]["meta"]["show"], "shafts");
-    EXPECT_EQ(data[2]["meta"], json({{"show", "heads"}, {"of", 1}}));
+    EXPECT_EQ(data[2]["meta"], json({{"show", "heads"}, {"clock", 0}, {"of", 1}}));
 }
 
 TEST_F(Plotly, SharesOneColorScale)

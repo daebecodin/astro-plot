@@ -1,10 +1,12 @@
 /** @file
- * Turn a figure into the data and layout that Plotly draws.
+ * Turn figures into the data and layout that Plotly draws.
  */
 #include "parts.h"
 #include "plots/plotly.h"
 #include "schema.h"
 
+#include <algorithm>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -55,26 +57,46 @@ object config(const window &settings)
             {key::axis_handles, settings.zoom && settings.pan}};
 }
 
-/// Describe the clock of an animated figure for the script in the page.
-object playback(const figure &fig)
+/// Collect the clocks for the script in the page. Panes with the same recording share one.
+object add_clocks(std::span<pane> panes)
 {
-    const auto &[name, unit] = fig.clock().labels();
-    return {{"times", fig.times()},
-            {"seconds", fig.duration()},
-            {"clock", name.empty() ? "t" : name},
-            {"unit", unit}};
+    auto clocks = object::array();
+    for (auto &place : panes)
+    {
+        const auto &fig = place.fig;
+        if (fig.times().empty())
+        {
+            continue;
+        }
+        const auto &[name, unit] = fig.clock().labels();
+        object clock{{"times", fig.times()},
+                     {"seconds", fig.duration()},
+                     {"name", name.empty() ? "t" : name},
+                     {"unit", unit}};
+        const auto same = std::ranges::find(clocks, clock);
+        place.clock = same - clocks.begin();
+        if (same == clocks.end())
+        {
+            clocks.push_back(std::move(clock));
+        }
+    }
+    return clocks;
 }
 } // namespace
 
-std::string json(const figure &fig, const window &settings)
+std::string json(const matrix &figures, const window &settings)
 {
-    check_figure(fig);
-    object plot{{key::data, traces(fig, settings.theme)},
-                {key::layout, layout(fig, settings)},
+    detail::throw_if(!figures.size(), "Add a figure before displaying a matrix");
+    reject_used({{figures.legend_options() != legend{}, "legend settings"}});
+    std::ranges::for_each(figures.figures(), check_figure);
+    auto panes = arrange(figures, settings.theme);
+    auto clocks = add_clocks(panes);
+    object plot{{key::data, traces(panes, figures.shared_legend(), settings.theme)},
+                {key::layout, layout(figures, panes, settings)},
                 {key::config, config(settings)}};
-    if (!fig.times().empty())
+    if (!clocks.empty())
     {
-        plot[key::playback] = playback(fig);
+        plot[key::playback] = {{"clocks", std::move(clocks)}};
     }
     return plot.dump();
 }

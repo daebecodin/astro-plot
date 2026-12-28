@@ -9,17 +9,50 @@
 
 #include <cmath>
 #include <cstddef>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
 
 namespace plots::plotly
 {
+/** The place of a plot in shares of the page. Plotly counts y from the bottom. */
+struct region
+{
+    limits x, y;
+};
+
+/**
+ * One figure on the page.
+ *
+ * Plotly keeps the axes, color scales and legends of all panes in one layout and numbers them from the
+ * second one on: xaxis, xaxis2, xaxis3.
+ */
+struct pane
+{
+    const figure &fig;
+    std::size_t number;               /**< Starts at 1. */
+    std::optional<region> area{};     /**< Empty for the only figure, which Plotly places itself. */
+    std::optional<std::size_t> clock{}; /**< Which clock of the page an animated figure follows. */
+
+    /// Name something that belongs to this pane.
+    [[nodiscard]] std::string id(std::string name) const
+    {
+        return number == 1 ? name : name + std::to_string(number);
+    }
+};
+
+/// Divide the page among the figures.
+std::vector<pane> arrange(const matrix &figures, const theme &colors);
+
 /// Describe every line, set of points and vector field. Plotly calls them traces.
-object traces(const figure &fig, const theme &colors);
+object traces(std::span<const pane> panes, bool shared_legend, const theme &colors);
 
 /// Add the traces of one vector field.
-void add_arrows(object &result, const figure &fig, std::size_t index, const theme &colors);
+void add_arrows(object &result, const pane &place, std::size_t index, const theme &colors);
 
-/// Describe everything around the data: title, axes, colors and legend.
-object layout(const figure &fig, const window &settings);
+/// Describe everything around the data: titles, axes, colors and legends.
+object layout(const matrix &figures, std::span<const pane> panes, const window &settings);
 
 /// Convert a position on an axis or color scale. On a log scale, Plotly wants powers of ten: 2 instead of 100.
 inline double place(double value, bool logarithmic)

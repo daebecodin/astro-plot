@@ -34,6 +34,14 @@ fig.show(controls);
 plots::plotly::show(fig, controls);
 ```
 
+A program can also choose at run time:
+
+```cpp
+#include "plots/backend.h"
+
+plots::show(fig, plots::backend::plotly); // or plots::backend::implot
+```
+
 The [plotting guide](doc/plotting.md) covers series, styles, axes, matrices, playback and export.
 
 ## When a call returns

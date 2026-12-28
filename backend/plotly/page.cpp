@@ -1,5 +1,5 @@
 /** @file
- * Put a figure in a web page, save the page and open it in the browser.
+ * Put figures in a web page, save the page and open it in the browser.
  */
 #include "backend/output_name.h"
 #include "base64.h"
@@ -8,6 +8,7 @@
 #include "schema.h"
 #include "values.h"
 
+#include <algorithm>
 #include <atomic>
 #include <format>
 #include <fstream>
@@ -152,10 +153,11 @@ void open_in_browser(const std::filesystem::path &page)
 }
 } // namespace
 
-std::string html(const figure &fig, const window &settings)
+std::string html(const matrix &figures, const window &settings)
 {
     constexpr std::string_view still_script = "start(plot.data);\n";
-    const bool animated = !fig.times().empty();
+    const bool animated =
+        std::ranges::any_of(figures.figures(), [](const figure &fig) { return !fig.times().empty(); });
     return std::format(R"(<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -186,15 +188,15 @@ if (typeof Plotly === "undefined") {{
 </html>
 )",
                        script_version, page_style(settings), settings.input ? "" : " inert",
-                       animated ? player_controls : "", escape_tags(json(fig, settings)), allowed(settings),
+                       animated ? player_controls : "", escape_tags(json(figures, settings)), allowed(settings),
                        drawing_script, animated ? player_script : still_script);
 }
 
-void save(const figure &fig, std::filesystem::path name, const std::filesystem::path &directory,
+void save(const matrix &figures, std::filesystem::path name, const std::filesystem::path &directory,
           const window &settings)
 {
     name = detail::output_name(std::move(name), ".html");
-    const auto page = html(fig, settings);
+    const auto page = html(figures, settings);
     if (!directory.empty())
     {
         std::filesystem::create_directories(directory);
@@ -202,10 +204,10 @@ void save(const figure &fig, std::filesystem::path name, const std::filesystem::
     write(directory / name, page);
 }
 
-void show(const figure &fig, const window &settings)
+void show(const matrix &figures, const window &settings)
 {
     const auto page = temporary_page();
-    write(page, html(fig, settings));
+    write(page, html(figures, settings));
     open_in_browser(page);
 }
 } // namespace plots::plotly
