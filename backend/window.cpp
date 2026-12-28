@@ -4,6 +4,7 @@
 #include "colors.h"
 #include "detail/throw_if.h"
 #include "output_file.h"
+#include "playback.h"
 #include "plots/implot.h"
 #include "sdl_error.h"
 #include "sdl_renderer.h"
@@ -26,7 +27,7 @@ struct contexts
     {
         detail::throw_if<std::logic_error>(ImGui::GetCurrentContext() || ImPlot::GetCurrentContext() ||
                                            ImPlot3D::GetCurrentContext(),
-                                           "Use playback::draw inside an existing GUI");
+                                           "ImPlot opens its own window, so end the other ImGui context first");
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
         auto &io = ImGui::GetIO();

@@ -3,7 +3,7 @@
  */
 #include "detail/flags.h"
 #include "detail/throw_if.h"
-#include "plots/implot.h"
+#include "playback.h"
 #include "drawing.h"
 #include "legend_corner.h"
 #include "theme.h"

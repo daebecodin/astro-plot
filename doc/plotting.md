@@ -396,9 +396,17 @@ int main()
 ```
 
 Use `plots::implot::show(path)` to open one figure and `plots::implot::save(path, {.file = "path"})` to
-write a picture. Call on the main thread. The standalone
-host owns an SDL3 window and renderer and blocks until closed. An existing host with ImGui, ImPlot and ImPlot3D
-contexts can retain a `plots::implot::playback` and call `draw()` inside an ImGui window.
+write a picture. Call both on the main thread. `show` opens an SDL3 window and returns when it is closed.
+
+Playback works the same in both backends:
+
+| What you want | Call |
+|---|---|
+| Play the figure over 8 seconds | `.animate(time, 8)` on the figure |
+| A play button, a slider and the time | `.show({.playback = true})` |
+| A picture of the middle of the recording | `.save({.file = "half", .fraction = .5})` |
+
+An animated figure starts to play when it opens. All figures of a matrix play together.
 
 ### Plotly pages
 
@@ -472,7 +480,7 @@ both, and `{.playback = true}` adds the play button and the slider.
 | `fraction` | 1 | Which moment of an animation, from 0 to 1 |
 
 The last three rows are only for pictures. Setting one for a page is an error, so nothing is ignored without
-telling you. Only `plots::implot` has the class `playback`, which draws inside an ImGui window of your own.
+telling you.
 
 ### Choosing the backend at run time
 
@@ -506,8 +514,6 @@ the figure, the call throws `std::invalid_argument`, so a program can catch it a
   line when building the figure. The view follows its current endpoint with a
   half-width in axis units. A static plot uses its last sample. Coordinates stay
   in the original frame.
-- `void implot::playback::draw()` advances animated data automatically. Pass
-  `{.playback = true}` to display play, pause and seek controls.
 - `matrix(rows, columns, figures)` places figures from left to right, then
   top to bottom. Figures share immutable coordinate buffers.
 - `layout[row, column]` borrows a figure from a named matrix, like
@@ -573,7 +579,7 @@ auto orbit = plots::figure::xyz()
   units. At playback fraction `f`, the scientific time is
   `lerp(first, last, clamp(f, 0, 1))`, including between samples. Static figures
   show all annotations regardless of time bounds.
-- [Text styles](../include/plots/config/text_style.h) inherit the host text color and size by
+- [Text styles](../include/plots/config/text_style.h) use the text color and size of the window by
   default. Opacity applies to the whole annotation. Offsets are screen pixels
   from the anchor to the nearest box edge. The default is 10 right and 10 up.
   Zero centers the box along that axis. An arrow points back to the anchor
@@ -639,10 +645,9 @@ fig.show({.backend = plots::backend::implot, .window = controls});  // ImPlot
 | `hover` | off | Mouse position and the values of the nearest point | The values of the nearest point |
 | `input` | on | `false` ignores the mouse and keyboard | The same, for the whole page |
 | `theme` | `plots::theme::dark` | Colors, padding, borders and rounding | Colors and padding |
-| `font` | empty | Font file of the SDL window. Embedded drawing uses the font of the host | A `.ttf` or `.otf` file, stored in the page |
+| `font` | empty | A font file | A `.ttf` or `.otf` file, stored in the page |
 
-List the fields in the order of the table, because C++ requires the order of the struct. An embedded
-`plots::implot::playback` takes the same settings.
+List the fields in the order of the table, because C++ requires the order of the struct.
 
 A figure without data can prepare the look of many. Copy it and add the data:
 
@@ -672,8 +677,6 @@ Legends support `.background(rgb)`, `.border(rgb)`, and hover highlighting of th
 The theme includes plot, axis, text, legend, control and tooltip colors,
 an eight-color series cycle, padding, spacing, border thickness and rounding.
 Series colors and explicit point overrides take precedence over the cycle.
-The SDL window owns its background. An embedded plot leaves its enclosing
-window under host control.
 
 ### Colormaps and per-point styling
 
@@ -773,7 +776,7 @@ extend a plane beyond those bounds. Planes do not affect fitting.
 These signatures are proposals and do not exist yet.
 
 ```cpp
-// Future methods on playback, with zero-based cells in reading order.
+// Future controls of an open plot, with zero-based cells in reading order.
 void focus(std::size_t cell, std::string_view label, double radius);
 void clear_focus(std::size_t cell);
 void seek(double elapsed_seconds);

@@ -4,7 +4,7 @@
 #include "backend/colors.h"
 #include "backend/drawing.h"
 #include "backend/legend_corner.h"
-#include "plots/implot.h"
+#include "backend/playback.h"
 #include <algorithm>
 #include <array>
 #include <gtest/gtest.h>

@@ -6,7 +6,7 @@
 #include "appearance.h"
 #include "bounds.h"
 #include "geometry.h"
-#include "plots/implot.h"
+#include "playback.h"
 
 #include <imgui.h>
 

@@ -2,6 +2,7 @@
  * Check SDL rendering and offscreen PNG encoding and transparency.
  */
 #include "backend/sdl_renderer.h"
+#include "backend/playback.h"
 #include "plots/implot.h"
 
 #include <SDL3/SDL.h>
