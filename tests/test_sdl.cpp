@@ -6,10 +6,13 @@
 #include "plots/implot.h"
 
 #include <SDL3/SDL.h>
+#include <filesystem>
+#include <format>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <implot.h>
 #include <implot3d.h>
+#include <unistd.h>
 
 namespace
 {
@@ -112,11 +115,18 @@ TEST(Display, OpensFiguresAndMatrices)
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
+/// Name a folder after the process and the test, so that tests can run at the same time.
+std::filesystem::path test_folder()
+{
+    const auto *test = testing::UnitTest::GetInstance()->current_test_info();
+    return std::filesystem::temp_directory_path() / std::format("plot-{}-{}", getpid(), test->name());
+}
+
 TEST(Export, OffscreenPNG)
 {
     const double x[]{0., 1., 2.}, y[]{-1., 1., 0.};
     auto fig = plots::figure::xy().line("Data", x, y);
-    const auto dir = std::filesystem::temp_directory_path() / ("plot-" + std::to_string(SDL_GetTicksNS()));
+    const auto dir = test_folder();
     EXPECT_THROW(plots::implot::save(fig, {.file = "../bad.png", .folder = dir}), std::invalid_argument);
     plots::implot::save(fig, {.file = "test", .folder = dir, .width = 480, .height = 320, .transparent = true});
     const auto path = dir / "test.png";
@@ -146,7 +156,7 @@ TEST(Export, FailureNamesTheOperation)
 {
     const double x[]{0., 1.};
     const auto fig = plots::figure::xy().line("Data", x, x);
-    const auto dir = std::filesystem::temp_directory_path() / ("plot-" + std::to_string(SDL_GetTicksNS()));
+    const auto dir = test_folder();
     const auto blocked = dir / "test.png";
     std::filesystem::create_directories(blocked); /* A folder with this name cannot be overwritten. */
 

@@ -13,6 +13,7 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 namespace
@@ -113,7 +114,7 @@ TEST_F(Backend, OpensWithTheChosenOne)
 TEST_F(Backend, SavesWithTheChosenOne)
 {
     using plots::backend;
-    const auto dir = std::filesystem::temp_directory_path() / std::format("backend-test-{}", SDL_GetTicksNS());
+    const auto dir = std::filesystem::temp_directory_path() / std::format("backend-test-{}", getpid());
     setenv("PLOTS_BROWSER", (dir / "missing").c_str(), 1);
     const double x[]{0, 1};
     const auto fig = plots::figure::xy().line("A", x, x);
