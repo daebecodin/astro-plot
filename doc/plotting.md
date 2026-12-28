@@ -197,6 +197,11 @@ Each scalar mapping needs one value per point. For unequal sample counts, set
 `.color_by()` on each dataset individually. Playback still requires a common
 schedule. A rejected group leaves the original figure unchanged.
 
+ImPlot can draw 65,535 vertices in one 3D figure. That is enough for 16,383 line segments, 16,383 squares
+or 6,553 circles. A figure with more throws `std::invalid_argument`, because ImPlot would leave out the rest.
+Use fewer samples, `.marker_every()`, several panes or Plotly. Long dashed lines may still lose their last
+dashes, because their number depends on the view. 2D figures have no limit.
+
 ## Arrows and vector fields
 
 `quiver()` draws an arrow at every point, such as the pull of gravity around moving bodies. Pass the

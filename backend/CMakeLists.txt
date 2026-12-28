@@ -27,6 +27,7 @@ add_library(plots_gui STATIC
     stroke.cpp
     markers.cpp
     quiver.cpp
+    capacity.cpp
     legend.cpp
     window.cpp
     sdl_renderer.cpp

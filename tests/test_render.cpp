@@ -12,6 +12,7 @@
 #include <implot3d.h>
 #include <limits>
 #include <numbers>
+#include <ranges>
 #include <span>
 #include <utility>
 
@@ -41,6 +42,7 @@ class screen
         ImPlot3D::CreateContext();
         auto &io = ImGui::GetIO();
         io.IniFilename = nullptr;
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset; /* Allow more than 65,535 vertices. */
         io.DeltaTime = .1f; /* The 3D menu waits for a possible second click. */
         io.DisplaySize = {size, size};
         io.Fonts->AddFontDefaultVector();
@@ -85,6 +87,19 @@ class screen
         }
     }
 };
+
+/// Draw a figure without a window and count the vertices of one color.
+int count_ink(const plots::figure &fig, plots::rgb color, const plots::window &settings = {})
+{
+    screen display;
+    plots::playback view(plots::matrix(1, 1, {fig}), settings);
+    int count = 0;
+    for (const auto *list : display.draw(view).CmdLists)
+    {
+        count += std::ranges::count(list->VtxBuffer, plots::detail::packed(color), &ImDrawVert::col);
+    }
+    return count;
+}
 } // namespace
 
 TEST(Render, MixedGridResizesAndReopens)
@@ -845,6 +860,58 @@ TEST(Render, RefusesTooManyArrowsInSpace)
     EXPECT_THROW(playback(matrix(1, 1, {field(4096)})), std::invalid_argument);
 }
 
+/** The same goes for lines and markers. The largest accepted figure must be drawn completely. */
+TEST(Render, RefusesTooManyPointsInSpace)
+{
+    using namespace plots;
+    const auto ink = rgb(173, 31, 57);
+    const auto points = [](std::size_t count) {
+        std::vector<double> x(count);
+        x.back() = 1;
+        return x;
+    };
+    const auto accepts = [&](const auto &draw) {
+        return [&](std::size_t count) {
+            try
+            {
+                playback(matrix(1, 1, {draw(points(count))}));
+                return true;
+            }
+            catch (const std::invalid_argument &)
+            {
+                return false;
+            }
+        };
+    };
+    const auto largest = [&](const auto &draw) {
+        const auto counts = std::views::iota(std::size_t{2}, std::size_t{70'000});
+        return *std::ranges::partition_point(counts, accepts(draw)) - 1;
+    };
+    constexpr int capacity = 65'535;
+    for (const auto shape : {marker::circle, marker::square, marker::diamond, marker::up, marker::down, marker::left,
+                             marker::right, marker::star, marker::pentagon, marker::hexagon, marker::asterisk,
+                             marker::plus, marker::cross, marker::vertical, marker::horizontal})
+    {
+        /* A hollow marker needs all of its vertices. The outline of a filled one may be left out. */
+        const auto look = style().marker(shape).hollow().color(ink);
+        const auto draw = [&](const auto &x) { return figure::xyz().scatter("A", x, x, x, look).legend(false); };
+        const int limit = largest(draw), drawn = count_ink(draw(points(limit)), ink);
+        EXPECT_EQ(drawn % limit, 0) << int(shape);
+        EXPECT_GT(drawn + drawn / limit, capacity) << "One more would not fit " << int(shape);
+    }
+    const auto dots = [&](const auto &x) { return figure::xyz().scatter("A", x, x, x).color(ink).legend(false); };
+    EXPECT_EQ(largest(dots), 6553u);
+    EXPECT_GE(count_ink(dots(points(6553)), ink), 65'530);
+    const auto line = [&](const auto &x) { return figure::xyz().line("A", x, x, x).color(ink).legend(false); };
+    EXPECT_EQ(largest(line), 16'384u);
+    EXPECT_EQ(count_ink(line(points(16'384)), ink), 4 * 16'383);
+
+    const auto x = points(20'000);
+    EXPECT_NO_THROW(playback(matrix(1, 1, {figure::xy().scatter("Flat", x, x)}))) << "Flat plots have no limit";
+    EXPECT_NO_THROW(playback(matrix(1, 1, {figure::xyz().scatter("Few", x, x, x, style().marker_every(10))})));
+    EXPECT_THROW(playback(matrix(1, 1, {figure(line(points(16'384))), figure(line(x))})), std::invalid_argument);
+}
+
 /** The tooltip must read the vector of the current time step, in both dimensions. */
 TEST(Render, TooltipDescribesTheNearestArrow)
 {
@@ -899,23 +966,14 @@ TEST(Render, FigureHidesItsOwnParts)
     const double x[]{0, 1};
     const auto ink = rgb(173, 31, 57);
     const auto stars = [&] { return figure::xy().title("Title").scatter("A", x, x, style().marker(marker::star)); };
-    const auto uses = [](const figure &fig, rgb color) {
-        screen display;
-        playback view(matrix(1, 1, {fig}));
-        int count = 0;
-        for (const auto *list : display.draw(view).CmdLists)
-        {
-            count += std::ranges::count(list->VtxBuffer, detail::packed(color), &ImDrawVert::col);
-        }
-        return count;
-    };
-    EXPECT_GT(uses(stars(), theme::dark.axis), 0) << "Numbers and labels";
-    EXPECT_GT(uses(stars(), theme::dark.title), 0);
+    EXPECT_GT(count_ink(stars(), theme::dark.axis), 0) << "Numbers and labels";
+    EXPECT_GT(count_ink(stars(), theme::dark.title), 0);
     const auto bare = stars().canvas();
-    EXPECT_EQ(uses(bare, theme::dark.axis) + uses(bare, theme::dark.title) + uses(bare, theme::dark.grid), 0);
-    EXPECT_GT(uses(stars().canvas().color(ink), ink), 0) << "The data stay";
-    EXPECT_GT(uses(stars().ticks(false), theme::dark.axis), 0) << "The labels stay";
-    EXPECT_LT(uses(stars().ticks(false), theme::dark.axis), uses(stars(), theme::dark.axis));
+    EXPECT_EQ(count_ink(bare, theme::dark.axis) + count_ink(bare, theme::dark.title) +
+              count_ink(bare, theme::dark.grid), 0);
+    EXPECT_GT(count_ink(stars().canvas().color(ink), ink), 0) << "The data stay";
+    EXPECT_GT(count_ink(stars().ticks(false), theme::dark.axis), 0) << "The labels stay";
+    EXPECT_LT(count_ink(stars().ticks(false), theme::dark.axis), count_ink(stars(), theme::dark.axis));
 
     const auto clip_width = [&](const figure &fig) {
         screen display;

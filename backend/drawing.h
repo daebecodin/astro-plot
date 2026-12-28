@@ -71,8 +71,8 @@ void draw_stroke(const drawing &item, batch &scratch);
 void draw_markers(const drawing &item, batch &scratch);
 /// Draw the arrows of the time step that begins at entry `first`.
 void draw_arrows(const drawing &item, const arrow_field &field, std::size_t first, batch &scratch);
-/// Refuse a field in space that ImPlot3D would draw only in part.
-void check_arrow_count(const figure &fig);
+/// Refuse a 3D figure that ImPlot3D would draw only in part.
+void check_capacity(const figure &fig);
 /// Draw a flat arrow in pixels, for vector fields and their legend entry.
 void draw_arrow(ImDrawList &list, ImVec2 tail, ImVec2 tip, float width, ImU32 color);
 /// Draw a screen-space symbol shared by planar markers and legend swatches.

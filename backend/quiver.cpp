@@ -11,20 +11,11 @@
 
 #include <array>
 #include <cmath>
-#include <format>
-#include <limits>
-#include <stdexcept>
 
 namespace plots::detail
 {
 namespace
 {
-/** What ImPlot3D needs for one arrow: a rectangle for the shaft and four triangles for the head. */
-constexpr std::size_t vertices_per_arrow = 4 + 4 * 3;
-
-/** ImPlot3D numbers all vertices of a plot with this type. It silently skips what does not fit. */
-constexpr std::size_t max_spatial_arrows = std::numeric_limits<ImDrawIdx>::max() / vertices_per_arrow;
-
 /// Collect the vertices of 3D lines or triangles.
 void add_vertex(batch &scratch, const vector3 &point, ImU32 color)
 {
@@ -135,21 +126,6 @@ void draw_spatial(const drawing &item, const arrow_field &field, std::size_t fir
     ImPlot3D::PlotTriangle(item.name(), scratch.x.data(), scratch.y.data(), scratch.z.data(), vertices(), spec);
 }
 } // namespace
-
-/// Refuse a field in space that ImPlot3D would draw only in part.
-void check_arrow_count(const figure &fig)
-{
-    std::size_t count = 0;
-    for (const auto &item : fig.styles())
-    {
-        count += item.arrows ? item.arrows->count() : 0;
-    }
-    if (fig.spatial() && count > max_spatial_arrows)
-    {
-        throw std::invalid_argument(
-            std::format("ImPlot draws up to {} arrows in a 3D figure, not {}", max_spatial_arrows, count));
-    }
-}
 
 /// Draw a flat arrow in pixels, for vector fields and their legend entry.
 void draw_arrow(ImDrawList &list, ImVec2 tail, ImVec2 tip, float width, ImU32 color)

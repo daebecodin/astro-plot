@@ -367,7 +367,7 @@ void playback::initialize()
     std::unordered_map<std::string_view, std::size_t> labels;
     for (auto &fig : layout_.panes())
     {
-        detail::check_arrow_count(fig);
+        detail::check_capacity(fig);
         fig.apply_cycle(settings_.theme);
         const auto pane = figures_.size();
         duration_ = std::max(duration_, fig.duration());
