@@ -131,6 +131,7 @@ TEST(Config, PointArraysAndScalarSize)
     EXPECT_EQ(appearance.points()->sizes, (std::vector<float>{1, 4, 7}));
     EXPECT_EQ(appearance.points()->edges.back(), black);
     EXPECT_THROW(scatter("A", x, y).points({.sizes = {1, 2}}), std::invalid_argument);
+    EXPECT_THROW(scatter("A", x, y).points({.sizes = {1, -2, 3}}), std::invalid_argument);
     EXPECT_THROW(scatter("A", x, y).points({.opacity = {1, 2, 3}}), std::invalid_argument);
     EXPECT_THROW(scatter("A", x, y).size_by(series("Mass", x), {.small = 10, .large = 3}), std::invalid_argument);
     EXPECT_THROW(figure::xy().scatter("A", x, y).color_by(series("Y", y)).logcolor(), std::invalid_argument);

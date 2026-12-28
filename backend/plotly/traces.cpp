@@ -59,12 +59,10 @@ void add_newest(object &result, const drawn_item &item, std::optional<std::size_
     const auto all = every_sample(item);
     const std::span newest(&all.back(), 1);
     object trace{{key::type, spatial ? value::scatter3d : value::scatter},
-                 {key::name, item.data.label},
                  {key::mode, value::markers},
                  {key::marker, marker_look(item, newest)},
-                 {key::legend_group, item.data.label},
-                 {key::show_legend, false},
                  {key::meta, {{"show", "newest"}}}};
+    follow_entry(trace, item.data.label);
     add_samples(trace, item, newest);
     if (line)
     {
@@ -163,8 +161,7 @@ void add_item(object &result, const drawn_item &item, bool animated)
     if (markers)
     {
         add_plain(result, item, false, true, animated);
-        result.back()[key::legend_group] = data.label;
-        result.back()[key::show_legend] = false;
+        follow_entry(result.back(), data.label);
     }
     if (newest)
     {

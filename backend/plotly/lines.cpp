@@ -3,10 +3,10 @@
  *
  * In 3D, Plotly takes a color for each sample. A flat line has only one color, so it is divided into parts.
  */
-#include "lines.h"
 #include "backend/appearance.h"
 #include "backend/palettes.h"
 #include "backend/stroke.h"
+#include "lines.h"
 #include "schema.h"
 
 #include <algorithm>
@@ -131,15 +131,14 @@ std::map<std::string, std::vector<entry>> parts_by_color(const drawn_item &item)
 void keep_color_bar(object &result, const drawn_item &item)
 {
     const auto nothing = object::array({nullptr});
-    result.push_back({{key::type, value::scatter},
-                      {key::name, item.data.label},
-                      {key::mode, value::markers},
-                      {key::x, nothing},
-                      {key::y, nothing},
-                      {key::marker,
-                       {{key::color, object::array({0})}, {key::color_axis, item.place.id(value::shared_colors)}}},
-                      {key::legend_group, item.data.label},
-                      {key::show_legend, false}});
+    object trace{
+        {key::type, value::scatter},
+        {key::mode, value::markers},
+        {key::x, nothing},
+        {key::y, nothing},
+        {key::marker, {{key::color, object::array({0})}, {key::color_axis, item.place.id(value::shared_colors)}}}};
+    follow_entry(trace, item.data.label);
+    result.push_back(std::move(trace));
 }
 
 /// Color a line in space sample by sample.
@@ -204,10 +203,8 @@ bool changes_color(const drawn_item &item)
 std::optional<std::size_t> add_colored_line(object &result, const drawn_item &item, bool animated)
 {
     const auto add = [&](object trace) {
-        trace[key::name] = item.data.label;
+        follow_entry(trace, item.data.label);
         trace[key::mode] = value::lines;
-        trace[key::legend_group] = item.data.label;
-        trace[key::show_legend] = false;
         result.push_back(std::move(trace));
     };
     if (item.place.fig.spatial())

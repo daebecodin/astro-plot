@@ -20,14 +20,8 @@ struct point_style
         const auto valid = [count](const auto &field) { return field.empty() || field.size() == count; };
         detail::throw_if(!valid(colors) || !valid(fills) || !valid(edges) || !valid(sizes) || !valid(opacity),
                          "Expected one point style per sample");
-        for (float radius : sizes)
-        {
-            detail::throw_if(!detail::positive(radius), "Expected finite positive marker sizes");
-        }
-        for (float alpha : opacity)
-        {
-            detail::throw_if(!detail::unit_interval(alpha), "Expected opacity in [0, 1]");
-        }
+        detail::throw_if(!std::ranges::all_of(sizes, detail::positive<float>), "Expected finite positive marker sizes");
+        detail::throw_if(!std::ranges::all_of(opacity, detail::unit_interval<float>), "Expected opacity in [0, 1]");
     }
 };
 

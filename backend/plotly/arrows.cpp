@@ -202,9 +202,7 @@ void add_arrows(object &result, const pane &place, std::size_t index, const them
     result.push_back(legend_entry(positions.label, {{key::mode, value::lines}, {key::line, line}}, spatial));
 
     const auto add = [&](object trace, const char *show) {
-        trace[key::name] = positions.label;
-        trace[key::legend_group] = positions.label;
-        trace[key::show_legend] = false;
+        follow_entry(trace, positions.label);
         trace[key::opacity] = detail::line_alpha(ink);
         if (item.arrows->steps() > 1)
         {

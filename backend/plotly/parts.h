@@ -6,6 +6,7 @@
 #include "backend/bounds.h"
 #include "config/window.h"
 #include "figure.h"
+#include "schema.h"
 #include "values.h"
 
 #include <array>
@@ -90,6 +91,14 @@ rgb middle_color(const figure &fig);
  * mode and the line or marker to show.
  */
 object legend_entry(const std::string &name, const object &look, bool spatial);
+
+/// Let a trace follow the legend entry that its item already has, instead of adding a second one.
+inline void follow_entry(object &trace, const std::string &name)
+{
+    trace[key::name] = name;
+    trace[key::legend_group] = name;
+    trace[key::show_legend] = false;
+}
 
 /// Describe everything around the data: titles, axes, colors and legends.
 object layout(const matrix &figures, std::span<const pane> panes, const window &settings);

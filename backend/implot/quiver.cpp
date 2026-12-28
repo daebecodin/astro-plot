@@ -43,7 +43,7 @@ void each_colored(const drawing &item, const arrow_field &field, std::size_t ste
                   std::invocable<const arrow_ends &, ImU32> auto draw)
 {
     const auto &ink = item.settings().appearance;
-    const auto base = ImGui::ColorConvertFloat4ToU32(item_color(ink, item.fig.spatial(), item.index, false));
+    const auto base = packed_item_color(ink, item.fig.spatial(), item.index, false);
     each_arrow(field, step, [&](std::size_t entry, const arrow_ends &ends) {
         draw(ends, item.colors ? item.colors[entry] : base);
     });

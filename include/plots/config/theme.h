@@ -7,6 +7,7 @@
 #include "../detail/validation.h"
 #include "color.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <tuple>
@@ -48,10 +49,9 @@ struct theme
     /// Require finite nonnegative spacing, thickness and rounding.
     void validate() const
     {
-        for (float value : {padding, spacing, thickness, rounding})
-        {
-            detail::throw_if(!detail::nonnegative(value), "Expected nonnegative finite theme dimensions");
-        }
+        const std::array sizes{padding, spacing, thickness, rounding};
+        detail::throw_if(!std::ranges::all_of(sizes, detail::nonnegative<float>),
+                         "Expected nonnegative finite theme dimensions");
     }
 };
 inline constexpr theme theme::dark{};

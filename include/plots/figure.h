@@ -529,10 +529,8 @@ class figure : public detail::displayable<figure>
     /// Reject nonlinear axes for equal scaling and endpoint tracking.
     void require_linear() const
     {
-        for (const auto &state : axes_)
-        {
-            detail::throw_if(!state.linear(), "Equal scaling and endpoint focus require linear axes");
-        }
+        detail::throw_if(!std::ranges::all_of(axes_, &detail::axis_state::linear),
+                         "Equal scaling and endpoint focus require linear axes");
     }
 
     /// Resolve the tracked dataset and check that its viewport remains finite.

@@ -163,7 +163,7 @@ void symbols_2d(const drawing &item, marker shape, marked_samples selection)
     const auto [x, y, z] = item.coordinates();
     auto &list = *ImGui::GetWindowDrawList();
     const auto radius = marker_radius(appearance);
-    const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, false, item.index, true));
+    const auto base = packed_item_color(appearance, false, item.index, true);
     if (item.fig.clipped())
     {
         list.PushClipRect(item.rect.origin, item.rect.end(), true);
@@ -188,7 +188,7 @@ void symbols_2d(const drawing &item, marker shape, marked_samples selection)
 void collect_styles(const drawing &item, auto selected, batch &scratch)
 {
     const auto &appearance = item.settings().appearance;
-    const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, item.fig.spatial(), item.index, true));
+    const auto base = packed_item_color(appearance, item.fig.spatial(), item.index, true);
     for (const auto i : selected)
     {
         const auto local = point_ink(appearance, i);

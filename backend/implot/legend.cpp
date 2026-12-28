@@ -89,7 +89,7 @@ void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 
     const auto &appearance = settings.appearance;
     auto &list = *ImGui::GetWindowDrawList();
     const auto [x, y] = origin;
-    const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, fig.spatial(), index, false));
+    const auto base = packed_item_color(appearance, fig.spatial(), index, false);
     const auto paint = [&](double t) {
         return colors.empty() ? base : colors[static_cast<std::size_t>(t * (colors.size() - 1))];
     };

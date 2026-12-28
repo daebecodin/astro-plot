@@ -118,6 +118,12 @@ inline ImVec4 item_color(const style &appearance, bool spatial, int index, bool 
     return color;
 }
 
+/// Resolve the same color in the 32-bit form that ImGui draw lists use.
+inline ImU32 packed_item_color(const style &appearance, bool spatial, int index, bool points)
+{
+    return ImGui::ColorConvertFloat4ToU32(item_color(appearance, spatial, index, points));
+}
+
 /// Apply opacity to a packed renderer color.
 inline ImU32 with_alpha(ImU32 color, float opacity)
 {
