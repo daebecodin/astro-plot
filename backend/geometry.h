@@ -6,12 +6,14 @@
 #include "arrowhead.h"
 #include "config/axis.h"
 #include "config/defaults.h"
+#include "config/legend.h"
 
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <imgui.h>
 #include <numbers>
+#include <utility>
 
 namespace plots::detail
 {
@@ -37,6 +39,21 @@ struct viewport
         return x >= left && y >= top && x <= right && y <= bottom;
     }
 };
+
+/** Place a box at the start, middle or end of a padded span, for slots 0, 1 and 2. */
+[[nodiscard]] constexpr float anchored(float origin, float space, float length, float pad, int slot) noexcept
+{
+    return origin + pad + (space - length - 2 * pad) * slot / 2;
+}
+
+/** Place a box of a known size at an edge, a corner or the center of a rectangle. */
+[[nodiscard]] constexpr viewport corner_box(viewport rect, ImVec2 size, float pad, position corner) noexcept
+{
+    const auto &[origin, space] = rect;
+    const auto slot = std::to_underlying(corner);
+    return {{anchored(origin.x, space.x, size.x, pad, slot % 3), anchored(origin.y, space.y, size.y, pad, slot / 3)},
+            size};
+}
 
 /** Index of the newest visible sample. A zero count means the figure is not animated. */
 [[nodiscard]] constexpr std::size_t latest_sample(std::size_t count, std::size_t size) noexcept

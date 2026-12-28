@@ -151,13 +151,19 @@ void open_in_browser(const std::filesystem::path &page)
             std::format("Opening the browser needs the program {}. The page is in {}", opener, file));
     }
 }
+
+/// Check whether a figure or one of its insets is animated.
+bool moves(const figure &fig)
+{
+    return !fig.times().empty() ||
+           std::ranges::any_of(fig.insets(), [](const auto &inset) { return moves(*inset.content); });
+}
 } // namespace
 
 std::string html(const matrix &figures, const window &settings)
 {
     constexpr std::string_view still_script = "start(plot.data);\n";
-    const bool animated =
-        std::ranges::any_of(figures.figures(), [](const figure &fig) { return !fig.times().empty(); });
+    const bool animated = std::ranges::any_of(figures.figures(), moves);
     return std::format(R"(<!DOCTYPE html>
 <html lang="en">
 <head>

@@ -95,8 +95,11 @@ class playback
     void advance();
     /// Prepare per-pane caches, shared navigation and legend membership.
     void initialize();
+    /// Draw one inset with the clock and the settings of this session.
+    void draw_inset(playback &inset, bool transparent) const;
     std::vector<detail::figure_cache> figures_;
     std::vector<detail::legend_rows> legends_;
+    std::vector<std::vector<playback>> insets_; /**< The insets of each pane. They follow this clock. */
     detail::linked_axes links_;
     detail::batch scratch_;
     double duration_{};

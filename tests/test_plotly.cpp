@@ -287,6 +287,40 @@ TEST_F(Plotly, PlaysPanesTogether)
     EXPECT_EQ(data[5]["meta"]["clock"], 0);
 }
 
+TEST_F(Plotly, DrawsInsets)
+{
+    const double other[]{0, 5, 9};
+    const figure small = figure::xy().line("A", t, e).title("Part").animate(other, 3);
+    const figure fig = figure::xy().line("A", t, e).inset(small, plots::position::bottom_left, .5);
+    const auto plot = parse(plots::matrix(1, 2, {fig, fig}).sharex().legend());
+    auto layout = plot["layout"];
+    ASSERT_EQ(plot["data"].size(), 6u);
+    EXPECT_EQ(plot["data"][1]["xaxis"], "x2");
+    EXPECT_EQ(plot["data"][2]["xaxis"], "x3") << "Insets come after all panes, which draws them on top";
+    EXPECT_EQ(plot["data"][4]["xaxis"], "x4");
+    EXPECT_EQ(layout["xaxis2"]["matches"], "x");
+    EXPECT_FALSE(layout["xaxis3"].contains("matches")) << "An inset shows its own range";
+    EXPECT_EQ(plot["data"][2]["legend"], "legend3");
+    EXPECT_TRUE(layout["xaxis3"]["showline"]) << "Only a border sets it apart";
+
+    const auto within = [&](const char *inner, const char *outer) {
+        const auto a = layout[inner]["domain"], b = layout[outer]["domain"];
+        return b[0] < a[0] && a[1] < b[1];
+    };
+    EXPECT_TRUE(within("xaxis3", "xaxis") && within("yaxis3", "yaxis"));
+    EXPECT_TRUE(within("xaxis4", "xaxis2") && within("yaxis4", "yaxis2"));
+    EXPECT_LT(layout["yaxis3"]["domain"][1], .6) << "At the bottom";
+
+    EXPECT_EQ(plot["playback"]["clocks"].size(), 1u);
+    EXPECT_TRUE(plots::plotly::html(fig, {.player = true}).contains("id=\"slider\"")) << "Only the inset moves";
+
+    /* The default corner of a legend and an inset is the same, so the legend gives way. */
+    const auto corner = parse(figure::xy().line("A", t, e).inset(small))["layout"]["legend"];
+    EXPECT_EQ(corner["xanchor"], "left");
+    EXPECT_THROW(std::ignore = parse(figure::xyz().line("A", t, e, t).inset(small)), std::invalid_argument);
+    EXPECT_NO_THROW(std::ignore = parse(figure::xy().line("A", t, e).inset(figure::xyz().line("B", t, e, t))));
+}
+
 /** Each pane has its own color scale, and its fields refer to it. */
 TEST_F(Plotly, SeparatesColorScales)
 {

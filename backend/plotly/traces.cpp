@@ -397,7 +397,7 @@ object traces(std::span<const pane> panes, bool shared_legend, const theme &colo
         for (auto i = first; i < result.size(); ++i)
         {
             attach(result[i], place);
-            if (shared_legend)
+            if (shared_legend && !place.inset)
             {
                 share_legend(result[i], names);
             }
@@ -408,7 +408,7 @@ object traces(std::span<const pane> panes, bool shared_legend, const theme &colo
         }
         for (const auto &line : place.fig.lines())
         {
-            names.insert(line->label);
+            names.insert(line->label); /* Insets come last, so their names do not matter. */
         }
     }
     return result;

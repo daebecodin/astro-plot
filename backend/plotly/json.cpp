@@ -24,6 +24,12 @@ void check_figure(const figure &fig)
                  {fig.box_scale() != cube, "box_scale()"},
                  {fig.initial_view() != view{}, "a start view"},
                  {fig.legend_options() != legend{}, "legend settings"}});
+    for (const auto &inset : fig.insets())
+    {
+        /* Plotly draws every 3D plot in front of the flat ones. */
+        reject_used({{fig.spatial() && !inset.content->spatial(), "a 2D inset in a 3D plot"}});
+        check_figure(*inset.content);
+    }
 }
 
 /// List the toolbar buttons for what the window does not allow. A name covers its 2D and 3D buttons.

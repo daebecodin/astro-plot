@@ -337,6 +337,23 @@ The same constructor accepts a vector as its last argument. A fixed grid
 rejects additions beyond its capacity. Adding to a nested layout extends
 the last row. A matrix must contain a figure before it can be displayed.
 
+### Insets
+
+```cpp
+const auto closest = plots::figure::xy().line("Closest point", x, y)
+    .xlim(1.3, 1.55).ylim(-.4, .4).legend(false);
+auto orbit = plots::figure::xy().line("Orbit", x, y)
+    .inset(closest, plots::position::bottom_left, .4);
+```
+
+- `.inset(figure, position, share)` draws a small figure inside another one. It sits in the top right corner
+  and covers 35 % of the width and the height, unless you say otherwise. A figure can have several.
+- An inset is a complete figure with its own limits, legend and mouse input. It can be 2D or 3D.
+- An inset does not take part in the shared axes and the shared legend of a matrix.
+- To play an inset, give it its own `.animate()`. It then follows the same play button.
+- The legend moves to another corner if an inset takes its place. A shared legend stays where it is.
+- Plotly draws every 3D plot in front of the flat ones, so a 2D inset in a 3D plot works only in ImPlot.
+
 ### Shared axes and legends
 
 ```cpp

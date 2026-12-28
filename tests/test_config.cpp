@@ -50,6 +50,22 @@ TEST(Config, PreparedFigureIsCopied)
     EXPECT_FALSE(figure::xy().colorbar().canvas().has_colorbar());
 }
 
+TEST(Config, InsetsNeedDataAndSpace)
+{
+    const figure small = figure::xy().line("Part", x, y);
+    const auto fig = figure::xyz().line("Path", x, y, x).inset(small).inset(small, position::bottom_left, .5);
+    ASSERT_EQ(fig.insets().size(), 2u);
+    EXPECT_EQ(fig.insets()[0].corner, position::top_right);
+    EXPECT_EQ(fig.insets()[1].content->lines(), small.lines()) << "Shares the samples";
+
+    EXPECT_THROW(figure::xy().inset(figure::xy()), std::invalid_argument);
+    EXPECT_THROW(figure::xy().inset(fig), std::invalid_argument) << "An inset in an inset";
+    for (const double share : {0., 1., std::numeric_limits<double>::quiet_NaN()})
+    {
+        EXPECT_THROW(figure::xy().inset(small, position::top, share), std::invalid_argument) << share;
+    }
+}
+
 TEST(Config, AxisSettingsAndReferences)
 {
     const auto guide = hline(0, "Zero", style().pattern(pattern::dashed)).legend();

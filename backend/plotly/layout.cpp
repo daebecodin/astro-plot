@@ -2,12 +2,14 @@
  * Place the figures on the page and describe their titles, axes, colors and legends.
  */
 #include "backend/bounds.h"
+#include "backend/legend_corner.h"
 #include "backend/palettes.h"
 #include "config/theme.h"
 #include "parts.h"
 #include "schema.h"
 
 #include <algorithm>
+#include <array>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -31,11 +33,11 @@ const axis &axis_of(const figure &fig, std::size_t dimension)
 }
 
 /// List the figures that move together along an axis, beginning with the one that the others follow.
-std::vector<const figure *> linked_figures(const matrix &figures, const figure &fig, std::size_t dimension)
+std::vector<const figure *> linked_figures(const matrix &figures, const pane &place, std::size_t dimension)
 {
-    const bool shared = !fig.spatial() && ((dimension == 0 && figures.shares_x()) ||
-                                           (dimension == 1 && figures.shares_y()));
-    if (!shared)
+    const auto &fig = place.fig;
+    const bool shared = (dimension == 0 && figures.shares_x()) || (dimension == 1 && figures.shares_y());
+    if (!shared || fig.spatial() || place.inset)
     {
         return {&fig};
     }
@@ -144,8 +146,9 @@ void add_ticks(object &result, const axis &settings, const detail::axis_options 
     }
 }
 
-object axis_layout(const matrix &figures, const figure &fig, std::size_t dimension, const theme &colors)
+object axis_layout(const matrix &figures, const pane &place, std::size_t dimension, const theme &colors)
 {
+    const auto &fig = place.fig;
     const auto &settings = axis_of(fig, dimension);
     const auto &options = fig.options(dimension);
     const bool grid = fig.grid_visible();
@@ -161,7 +164,7 @@ object axis_layout(const matrix &figures, const figure &fig, std::size_t dimensi
         result[key::grid_color] = css(colors.grid);
         result[key::zero_color] = css(colors.axis);
     }
-    add_limits(result, visible_range(linked_figures(figures, fig, dimension), dimension), settings, options);
+    add_limits(result, visible_range(linked_figures(figures, place, dimension), dimension), settings, options);
     add_ticks(result, settings, options);
     return result;
 }
@@ -176,11 +179,11 @@ object span_of(limits range)
 object scene(const matrix &figures, const pane &place, const theme &colors)
 {
     const auto &fig = place.fig;
-    object result{{key::x_axis, axis_layout(figures, fig, 0, colors)},
-                  {key::y_axis, axis_layout(figures, fig, 1, colors)},
-                  {key::z_axis, axis_layout(figures, fig, 2, colors)},
+    object result{{key::x_axis, axis_layout(figures, place, 0, colors)},
+                  {key::y_axis, axis_layout(figures, place, 1, colors)},
+                  {key::z_axis, axis_layout(figures, place, 2, colors)},
                   {key::box_shape, fig.equal_scale() ? value::box_like_data : value::box_like_cube},
-                  {key::background, css(colors.plot)}};
+                  {key::background, css(place.inset ? colors.frame : colors.plot)}};
     if (place.area)
     {
         result[key::area] = {{key::x, span_of(place.area->x)}, {key::y, span_of(place.area->y)}};
@@ -193,7 +196,7 @@ void add_flat_axes(object &layout, const matrix &figures, std::span<const pane> 
                    const theme &colors)
 {
     const auto &fig = place.fig;
-    auto x = axis_layout(figures, fig, 0, colors), y = axis_layout(figures, fig, 1, colors);
+    auto x = axis_layout(figures, place, 0, colors), y = axis_layout(figures, place, 1, colors);
     x[key::widen_margin] = true; /* Make room for long tick labels. */
     y[key::widen_margin] = true;
     if (fig.equal_scale())
@@ -208,8 +211,15 @@ void add_flat_axes(object &layout, const matrix &figures, std::span<const pane> 
         x.update({{key::area, span_of(place.area->x)}, {key::anchor, place.id(key::y)}});
         y.update({{key::area, span_of(place.area->y)}, {key::anchor, place.id(key::x)}});
     }
+    if (place.inset)
+    {
+        /* All flat plots have the same background, so only a border sets the inset apart. */
+        const object border{{key::show_border, true}, {key::border_color, css(colors.border)}, {key::both_sides, true}};
+        x.update(border);
+        y.update(border);
+    }
     const auto &first = *std::ranges::find_if(panes, [](const pane &other) { return !other.fig.spatial(); });
-    if (first.number != place.number)
+    if (first.number != place.number && !place.inset)
     {
         if (figures.shares_x())
         {
@@ -303,11 +313,15 @@ void add_legend(object &layout, const pane &place, bool shared, const theme &col
     }
     if (!shared && place.area)
     {
+        constexpr std::array across{value::left, value::center, value::right};
+        constexpr std::array upright{value::top, value::middle, value::bottom};
         const auto &[x, y] = *place.area;
-        look.update({{key::x, x.upper},
-                     {key::y, y.upper},
-                     {key::anchor_x, value::right},
-                     {key::anchor_y, value::top},
+        const auto slot = std::to_underlying(detail::legend_corner(fig));
+        const auto column = slot % 3, row = slot / 3;
+        look.update({{key::x, std::lerp(x.lower, x.upper, column / 2.)},
+                     {key::y, std::lerp(y.upper, y.lower, row / 2.)},
+                     {key::anchor_x, across[column]},
+                     {key::anchor_y, upright[row]},
                      {key::background, css(colors.legend)},
                      {key::visible, fig.legend_visible()}});
     }
@@ -412,27 +426,64 @@ struct frame
         bottom += fig.xaxis().label.empty() ? 0 : label;
     }
 };
+
+/** A part of the page in pixels. Y grows downward from the top, as on a screen. */
+struct pixels
+{
+    double left, top, width, height;
+};
+
+/// Place a plot into its part of the page and leave room for what is written around it.
+region plot_region(const figure &fig, const pixels &part, double page_width, double page_height)
+{
+    const frame space(fig);
+    const auto &[left, top, width, height] = part;
+    const limits x{left + space.left, left + width - space.right}, y{top + space.top, top + height - space.bottom};
+    detail::throw_if(x.lower >= x.upper || y.lower >= y.upper, "Not enough space for all panes on one page");
+    return {{x.lower / page_width, x.upper / page_width}, {1 - y.upper / page_height, 1 - y.lower / page_height}};
+}
+
+/// Find the part of a plot that an inset fills, with some space to the edges.
+pixels inset_part(const inset_target &inset, const region &plot, double page_width, double page_height, double space)
+{
+    const auto &[x, y] = plot;
+    const double width = (x.upper - x.lower) * page_width, height = (y.upper - y.lower) * page_height;
+    const auto slot = std::to_underlying(inset.corner);
+    const auto move = [&](double length, int step) {
+        return space + (length * (1 - inset.share) - 2 * space) * step / 2;
+    };
+    return {x.lower * page_width + move(width, slot % 3), (1 - y.upper) * page_height + move(height, slot / 3),
+            width * inset.share, height * inset.share};
+}
 } // namespace
 
 std::vector<pane> arrange(const matrix &figures, const theme &colors)
 {
-    if (figures.size() == 1 && figures.capacity() == 1)
+    const auto &all = figures.figures();
+    if (figures.capacity() == 1 && all.front().insets().empty())
     {
-        return {{figures.figures().front(), 1}};
+        return {{all.front(), 1}};
     }
     const double width = typical_page::width - 2 * colors.padding, height = typical_page::height - 2 * colors.padding;
     const double gap = figures.spacing().value_or(colors.spacing);
     std::vector<pane> result;
-    for (const auto &[i, fig] : detail::enumerate(figures.figures()))
+    const auto add = [&](const figure &fig, const pixels &part, bool inset) {
+        result.push_back({fig, result.size() + 1, plot_region(fig, part, width, height), {}, inset});
+    };
+    for (const auto &[i, fig] : detail::enumerate(all))
     {
-        const auto [left, top, w, h] = detail::placement(figures, i);
-        const frame space(fig);
         /* Panes and gaps together fill the page, as in the ImPlot window. */
-        limits x{left * (width + gap) + space.left, (left + w) * (width + gap) - gap - space.right};
-        limits y{top * (height + gap) + space.top, (top + h) * (height + gap) - gap - space.bottom};
-        detail::throw_if(x.lower >= x.upper || y.lower >= y.upper, "Too many panes for one page");
-        result.push_back({fig, i + 1, region{{x.lower / width, x.upper / width},
-                                             {1 - y.upper / height, 1 - y.lower / height}}});
+        const auto [left, top, w, h] = detail::placement(figures, i);
+        const double across = width + gap, down = height + gap;
+        add(fig, {left * across, top * down, w * across - gap, h * down - gap}, false);
+    }
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        for (const auto &inset : all[i].insets())
+        {
+            const auto plot = *result[i].area; /* A copy, because adding a pane can move the others. */
+            add(*inset.content, inset_part(inset, plot, width, height, colors.padding), true);
+        }
     }
     return result;
 }
@@ -474,7 +525,7 @@ object layout(const matrix &figures, std::span<const pane> panes, const window &
             add_flat_axes(result, figures, panes, place, colors);
         }
         add_colors(result, place);
-        add_legend(result, place, shared, colors);
+        add_legend(result, place, shared && !place.inset, colors);
         add_input(result, place, settings);
         if (place.area && !place.fig.title().empty())
         {

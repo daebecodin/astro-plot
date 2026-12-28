@@ -31,9 +31,10 @@ struct region
 struct pane
 {
     const figure &fig;
-    std::size_t number;               /**< Starts at 1. */
-    std::optional<region> area{};     /**< Empty for the only figure, which Plotly places itself. */
+    std::size_t number;                 /**< Starts at 1. */
+    std::optional<region> area{};       /**< Empty for the only figure, which Plotly places itself. */
     std::optional<std::size_t> clock{}; /**< Which clock of the page an animated figure follows. */
+    bool inset{};                       /**< An inset does not share the axes and the legend of the matrix. */
 
     /// Name something that belongs to this pane.
     [[nodiscard]] std::string id(std::string name) const
@@ -42,7 +43,7 @@ struct pane
     }
 };
 
-/// Divide the page among the figures.
+/// Divide the page among the figures. Insets come after them, which draws them on top.
 std::vector<pane> arrange(const matrix &figures, const theme &colors);
 
 /// Describe every line, set of points and vector field. Plotly calls them traces.

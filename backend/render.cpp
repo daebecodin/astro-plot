@@ -5,6 +5,7 @@
 #include "detail/throw_if.h"
 #include "plots/implot.h"
 #include "drawing.h"
+#include "legend_corner.h"
 #include "theme.h"
 
 #include <imgui.h>
@@ -12,6 +13,7 @@
 #include <implot3d.h>
 
 #include <format>
+#include <ranges>
 #include <unordered_map>
 
 namespace plots
@@ -331,6 +333,14 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
     ImGui::EndGroup();
     return rect;
 }
+
+/// Leave out the controls, because those of the session already cover the inset.
+window inset_settings(window settings)
+{
+    settings.player = false;
+    settings.toolbar = false;
+    return settings;
+}
 } // namespace
 
 /// Own the layout and initialize per-pane state for one playback session.
@@ -351,6 +361,7 @@ void playback::initialize()
     detail::throw_if(!layout_.size(), "Add a figure before displaying a matrix");
     figures_.clear();
     legends_.clear();
+    insets_.clear();
     links_ = {};
     auto &[x_link, y_link] = links_;
     if (layout_.shares_x())
@@ -374,6 +385,12 @@ void playback::initialize()
         const auto total = fig.lines().size() + fig.guides().size();
         figures_.push_back(
             {fig.color_axis(), {}, std::vector<bool>(total), {fig.initial_view()}, {}, detail::data_bounds(fig)});
+        auto &insets = insets_.emplace_back();
+        for (const auto &[content, corner, share] : fig.insets())
+        {
+            insets.emplace_back(matrix(1, 1, {*content}), inset_settings(settings_));
+            duration_ = std::max(duration_, insets.back().duration_);
+        }
         auto &rows = legends_[shared ? 0 : pane];
         for (std::size_t i = 0; i < total; ++i)
         {
@@ -426,6 +443,15 @@ void playback::advance()
     }
 }
 
+/// Draw one inset with the clock and the settings of this session.
+void playback::draw_inset(playback &inset, bool transparent) const
+{
+    inset.settings_ = inset_settings(settings_);
+    inset.playing_ = false;
+    inset.elapsed_ = elapsed_;
+    inset.draw(transparent);
+}
+
 /// Submit one frame to the active host context and optionally omit background fills.
 void playback::draw(bool transparent)
 {
@@ -453,6 +479,7 @@ void playback::draw(bool transparent)
     const bool align_x = x_link && layout_.columns() == 1;
     const bool align_y = y_link && layout_.rows() == 1;
     const bool aligned = (align_x || align_y) && ImPlot::BeginAlignedPlots("##axes", align_x);
+    std::vector<detail::viewport> plots(layout_.size());
     for (std::size_t i = 0; i < layout_.size(); ++i)
     {
         const auto &fig = layout_.figures()[i];
@@ -469,13 +496,44 @@ void playback::draw(bool transparent)
             draw_figure(fig, figures_[i], scratch_, links_, {pane_width, pane_height}, elapsed_, settings_);
         if (!layout_.shared_legend() && fig.legend_visible())
         {
-            detail::draw_legend(layout_, figures_, legends_[i], rect, fig.legend_options(), settings_.theme);
+            auto options = fig.legend_options();
+            detail::draw_legend(layout_, figures_, legends_[i], rect, options.position(detail::legend_corner(fig)),
+                                settings_.theme);
         }
+        plots[i] = rect;
         ImGui::PopID();
     }
     if (aligned)
     {
         ImPlot::EndAlignedPlots();
+    }
+    /* Insets come last, because the alignment above would also move their axes. */
+    for (std::size_t i = 0; i < layout_.size(); ++i)
+    {
+        ImGui::PushID(static_cast<int>(i));
+        for (const auto &[target, inset] : std::views::zip(layout_.figures()[i].insets(), insets_[i]))
+        {
+            const auto &[content, corner, share] = target;
+            const auto &[plot_width, plot_height] = plots[i].size;
+            const ImVec2 length{plot_width * float(share), plot_height * float(share)};
+            if (length.x < 1 || length.y < 1)
+            {
+                continue;
+            }
+            const auto [place, extent] = detail::corner_box(plots[i], length, settings_.theme.padding, corner);
+            ImGui::SetCursorScreenPos(place);
+            ImGui::PushID(&inset);
+            /* A window of its own keeps the mouse away from the plot below. */
+            if (ImGui::BeginChild("inset", extent, ImGuiChildFlags_None,
+                                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
+                                      ImGuiWindowFlags_NoScrollWithMouse))
+            {
+                draw_inset(inset, transparent);
+            }
+            ImGui::EndChild();
+            ImGui::PopID();
+        }
+        ImGui::PopID();
     }
     if (layout_.shared_legend() && shared_legend_)
     {

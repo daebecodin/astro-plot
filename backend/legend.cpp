@@ -7,8 +7,6 @@
 #include "drawing.h"
 #include "stroke.h"
 
-#include <utility>
-
 namespace plots::detail
 {
 namespace
@@ -54,19 +52,11 @@ float legend_length(float content, float largest, bool scrollbar)
     return std::min(largest, content + (scrollbar ? legend_layout::scrollbar : 0));
 }
 
-/** Place a box at the start, middle or end of a padded span, for slots 0, 1 and 2. */
-float anchored(float origin, float space, float length, float pad, int slot)
-{
-    return origin + pad + (space - length - 2 * pad) * slot / 2;
-}
-
 /// Size the legend to its entries and anchor it inside the pane.
 viewport legend_box(const matrix &layout, const legend_rows &rows, viewport rect, const legend &options,
                     const legend_metrics &metrics)
 {
-    const auto &[origin, size] = rect;
-    const auto &[x, y] = origin;
-    const auto &[width, height] = size;
+    const auto &[width, height] = rect.size;
     const bool across = options.is_horizontal();
     float content = 0;
     for (const auto &entry : rows)
@@ -78,8 +68,7 @@ viewport legend_box(const matrix &layout, const legend_rows &rows, viewport rect
     const float desired = metrics.row * (across ? 1 : rows.size()) + 2 * metrics.pad;
     const float h = legend_length(desired, height * legend_layout::max_height, across);
     const float w = legend_length(content + 2 * metrics.pad, width * legend_layout::max_width, h < desired);
-    const auto slot = std::to_underlying(options.location());
-    return {{anchored(x, width, w, metrics.pad, slot % 3), anchored(y, height, h, metrics.pad, slot / 3)}, {w, h}};
+    return corner_box(rect, {w, h}, metrics.pad, options.location());
 }
 
 /// Draw a miniature stroke and marker using the plotted item's appearance.

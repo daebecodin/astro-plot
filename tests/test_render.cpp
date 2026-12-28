@@ -3,6 +3,7 @@
  */
 #include "backend/colors.h"
 #include "backend/drawing.h"
+#include "backend/legend_corner.h"
 #include "plots/implot.h"
 #include <algorithm>
 #include <array>
@@ -10,6 +11,7 @@
 #include <imgui.h>
 #include <implot.h>
 #include <implot3d.h>
+#include <implot_internal.h>
 #include <limits>
 #include <numbers>
 #include <ranges>
@@ -957,6 +959,82 @@ TEST(Render, WindowShowsValuesAndMenusOnlyOnRequest)
     }
     const auto moving = figure::xy().line("Moving", x, x).animate(x);
     EXPECT_GT(vertices(moving, {.player = true}, outside, 1), vertices(moving, {}, outside, 1) + text);
+}
+
+/** An inset plays with its figure, takes the mouse and keeps the legend out of its corner. */
+TEST(Render, DrawsInsetsInTheirCorner)
+{
+    using namespace plots;
+    const double x[]{0, 1, 2, 3};
+    const auto ink = rgb(173, 31, 57);
+    /* Find the pixels of the inset's line, which only the inset has in this color. */
+    const auto ink_area = [&](const figure &fig, double fraction, const window &settings = {}) {
+        screen display;
+        playback view(matrix(1, 1, {fig}), settings);
+        view.seek(fraction);
+        ImRect area{FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
+        for (const auto *list : display.draw(view).CmdLists)
+        {
+            for (const auto &vertex : list->VtxBuffer)
+            {
+                if (vertex.col == detail::packed(ink))
+                {
+                    area.Add(vertex.pos);
+                }
+            }
+        }
+        return area;
+    };
+    constexpr float middle = screen::size / 2;
+    const figure flat = figure::xy().line("Part", x, x).color(ink).xlim(0, 3).legend(false).animate(x, 4);
+    const figure spatial = figure::xyz().line("Part", x, x, x).color(ink).xlim(0, 3).legend(false).animate(x, 4);
+    for (const auto &small : {flat, spatial})
+    {
+        for (const auto &fig : {figure(figure::xy().line("All", x, x).inset(small)),
+                                figure(figure::xyz().line("All", x, x, x).inset(small))})
+        {
+            const auto end = ink_area(fig, 1), start = ink_area(fig, .4);
+            EXPECT_GT(end.Min.x, middle);
+            EXPECT_LT(end.Max.y, middle) << "The top right corner";
+            EXPECT_GT(end.GetWidth(), 20) << "Large enough to see";
+            EXPECT_GT(end.GetWidth(), start.GetWidth() + 5) << "Follows the clock, although the figure itself is still";
+        }
+    }
+    const auto low = ink_area(figure::xy().line("All", x, x).inset(flat, position::bottom_left), 1);
+    EXPECT_LT(low.Max.x, middle);
+    EXPECT_GT(low.Min.y, middle);
+
+    const auto fig = figure::xy().line("All", x, x).inset(flat);
+    EXPECT_EQ(detail::legend_corner(fig), position::top_left);
+    EXPECT_EQ(detail::legend_corner(figure::xy().line("All", x, x)), position::top_right);
+
+    /* A drag that begins on the inset must not move the figure below it. */
+    screen display;
+    playback view(matrix(1, 1, {fig}));
+    display.draw(view);
+    const auto range = [&] {
+        ImGui::NewFrame();
+        ImGui::Begin("Screen", nullptr, ImGuiWindowFlags_NoDecoration);
+        view.draw();
+        ImGui::End();
+        ImGui::Render();
+        return ImPlot::GetCurrentContext()->Plots.GetByIndex(0)->XAxis(0).Range.Min;
+    };
+    const auto before = range();
+    auto &io = ImGui::GetIO();
+    const auto drag = [&](float px, float py) {
+        io.AddMousePosEvent(px, py);
+        display.draw(view);
+        io.AddMouseButtonEvent(0, true);
+        display.draw(view);
+        io.AddMousePosEvent(px - 60, py);
+        display.draw(view);
+        io.AddMouseButtonEvent(0, false);
+        display.draw(view);
+        return range();
+    };
+    EXPECT_EQ(drag(470, 100), before);
+    EXPECT_NE(drag(200, 450), before) << "Outside the inset it moves";
 }
 
 /** canvas() leaves the data and nothing around it, and clip(false) lets markers cross the edge. */

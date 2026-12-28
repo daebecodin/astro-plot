@@ -84,12 +84,21 @@ template <class Plot> struct displayable
 
 class controls;
 }
+class figure;
 class matrix;
 
 struct focus_target
 {
     std::size_t index;
     double radius;
+};
+
+/** A small figure inside the plot of another one. `share` is its part of the width and the height. */
+struct inset_target
+{
+    std::shared_ptr<const figure> content;
+    position corner;
+    double share;
 };
 
 /** A completed figure owns its series. Matrices can store either dimension by value. */
@@ -267,6 +276,11 @@ class figure : public detail::displayable<figure>
     [[nodiscard]] const auto &focus() const
     {
         return focus_;
+    }
+    /// Borrow the small figures drawn inside this one.
+    [[nodiscard]] const auto &insets() const
+    {
+        return insets_;
     }
     /// Borrow the named series defining the animation timeline.
     [[nodiscard]] const series &clock() const & noexcept
@@ -550,6 +564,7 @@ class figure : public detail::displayable<figure>
     bool bar_{};
     detail::tick_format color_format_{format::general, detail::default_digits::colorbar};
     std::optional<focus_target> focus_;
+    std::vector<inset_target> insets_;
     series timeline_, times_;
     double seconds_{};
 };
@@ -625,6 +640,22 @@ class figure::builder final : public figure
         }
         bar_ = false;
         return title("").ticks(false).grid(false).legend(false);
+    }
+    /**
+     * Draw a small figure inside this one, for example to enlarge a part of a curve.
+     *
+     *   orbit.inset(figure::xy().line("Closest point", x, y).xlim(.9, 1.1))
+     *
+     * It keeps its own limits, legend and recording. An animated inset needs its own animate() and then plays
+     * together with this figure.
+     */
+    builder &inset(figure small, position corner = position::top_right, double share = .35)
+    {
+        detail::throw_if(small.lines().empty(), "Add a series to the inset");
+        detail::throw_if(!small.insets().empty(), "An inset cannot contain another inset");
+        detail::throw_if(!(share > 0 && share < 1), "The share of an inset must be between 0 and 1");
+        insets_.push_back({std::make_shared<const figure>(std::move(small)), corner, share});
+        return *this;
     }
     /// Configure visibility and layout of the figure legend.
     builder &legend(bool show = true)
