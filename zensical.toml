@@ -1,0 +1,90 @@
+# The documentation site. Preview it with "zensical serve" and build it with "zensical build".
+# All settings: https://zensical.org/docs/setup/basics/
+[project]
+site_name = "astro-plot"
+site_description = "A C++23 plotting library for research"
+site_url = "https://daebecodin.github.io/astro-plot/"
+repo_url = "https://github.com/daebecodin/astro-plot"
+repo_name = "daebecodin/astro-plot"
+extra_css = ["stylesheets/extra.css"]
+extra_javascript = ["javascripts/plots.js", "javascripts/mathjax.js", "https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"]
+nav = [
+  { "Welcome" = "index.md" },
+  { "Quick-start guide" = [
+    { "Installation" = "quickstart/installation.md" },
+    { "Your first figure" = "quickstart/first-figure.md" },
+  ]},
+  { "API documentation" = [
+    { "Overview" = "api/index.md" },
+    { "Data" = "api/data.md" },
+    { "Styles" = "api/styles.md" },
+    { "Colors" = "api/colors.md" },
+    { "Axes and notes" = "api/axes.md" },
+    { "Vector fields" = "api/vector-fields.md" },
+    { "3D figures" = "api/space.md" },
+    { "Animation" = "api/animation.md" },
+    { "Layouts" = "api/layouts.md" },
+    { "Show and save" = "api/show-and-save.md" },
+    { "Plots in a web page" = "api/embedding.md" },
+    { "Cheat sheet" = "api/cheat-sheet.md" },
+  ]},
+  { "Examples" = "examples.md" },
+  { "Research" = [
+    { "Overview" = "research/index.md" },
+    { "Phase portrait of a pendulum" = "research/pendulum.md" },
+    { "Order of an integration method" = "research/convergence.md" },
+    { "Gravity around a binary" = "research/binary-field.md" },
+  ]},
+  { "Roadmap" = "roadmap.md" },
+]
+
+[project.theme]
+variant = "classic"
+language = "en"
+features = [
+  "content.code.annotate",
+  "content.code.copy",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "black"
+accent = "light blue"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+scheme = "default"
+primary = "black"
+accent = "light blue"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.arithmatex.generic = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tasklist.custom_checkbox = true

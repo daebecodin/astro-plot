@@ -1,0 +1,25 @@
+/* An embedded plot. The class "tall" gives figures with two rows more space. */
+figure.plot {
+    width: 100%;
+    max-width: none;
+    margin: 1.2em 0;
+}
+
+figure.plot iframe {
+    display: block;
+    width: 100%;
+    height: 460px;
+    border: 0;
+    border-radius: 6px;
+}
+
+figure.plot.tall iframe {
+    height: 640px;
+}
+
+figure.plot > a {
+    display: block;
+    margin-top: .3em;
+    font-size: .7rem;
+    text-align: right;
+}

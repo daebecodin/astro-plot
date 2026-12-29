@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plots</title>
+<style>
+body { margin: 0; height: 100vh; display: flex; flex-direction: column;
+       background: #1c1f26; color: #e0e5ed; font: 14px plot-font, sans-serif }
+#plot { flex: 1; min-height: 0 }
+#controls { display: none; gap: 12px; align-items: center; padding: 8px 16px }
+#slider { flex: 1; accent-color: #60abf0 }
+#clock { min-width: 12em; font-variant-numeric: tabular-nums }
+.legend .legendtoggle:hover { fill: #36516e !important; fill-opacity: .5 !important }
+</style>
+<!-- Use a copy of Plotly next to this page. Without one, load the same version from the internet. -->
+<script src="plotly-4.4.0.min.js"></script>
+<script>
+if (typeof Plotly === "undefined") {
+    document.write('<script src="https://cdn.plot.ly/plotly-4.4.0.min.js"><\/script>');
+}
+</script>
+</head>
+<body>
+<div id="plot"></div>
+<script>
+const plot = {"config":{"displayModeBar":false,"doubleClick":"reset+autosize","modeBarButtonsToRemove":[],"responsive":true,"scrollZoom":true,"showAxisDragHandles":true,"showSendToCloud":false},"data":[{"line":{"color":"#69b4ff","dash":"solid","width":2.0},"marker":{"color":"#69b4ff","line":{"color":"#69b4ff","width":2.0},"opacity":1.0,"size":8.0,"symbol":"circle"},"mode":"lines+markers","name":"Trapezoid","type":"scatter","x":[4.0,8.0,16.0,32.0,64.0,128.0,256.0,512.0],"y":[0.1038811020629602,0.025768398054449193,0.006429656227660452,0.0016066390298559163,0.00040161135996252817,0.00010039981579623714,2.5099764946912018e-05,6.274929423177866e-06]},{"line":{"color":"#ffa85a","dash":"solid","width":2.0},"marker":{"color":"#ffa85a","line":{"color":"#ffa85a","width":2.0},"opacity":1.0,"size":8.0,"symbol":"circle"},"mode":"lines+markers","name":"Simpson","type":"scatter","x":[4.0,8.0,16.0,32.0,64.0,128.0,256.0,512.0],"y":[0.0045597549844207386,0.00026916994838765973,1.6591047935943237e-05,1.033369412262175e-06,6.453000223061167e-08,4.032259415254202e-09,2.5200286302151653e-10,1.575140018417187e-11]}],"layout":{"annotations":[{"align":"left","arrowhead":2,"arrowsize":2,"arrowwidth":1,"ax":-40.0,"ay":50.0,"borderpad":3,"opacity":1.0,"showarrow":true,"text":"Below the goal with 64 intervals","textangle":-0.0,"x":1.806179973983887,"xanchor":"right","xref":"x","y":-7.190238319880597,"yanchor":"top","yref":"y"}],"dragmode":"pan","font":{"color":"#e0e5ed"},"hoverlabel":{"bgcolor":"#242831"},"hovermode":"closest","paper_bgcolor":"#1c1f26","plot_bgcolor":"#14171d","shapes":[{"label":{"font":{"color":"#808080"},"text":"Goal","textangle":0,"textposition":"start","xanchor":"left","yanchor":"bottom"},"layer":"below","line":{"color":"#808080","dash":"8px,4px","width":1.0},"type":"line","x0":0.0,"x1":1.0,"xref":"x domain","y0":1e-06,"y1":1e-06,"yref":"y"}],"showlegend":true,"title":{"font":{"color":"#f2f5fa"},"text":"Error of two integration rules"},"xaxis":{"automargin":true,"color":"#b3bbc9","exponentformat":"e","gridcolor":"#343a45","range":[0.49669949284556897,2.814630459458224],"showgrid":true,"showticklabels":true,"title":{"text":"Intervals"},"type":"log","zeroline":true,"zerolinecolor":"#b3bbc9"},"yaxis":{"automargin":true,"color":"#b3bbc9","gridcolor":"#343a45","nticks":5,"range":[-11.293641703704177,-0.492502582490785],"showgrid":true,"showticklabels":true,"tickformat":".0e","title":{"text":"Absolute error"},"type":"log","zeroline":true,"zerolinecolor":"#b3bbc9"}}};
+const allowed = {zoom: true, pan: true, rotate: true};
+const canvas = document.getElementById("plot");
+if (typeof Plotly === "undefined") {
+    canvas.textContent = "This page needs the internet, or the file plotly-4.4.0.min.js next to it.";
+} else {
+// Find the 3D views. They are not part of Plotly's public interface: check every use of this when script_version
+// changes.
+const scenes = () => canvas._fullLayout._subplots.gl3d.map(name => canvas._fullLayout[name]._scene);
+
+// Plotly also zooms, pans and turns with other mouse buttons and with Shift, Ctrl and Alt. Stop what the window
+// does not allow.
+function limitMouse({zoom, pan, rotate}) {
+    for (const {camera} of scenes()) {
+        Object.assign(camera, {zoomSpeed: Number(zoom), translateSpeed: Number(pan), rotateSpeed: Number(rotate)});
+    }
+    const zoomsBox = event => event.shiftKey && event.target.closest(".draglayer");
+    if (!zoom) {
+        canvas.addEventListener("mousedown", event => zoomsBox(event) && event.stopPropagation(), true);
+    }
+}
+
+// Plotly 4.4.0 stops with an error when a line across the whole plot belongs between the grid and the data. So it
+// draws them below the grid, and this moves them up. The layers are not part of Plotly's public interface: check
+// this when script_version changes.
+function raiseLines() {
+    for (const [index, {xref, yref}] of (plot.layout.shapes ?? []).entries()) {
+        const subplot = (xref + yref).replace(" domain", "");
+        const line = canvas.querySelector(`.layer-below .shapelayer > [data-index="${index}"]`);
+        const layer = canvas.querySelector(`.subplot.${subplot} .layer-between .shapelayer`);
+        if (line && layer) {
+            layer.append(line);
+        }
+    }
+}
+
+// Load the font of the page first, because Plotly measures its text only once.
+const start = data => Promise.all([...document.fonts].map(font => font.load()))
+    .catch(() => {})
+    .then(() => Plotly.newPlot(canvas, data, plot.layout, plot.config))
+    .then(() => {
+        limitMouse(allowed);
+        raiseLines();
+        canvas.on("plotly_afterplot", raiseLines);
+    });
+start(plot.data);
+}
+</script>
+</body>
+</html>
