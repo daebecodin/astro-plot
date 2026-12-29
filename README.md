@@ -14,15 +14,17 @@ and the title, axis labels and legend write themselves:
 
 int main()
 {
+    using namespace plots;
+
     const double t[]{0, 1, 2, 3}, k[]{2, 3, 2, 1}, u[]{-5, -6, -5, -4};
 
-    const plots::series time("Time", t, "s");
-    const plots::series kinetic("Kinetic", k, "J");
-    const plots::series potential("Potential", u, "J");
+    const series time("Time", t, "s");
+    const series kinetic("Kinetic", k, "J");
+    const series potential("Potential", u, "J");
 
-    const auto energy = plots::group("Energy", {kinetic, potential});
-    const auto fig = plots::figure::xy().line(time, energy);   // titled "Energy vs Time"
-    fig.show();                                                // opens in the browser
+    const auto energy = group("Energy", {kinetic, potential});
+    const auto fig = figure::xy().line(time, energy);   // titled "Energy vs Time"
+    fig.show();                                         // opens in the browser
 }
 ```
 
@@ -87,17 +89,24 @@ or Chromium. Plotly pages load Plotly from the internet, unless you
 
 ## Getting started
 
+The short examples below leave out two lines:
+
+```cpp
+#include "plots/plotly.h"
+using namespace plots;   // in a .cpp file, not in a header
+```
+
 ### Data
 
 Plot plain arrays with a label, or name them once as a `series`:
 
 ```cpp
-auto quick = plots::figure::xy().line("Kinetic", t, k);     // a label and two arrays
+auto quick = figure::xy().line("Kinetic", t, k);   // a label and two arrays
 
-const plots::series time("Time", t, "s");                   // name, values, unit
-const plots::series kinetic("Kinetic", k, "J");
-auto named = plots::figure::xy().line(time, kinetic);       // labels come from the series
-auto orbit = plots::figure::xyz().scatter("Orbit", x, y, z);
+const series time("Time", t, "s");                 // name, values, unit
+const series kinetic("Kinetic", k, "J");
+auto named = figure::xy().line(time, kinetic);     // labels come from the series
+auto orbit = figure::xyz().scatter("Orbit", x, y, z);
 ```
 
 The unit is only a label. It doesn't convert your numbers.
@@ -107,14 +116,14 @@ The unit is only a label. It doesn't convert your numbers.
 A style is a list of named fields. Leave out what should stay as it is:
 
 ```cpp
-const plots::style reference{
-    .color = plots::gray,
+const style reference{
+    .color = gray,
     .width = 2,
-    .pattern = plots::pattern::dashed,
+    .pattern = pattern::dashed,
 };
-auto fig = plots::figure::xy()
+auto fig = figure::xy()
     .line("Exact", t, k, reference)
-    .scatter("Measured", t, u).style({.marker = plots::marker::star, .marker_size = 5});
+    .scatter("Measured", t, u).style({.marker = marker::star, .marker_size = 5});
 ```
 
 `.style()` changes the last item that you added.
@@ -124,17 +133,17 @@ auto fig = plots::figure::xy()
 Color a line, points or arrows by any other quantity:
 
 ```cpp
-const plots::series speed("Speed", v, "km/s");
-auto fig = plots::figure::xy()
+const series speed("Speed", v, "km/s");
+auto fig = figure::xy()
     .scatter("Orbit", x, y)
-    .color_by(speed).colormap(plots::viridis).colorbar()
-    .equal();                                               // one unit is equally long on x and y
+    .color_by(speed).colormap(viridis).colorbar()
+    .equal();   // one unit is equally long on x and y
 ```
 
 ### Axes
 
 ```cpp
-auto fig = plots::figure::xy()
+auto fig = figure::xy()
     .line("Error", t, error)
     .logy().xlim(0, 10)
     .xlabel("Time (s)").ylabel("Relative error").title("Convergence")
@@ -149,7 +158,7 @@ auto fig = plots::figure::xy()
 `quiver()` draws an arrow at every point. The arrows show the direction, and their color shows the strength:
 
 ```cpp
-auto fig = plots::figure::xy()
+auto fig = figure::xy()
     .quiver({.label = "Gravity", .x = x, .y = y, .u = ax, .v = ay})
     .color_by({"Acceleration", strength, "m/s²"}).logcolor().colorbar()
     .equal();
@@ -164,10 +173,10 @@ second one, and so on. Points and vectors can also be containers such as `std::v
 Give a figure one time for each sample. It plays when it opens:
 
 ```cpp
-auto fig = plots::figure::xy()
+auto fig = figure::xy()
     .line("Orbit", x, y)
-    .animate({.time = time, .seconds = 8});                 // play it over 8 seconds
-fig.show({.playback = true});                               // with a play button and a slider
+    .animate({.time = time, .seconds = 8});   // play it over 8 seconds
+fig.show({.playback = true});                 // with a play button and a slider
 ```
 
 ## Several figures
@@ -175,11 +184,11 @@ fig.show({.playback = true});                               // with a play butto
 A `matrix` arranges figures. Each pair of inner braces is a row:
 
 ```cpp
-auto page = plots::matrix({{orbit}, {energy, momentum}}).spacing(8);
-auto linked = plots::matrix({{energy}, {momentum}}).sharex().legend();   // zoom together, one legend
+auto page = matrix({{orbit}, {energy, momentum}}).spacing(8);
+auto linked = matrix({{energy}, {momentum}}).sharex().legend();   // zoom together, one legend
 
-auto closer = plots::figure::xy().line(energy_line).xlim(0, 1).legend(false);
-auto inset = plots::figure::xy().line(energy_line).inset(closer);        // a small figure in the corner
+auto closer = figure::xy().line(energy_line).xlim(0, 1).legend(false);
+auto inset = figure::xy().line(energy_line).inset(closer);   // a small figure in the corner
 ```
 
 ## Show and save
@@ -187,10 +196,10 @@ auto inset = plots::figure::xy().line(energy_line).inset(closer);        // a sm
 A window or page holds only the plot until you ask for more:
 
 ```cpp
-const plots::window controls{.playback = true, .toolbar = true, .hover = true};
+const window controls{.playback = true, .toolbar = true, .hover = true};
 fig.show(controls);
-fig.save({.file = "energy", .folder = "output"});           // output/energy.png
-fig.save({.file = "energy.html", .folder = "output"});      // the interactive page
+fig.save({.file = "energy", .folder = "output"});        // output/energy.png
+fig.save({.file = "energy.html", .folder = "output"});   // the interactive page
 ```
 
 Plotly is the default. To choose while the program runs, include `plots/backend.h` and link both backends:
@@ -198,8 +207,8 @@ Plotly is the default. To choose while the program runs, include `plots/backend.
 ```cpp
 #include "plots/backend.h"
 
-fig.show({.backend = plots::backend::implot, .window = controls});
-fig.save({.backend = plots::backend::implot, .file = "energy"});
+fig.show({.backend = backend::implot, .window = controls});
+fig.save({.backend = backend::implot, .file = "energy"});
 ```
 
 `show()` returns right away with Plotly. With ImPlot, it waits until the window is closed, so call it on the main
@@ -262,13 +271,15 @@ ctest --preset conan-release --output-on-failure
 
 ## Cheat sheet
 
+With `using namespace plots;`, as above.
+
 **Start a figure**
 
 | Call | Result |
 |---|---|
-| `plots::figure::xy()` | A 2D figure |
-| `plots::figure::xyz()` | A 3D figure |
-| `plots::figure::xyz({.elevation = 30, .azimuth = 45})` | A 3D figure seen from this side, in degrees |
+| `figure::xy()` | A 2D figure |
+| `figure::xyz()` | A 3D figure |
+| `figure::xyz({.elevation = 30, .azimuth = 45})` | A 3D figure seen from this side, in degrees |
 
 **Add data**
 
@@ -286,7 +297,7 @@ ctest --preset conan-release --output-on-failure
 
 | Call | Effect |
 |---|---|
-| `.style({.color = plots::red, .width = 2})` | Color, width, pattern, markers and opacity |
+| `.style({.color = red, .width = 2})` | Color, width, pattern, markers and opacity |
 | `.color_by(series)` | Color by a value |
 | `.size_by(series)` | Marker size by a value |
 
@@ -299,8 +310,8 @@ ctest --preset conan-release --output-on-failure
 | `.logx()` · `.loglog()` · `.symlogx()` | Scale. Symlog works only in ImPlot so far |
 | `.equal()` | The same scale on every axis |
 | `.xticks({.at = {0, 1}, .labels = {"Start", "End"}})` | Your own ticks |
-| `.xformat({.format = plots::fixed, .digits = 1})` | The number format |
-| `.colormap(plots::plasma)` · `.clim(0, 1)` · `.logcolor()` · `.colorbar()` | The color scale |
+| `.xformat({.format = fixed, .digits = 1})` | The number format |
+| `.colormap(plasma)` · `.clim(0, 1)` · `.logcolor()` · `.colorbar()` | The color scale |
 | `.grid(false)` · `.ticks(false)` · `.legend(false)` | Hide a part |
 | `.animate({.time = t, .seconds = 8})` | Play it |
 | `.focus({.label = "A", .radius = 2})` | Follow a moving point. Works only in ImPlot so far |
@@ -311,8 +322,8 @@ Calls that start with `x` also exist for `y`, and for `z` in 3D.
 
 | Call | Effect |
 |---|---|
-| `plots::matrix({a, b, c})` | Arrange them automatically |
-| `plots::matrix({{a}, {b, c}})` | Choose the rows |
+| `matrix({a, b, c})` | Arrange them automatically |
+| `matrix({{a}, {b, c}})` | Choose the rows |
 | `.sharex()` · `.sharey()` | Zoom and move together |
 | `.legend()` | One legend for all |
 
